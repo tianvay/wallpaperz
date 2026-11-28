@@ -1,7 +1,8 @@
 /* Mocha wallpaper engine
  * Layer 1 (WebGL): the picture, with per-pixel effects driven by mask.png
- *   R = water   ripples the real pixels + moving sparkle streaks
- *   G = sky     slow flowing warp (clouds billow)
+ *   R = water   ripples the real pixels + moving sparkle streaks; with scene.fall > 0 it falls instead (waterfall)
+ *   G = sky     slow flowing warp (clouds billow); scene.skyFlow = {speed, scale, shade} tunes it;
+ *               shade > 0 adds drifting light and shadow so soft fog visibly billows
  *   B = lights  per-cell breathing / flicker (windows, lamps, foam)
  *   A = fog     drifting fog/haze tinted with scene.fog.color
  * Layer 2 (canvas 2D): overlay effects listed in scene.effects
@@ -42,7 +43,7 @@
   const VS = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
   const FS = `precision highp float;
 uniform sampler2D img, msk; uniform vec2 res, isz, off; uniform float scl, t;
-uniform vec4 amp; uniform vec3 fogc; uniform vec4 prm;
+uniform vec4 amp; uniform vec3 fogc; uniform vec4 prm; uniform vec4 ext;
 float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
   return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
@@ -54,7 +55,11 @@ void main(){
   vec4 m = texture2D(msk, uv);
   vec2 d = vec2(0.);
   // water: each row sways left/right on its own phase (standing pattern, nothing travels vertically)
-  if (m.r > 0.) {
+  if (m.r > 0. && prm.w > 0.) {   // waterfall: long streaky noise scrolling downward bends the real pixels
+    float fy = px.y * 0.012 - t * prm.w;
+    d.x += (n(vec2(px.x * 0.08, fy)) - 0.5) * 3. * m.r * amp.x;
+    d.y += (n(vec2(px.x * 0.05 + 3., fy * 0.7)) - 0.5) * 8. * m.r * amp.x;
+  } else if (m.r > 0.) {
     float k = prm.x;
     float row = floor(px.y * 0.5 * k);
     float ph = h(vec2(row, 3.)) * 6.283;
@@ -63,16 +68,26 @@ void main(){
   }
   // sky: slow flowing warp
   if (m.g > 0.) {
-    vec2 q = px * 0.0025;
-    d += (vec2(fbm(q + vec2(t*0.03, 0.)), fbm(q + vec2(5.2, t*0.025))) - 0.5) * 18. * m.g * amp.y;
+    vec2 q = px * 0.0025 * ext.y;
+    d += (vec2(fbm(q + vec2(t*0.03*ext.x, 0.)), fbm(q + vec2(5.2, t*0.025*ext.x))) - 0.5) * 18. * m.g * amp.y;
   }
   vec2 suv = (px + d) / isz;
   // don't pull pixels from outside the effect region (keeps shorelines crisp)
   if (texture2D(msk, suv).r + texture2D(msk, suv).g < 0.05 && (m.r + m.g) > 0.) suv = uv;
   vec3 c = texture2D(img, suv).rgb;
+  if (m.r > 0. && prm.w > 0.) {   // waterfall: darker sheets and bright threads rushing down
+    float s1 = n(vec2(px.x * 0.18, px.y * 0.02 - t * prm.w * 1.6));
+    float s2 = n(vec2(px.x * 0.06 + 11., px.y * 0.007 - t * prm.w * 0.9));
+    c = mix(c, c * 0.84, (1. - s2) * 0.6 * m.r * amp.x) + pow(s1, 3.) * 0.28 * m.r * amp.x;
+  }
   if (m.r > 0. && prm.z > 0.) { // optional sparkle: short horizontal glints drifting sideways
     float s = n(vec2(px.x*0.03 - t*0.35, floor(px.y*0.4)));
     c += vec3(1.) * pow(max(s - 0.75, 0.) / 0.25, 3.) * 0.25 * m.r * prm.z;
+  }
+  if (m.g > 0. && ext.w > 0.) { // billowing: two drifting noise layers cross, crests catch light, troughs sink
+    vec2 q = px * vec2(0.0035, 0.008);
+    float b = fbm(q + vec2(t * 0.045, t * 0.012)) * 0.6 + fbm(q * 1.7 + vec2(-t * 0.03, 3.1 + t * 0.02)) * 0.4;
+    c *= 1. + (smoothstep(0.25, 0.75, b) - 0.5) * ext.w * m.g;
   }
   if (m.b > 0.) { // lights: breathe in place; each area has its own phase and tempo, nothing moves across the image
     vec2 q = px / prm.y;
@@ -81,7 +96,7 @@ void main(){
     c *= mix(1., 0.88 + 0.24 * br, m.b * amp.z);
   }
   if (m.a > 0.) { // drifting fog
-    float f = fbm(vec2(px.x * 0.0018 - t * 0.022, px.y * 0.006));
+    float f = fbm(vec2(px.x * 0.0018 - t * 0.022 * ext.z, px.y * 0.006 + t * 0.004 * (ext.z - 1.)));
     f = smoothstep(0.3, 0.85, f);
     c = mix(c, fogc, f * m.a * amp.w);
   }
@@ -110,12 +125,14 @@ void main(){
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
     tex(0, baseImg); tex(1, maskImg);
-    for (const n of ['img', 'msk', 'res', 'isz', 'off', 'scl', 't', 'amp', 'fogc', 'prm']) U[n] = gl.getUniformLocation(prog, n);
+    for (const n of ['img', 'msk', 'res', 'isz', 'off', 'scl', 't', 'amp', 'fogc', 'prm', 'ext']) U[n] = gl.getUniformLocation(prog, n);
     gl.uniform1i(U.img, 0); gl.uniform1i(U.msk, 1);
     const a = S.amp || {};
     gl.uniform4f(U.amp, a.water ?? 1, a.sky ?? 1, a.lights ?? 1, a.fog ?? 1);
     gl.uniform3fv(U.fogc, rgb((S.fog && S.fog.color) || 'lavender'));
-    gl.uniform4f(U.prm, S.waterScale || 1, S.lightCell || 6, S.sparkle || 0, 0);
+    gl.uniform4f(U.prm, S.waterScale || 1, S.lightCell || 6, S.sparkle || 0, S.fall || 0);
+    const sf = S.skyFlow || {};
+    gl.uniform4f(U.ext, sf.speed || 1, sf.scale || 1, (S.fog && S.fog.speed) || 1, sf.shade || 0);
     glOK = true;
   }
 
@@ -154,12 +171,12 @@ void main(){
       return { add: true, layer: e.layer, draw(T) { for (const s of st) { const k = 0.5 + 0.5 * Math.sin(T * s.sp + s.ph);
         drawGlow(e.color || 'lavender', s.x, s.y, (3 + k * 4 + s.s * (e.sizeK ?? 0.6)) * (e.scale || 1), (0.1 + k * (e.alphaK ?? 0.6)) * (e.alpha || 1)); } } };
     },
-    // flat tapered cloud streaks drifting right (Mocha Forest style)  {count, y0, y1, speed}
+    // flat tapered cloud streaks drifting right (Mocha Forest style)  {count, y0, y1, speed, colors}
     streakClouds(e) {
       const y0 = e.y0 ?? 150, y1 = e.y1 ?? 540;
       const mk = x => {
         const y = rnd(y0, y1), t = (y - y0) / (y1 - y0);
-        const cols = t < 0.35 ? ['overlay2', 'blue'] : t < 0.7 ? ['blue', 'sapphire', 'lavender'] : ['lavender', 'sky', 'rosewater'];
+        const cols = e.colors || (t < 0.35 ? ['overlay2', 'blue'] : t < 0.7 ? ['blue', 'sapphire', 'lavender'] : ['lavender', 'sky', 'rosewater']);
         const parts = [], n = 1 + (Math.random() * 3 | 0);
         for (let i = 0; i < n; i++) parts.push({ dx: rnd(-80, 120), dy: i * rnd(9, 16), len: rnd(140, 460) * (1 - i * 0.2), h: rnd(3, 11) });
         return { x: x ?? rnd(-500, IW), y, parts, color: col(pick(cols)), a: rnd(0.18, 0.42) * (0.6 + t * 0.6), v: rnd(5, 16) * (0.6 + t * 0.6) };
@@ -197,9 +214,9 @@ void main(){
           drawGlow(M.color || 'rosewater', m.x, m.y, r, Math.sin(k * Math.PI) * 0.22); }
       } };
     },
-    // breathing light halo  {x,y,r,color,alpha,speed,blink}  blink = on/off beacon
+    // breathing light halo  {x,y,r,color,alpha,speed,blink,ph}  blink = on/off beacon; equal ph = flicker in sync
     glows(e) {
-      const gs = e.items.map(g => ({ ...g, ph: rnd(0, 6.3), st: rnd(6, 18) }));
+      const gs = e.items.map(g => ({ ...g, ph: g.ph ?? rnd(0, 6.3), st: rnd(6, 18) }));
       return { add: true, draw(T) { for (const g of gs) {
         let k;
         if (g.blink) { const p = ((T * (g.speed || 1) + g.ph) % 2.2); k = p < 0.12 ? 1 : p < 0.24 ? 0.35 : 0; }
@@ -383,6 +400,45 @@ void main(){
           const f = Math.sin(T * 6 + b.ph) * 5 * b.s, w = 9 * b.s;
           ctx.beginPath(); ctx.moveTo(b.x - w, b.y - f); ctx.quadraticCurveTo(b.x - w / 2, b.y - 3 * b.s, b.x, b.y);
           ctx.quadraticCurveTo(b.x + w / 2, b.y - 3 * b.s, b.x + w, b.y - f); ctx.stroke(); } } };
+    },
+    // big soft mist banks drifting sideways, swelling and fading  {x0,x1,y0,y1,count,w,h,color,alpha,speed,clip}
+    // clip = polygon [[x,y],...] the banks stay inside (e.g. everything behind a foreground cliff)
+    haze(e) {
+      const mk = init => ({ x: rnd(e.x0, e.x1), y: rnd(e.y0, e.y1), w: rnd(0.6, 1.3) * (e.w || 500), h: rnd(0.6, 1.3) * (e.h || 80),
+        v: rnd(0.4, 1.2) * (e.speed || 6), life: init ? rnd(0, 30) : 0, max: rnd(22, 40) });
+      const hs = Array.from({ length: e.count || 8 }, () => mk(true));
+      return { add: false, draw(T, dt) {
+        if (e.clip) { ctx.save(); ctx.beginPath(); e.clip.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.clip(); }
+        for (let i = 0; i < hs.length; i++) { const h = hs[i]; h.life += dt; h.x += h.v * dt;
+        if (h.life > h.max) { hs[i] = mk(false); continue; }
+        const k = Math.sin(h.life / h.max * Math.PI), sw = 1 + 0.08 * Math.sin(T * 0.3 + i);
+        ctx.globalAlpha = k * (e.alpha || 0.15);
+        ctx.drawImage(glow(e.color || 'lavender'), h.x - h.w * sw, h.y - h.h, h.w * 2 * sw, h.h * 2); }
+        if (e.clip) ctx.restore(); } };
+    },
+    // bats fluttering in loose, jittery loops around a roost  {x,y,rx:[min,max],ry:[min,max],count,color,alpha,size}
+    bats(e) {
+      const rx = e.rx || [60, 200], ry = e.ry || [20, 80];
+      const bs = Array.from({ length: e.count || 6 }, () => ({ a: rnd(0, 6.3), w: rnd(0.35, 0.8) * (Math.random() < 0.5 ? -1 : 1),
+        rx: rnd(rx[0], rx[1]), ry: rnd(ry[0], ry[1]), ph: rnd(0, 6.3), fr: rnd(13, 18), s: rnd(0.8, 1.2) * (e.size || 1), dx: rnd(-30, 30), dy: rnd(-15, 15) }));
+      return { add: false, draw(T, dt) { ctx.fillStyle = col(e.color || 'crust'); ctx.globalAlpha = e.alpha || 0.85;
+        for (const b of bs) {
+          // bats never glide straight: the loop speed surges and the radius breathes, plus quick darting jitter
+          b.a += b.w * (1 + 0.6 * Math.sin(T * 0.9 + b.ph)) * dt;
+          const r = 0.75 + 0.25 * Math.sin(T * 0.23 + b.ph * 2);
+          const x = e.x + b.dx + Math.cos(b.a) * b.rx * r + (Math.sin(T * 2.7 + b.ph) * 9 + Math.sin(T * 6.1 + b.ph * 3) * 3) * (e.size || 1);
+          const y = e.y + b.dy + Math.sin(b.a) * b.ry * r + Math.sin(T * 3.9 + b.ph * 1.7) * 7 * (e.size || 1);
+          const f = Math.sin(T * b.fr + b.ph), s = b.s, span = 10 * s, tip = -f * 6 * s;
+          ctx.beginPath(); ctx.moveTo(x, y - 1.5 * s);
+          for (const d of [-1, 1]) {   // each wing: curved leading edge, scalloped trailing edge
+            ctx.moveTo(x, y - 1.5 * s);
+            ctx.quadraticCurveTo(x + d * span * 0.5, y - 3 * s + tip * 0.6, x + d * span, y + tip);
+            ctx.lineTo(x + d * span * 0.72, y + 1.5 * s + tip * 0.6); ctx.lineTo(x + d * span * 0.5, y + 0.6 * s + tip * 0.35);
+            ctx.lineTo(x + d * span * 0.25, y + 2 * s + tip * 0.15); ctx.lineTo(x, y + 2.5 * s);
+          }
+          ctx.fill();
+          ctx.beginPath(); ctx.ellipse(x, y + 0.5 * s, 1.6 * s, 3 * s, 0, 0, 6.283); ctx.fill();   // body
+        } } };
     },
     // fireflies / floating motes  {x0,x1,y0,y1,count,colors}
     motes(e) {

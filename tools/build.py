@@ -232,7 +232,213 @@ def dusk():
             dict(type='motes', x0=1830, x1=2480, y0=1180, y1=1360, count=8, colors=['yellow', 'peach'], core=True, coreR=2.5)]))
 
 
-SCENES = dict(city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk)
+def citadel_prep(im):
+    """Paints the flock of birds out of the sky: dark specks against the smooth gradient are replaced by a
+    quadratic fit of the surrounding sky."""
+    a = np.asarray(im.convert('RGB')).astype(float)
+    L = a @ [0.299, 0.587, 0.114]
+    x0, y0, x1, y1 = 1300, 440, 1640, 600
+    birds = nd.binary_dilation((nd.median_filter(L, 25) - L > 12) & rect(x0, y0, x1, y1), iterations=5)
+    ys, xs = np.mgrid[y0:y1, x0:x1] / 1000.0
+    A = np.stack([np.ones_like(xs), xs, ys, xs * xs, xs * ys, ys * ys], -1).reshape(-1, 6)
+    keep = ~birds[y0:y1, x0:x1].reshape(-1)
+    w = soft(birds, 2.0)[y0:y1, x0:x1]
+    for c in range(3):
+        v = a[y0:y1, x0:x1, c].reshape(-1)
+        fit = (A @ np.linalg.lstsq(A[keep], v[keep], rcond=None)[0]).reshape(w.shape)
+        a[y0:y1, x0:x1, c] = a[y0:y1, x0:x1, c] * (1 - w) + fit * w
+    return Image.fromarray(a.clip(0, 255).astype(np.uint8))
+
+
+MOON = (1010, 300, 62)      # x, y, radius: high above where the sun set, so the painted rim light still fits
+
+
+def citadel_night_prep(im, lights):
+    """Sunset -> moonlit night: paints the sun out, grades everything cool and dark in Oklab (except the warm
+    window and lantern light, `lights` = soft mask), then paints a full moon."""
+    a = np.asarray(im).astype(float) / 255
+    L = a @ [0.299, 0.587, 0.114] * 255
+    # 1. the sun: replace the sky around it (not the hills in front) by a smooth fit of the sky further out
+    sx, sy = 831, 765
+    d = np.hypot(XX - sx, YY - sy)
+    sunny = (d < 100) & (L > 150) & (a[..., 0] > a[..., 2])
+    s = nd.gaussian_filter(a * 255, (1.5, 1.5, 0))
+    g = np.maximum(np.abs(np.diff(s, axis=0, append=s[-1:])).sum(-1), np.abs(np.diff(s, axis=1, append=s[:, -1:])).sum(-1))
+    lab, _ = nd.label(g < 4)
+    sky = np.isin(lab, np.unique(lab[0][lab[0] > 0]))
+    # the sun sets behind a far ridge whose pink is close to the sky: its top (the sun's lower edge) is traced per
+    # column (ridge pink has more blue than green, sky and sun less) and only the sky above it is replaced
+    ridge = np.full(W, H)
+    for x in range(sx - 400, sx + 400):
+        r = a[700:870, x, 2] > a[700:870, x, 1] + 5 / 255
+        if r.any(): ridge[x] = 700 + int(np.argmax(r))
+    ridge = nd.median_filter(ridge, 5)
+    above = np.clip(ridge[None, :] - YY, 0, 1)
+    region = (sky | nd.binary_dilation(sunny, iterations=4)) & (d < 260) & (above > 0)
+    ring = sky & (d > 260) & (d < 380) & (YY < sy + 20) & (above > 0)
+    x0, y0, x1, y1 = sx - 380, sy - 380, sx + 380, sy + 60
+    ys, xs = np.mgrid[y0:y1, x0:x1]
+    feats = lambda X, Y: np.stack([np.ones_like(X), X, Y, X * X, X * Y, Y * Y], -1).reshape(-1, 6)
+    A = feats((xs - sx) / 300.0, (ys - sy) / 300.0)
+    k = ring[y0:y1, x0:x1].reshape(-1)
+    w = (np.maximum(soft(region, 3), region) * above * np.clip((260 - d) / 90, 0, 1))[y0:y1, x0:x1]
+    for c in range(3):
+        fit = (A @ np.linalg.lstsq(A[k], a[y0:y1, x0:x1, c].reshape(-1)[k], rcond=None)[0]).reshape(w.shape)
+        a[y0:y1, x0:x1, c] = a[y0:y1, x0:x1, c] * (1 - w) + fit * w
+    # 2. night grade: darker, warm hues turned towards moonlit blue/lavender, a little less chroma
+    lab = mocha.oklab(a)
+    Lk, ca, cb = lab[..., 0], lab[..., 1], lab[..., 2]
+    C = np.hypot(ca, cb)
+    hue = np.arctan2(cb, ca)
+    target = np.deg2rad(275)                       # Oklab hue of a cool lavender blue
+    turn = np.angle(np.exp(1j * (target - hue)))   # shortest way round
+    warmth = np.clip(np.cos(hue - np.deg2rad(40)), 0, 1)    # 1 = orange/peach/pink sunset light
+    hue2 = hue + turn * (0.8 + 0.2 * warmth)                # warm leftovers (rim light on walls, posts, roofs) turn fully cool
+    C2 = C * (0.75 - 0.35 * warmth) + 0.012
+    Ln = 0.1 + 0.62 * Lk ** 1.25                   # deeper shadows, highlights kept as moonlight
+    night = np.stack([Ln, C2 * np.cos(hue2), C2 * np.sin(hue2)], -1)
+    out = mocha.from_oklab(night)
+    lw = np.clip(lights, 0, 1)[..., None]
+    out = out * (1 - lw) + a * lw
+    # 3. the full moon: soft limb, limb darkening and a few grey maria
+    mx, my, mr = MOON
+    dm = np.hypot(XX - mx, YY - my)
+    disc = np.clip(mr + 0.8 - dm, 0, 1)
+    rng = np.random.default_rng(3)
+    maria = np.zeros((H, W))
+    for _ in range(9):
+        ang, rr = rng.uniform(0, 6.28), rng.uniform(0, 0.65) * mr
+        cx, cy, rad = mx + np.cos(ang) * rr, my + np.sin(ang) * rr, rng.uniform(0.15, 0.35) * mr
+        maria = np.maximum(maria, np.clip(1 - np.hypot(XX - cx, YY - cy) / rad, 0, 1) ** 0.7 * rng.uniform(0.5, 1))
+    shade = (1 - 0.18 * (dm / mr) ** 2) * (1 - 0.13 * maria)
+    moon = np.array([0.97, 0.95, 0.92])[None, None] * shade[..., None]
+    out = out * (1 - disc[..., None]) + moon * disc[..., None]
+    return Image.fromarray((out.clip(0, 1) * 255 + 0.5).astype(np.uint8))
+
+
+def citadel(night=False):
+    # source: the 1672x941 original upscaled with `python upscale.py <original> castle_1440p_upscaled.png`
+    src = TODO / 'castle_1440p_upscaled.png'
+    img = citadel_prep(Image.open(src))
+    a = np.asarray(img).astype(float)
+    L = a @ [0.299, 0.587, 0.114]
+    # sky = everything reachable from the top edge without crossing a colour edge (painted clouds, which touch the
+    # mountains, count as foreground; overlay clouds pass behind them)
+    s = nd.gaussian_filter(a, (1.5, 1.5, 0))
+    g = np.maximum(np.abs(np.diff(s, axis=0, append=s[-1:])).sum(-1), np.abs(np.diff(s, axis=1, append=s[:, -1:])).sum(-1))
+    lab, _ = nd.label(g < 4)
+    sky = nd.binary_fill_holes(nd.binary_closing(np.isin(lab, np.unique(lab[0][lab[0] > 0])), iterations=2))
+    fg = soft(~sky, 0.8)
+    # a dim sky full of faint stars above the sunset (only a few are painted)
+    rng = np.random.default_rng(7)
+    stars = small_bright(L, 18, 7, 6, sky & (YY < 300) & (XX < 1850))   # the cloud streaks top right fool the search
+    stars += [[int(x), int(y), int(rng.integers(2, 6))] for x, y in zip(rng.uniform(0, W, 160), rng.uniform(0, 330, 160))
+              if sky[int(y), int(x)]][:45]
+    # falling water: the lighter pixels inside the falls' outline
+    falls = poly([(2078, 762), (2165, 752), (2140, 1030), (2010, 1030)]) & (L > 112)
+    falls = nd.binary_opening(falls, iterations=1)
+    # sea of fog: the light, unsaturated valley; kept away from the dark firs so they never wobble
+    fog = (YY > 880) & (L > 118) & ~sky
+    fog = nd.binary_opening(fog, iterations=3)
+    fog_in = nd.binary_erosion(fog, iterations=7)
+    # lit windows (small warm specks in the castle) and the lantern panes breathe through the B channel
+    # (yellow-orange: green well above blue; the pink sunset rim light on walls and snow has green ~ blue)
+    warm = (a[..., 0] > a[..., 2] + 25) & (a[..., 1] > a[..., 2] + 14) & (L - nd.median_filter(L, 15) > 18)
+    # only specks set in dark masonry count (the mountain behind is light snow)
+    masonry = nd.median_filter(L, 31) < 125
+    windows = warm & (rect(1750, 500, 2350, 680) | rect(1745, 770, 1775, 805)) & masonry
+    panes = warm & rect(350, 780, 412, 840)
+    gate = warm & rect(1150, 740, 1300, 820) & masonry
+    # the near cliff (dark, bottom left): mist banks stay behind its edge
+    lab, _ = nd.label(nd.binary_opening(L < 80, iterations=2) & (YY > 800))
+    cliff = lab == lab[1400, 100]
+    edge = [(int(np.nonzero(cliff[y])[0].max()) + 4 if cliff[y].any() else 0, y) for y in range(800, H, 20)]
+    behind = [(0, 0), (W, 0), (W, H), (edge[-1][0], H)] + edge[::-1]
+    lantern = (381, 806)
+    if night:
+        lights = soft(nd.binary_dilation(windows | panes | gate, iterations=2), 1.5)
+        img = citadel_night_prep(img, lights)
+        return citadel_night_scene(img, stars, falls, fog, fog_in, fg, behind, windows, panes, lantern)
+    return dict(
+        title='Mocha Citadel', src=img, recolor=V_SOFT,
+        mask=dict(r=soft(falls, 1.2), g=soft(fog_in, 4) * band(930, 1440, 60), b=soft(windows, 1.2) + soft(panes, 1.5) * 0.6,
+                  a=band(960, 1440, 80) * soft(fog, 6)),
+        fg=(fg, 250, 760),
+        # the fog sea rolls: a large, faster warp than a sky would get, plus a brighter haze drifting over it
+        scene=dict(amp=dict(water=0.5, sky=2.6, lights=1.5, fog=0.75), fall=1.2, lightCell=10,
+                   skyFlow=dict(speed=4, scale=1.6, shade=0.32), fog=dict(color='text', speed=2.5), effects=[
+            # behind the silhouettes: tapered clouds drifting past the castle and the mountains
+            dict(type='streakClouds', y0=300, y1=640, count=8, speed=0.6),
+            dict(type='stars', points=stars, color='rosewater', scale=0.8, alpha=0.8),
+            dict(type='shootingStar', x0=200, x1=2300, y0=20, y1=260, every=[12, 40], color='rosewater'),
+            # the low sun breathes, a soft bloom over the hills
+            dict(type='glows', items=[dict(x=831, y=770, r=420, color='peach', speed=0.22, alpha=0.26),
+                                      dict(x=831, y=775, r=130, color='yellow', speed=0.3, alpha=0.22)]),
+            # mist banks rolling slowly through the valley, the fog sea itself wobbles in the GL layer
+            dict(type='haze', x0=500, x1=2600, y0=930, y1=1400, count=10, w=520, h=70, color='lavender', alpha=0.24, speed=14, clip=behind),
+            dict(type='haze', x0=900, x1=2600, y0=1150, y1=1440, count=7, w=700, h=110, color='text', alpha=0.18, speed=10, clip=behind),
+            # spray rising where the falls vanish into the fog
+            dict(type='smoke', x=2060, y=1010, drift=6, rise=14, rate=3, color='text', alpha=0.22),
+            dict(type='smoke', x=2110, y=1015, drift=-4, rise=12, rate=3, color='lavender', alpha=0.2),
+            # bats circling the keep
+            dict(type='bats', x=2000, y=430, rx=[50, 200], ry=[20, 80], count=7, color='#555a78', alpha=0.9, size=0.55),
+            dict(type='bats', x=2290, y=520, rx=[30, 100], ry=[15, 40], count=3, color='#5b6080', alpha=0.85, size=0.45),
+            # glowing windows: a soft halo on the bigger ones, the aqueduct gatehouse and the lower door
+            dict(type='glows', items=[dict(x=x, y=y, r=r, color='peach', speed=sp, alpha=al) for x, y, r, sp, al in [
+                (1829, 563, 26, 0.5, 0.25), (1960, 553, 30, 0.4, 0.3), (1982, 632, 30, 0.6, 0.35), (1910, 640, 22, 0.7, 0.3),
+                (2245, 652, 26, 0.5, 0.3), (1760, 788, 30, 0.55, 0.4), (1225, 776, 20, 0.6, 0.25)]]),
+            # the lantern: dim, a slow uneven flicker shared by the flame, its halo and the light on the rock
+            dict(type='glows', items=[
+                dict(x=lantern[0], y=lantern[1], r=46, color='yellow', speed=0.9, alpha=0.5, flicker=0.14, ph=1.0),
+                dict(x=lantern[0], y=lantern[1] + 6, r=150, color='peach', speed=0.9, alpha=0.2, flicker=0.14, ph=1.0),
+                dict(x=lantern[0] - 20, y=lantern[1] + 120, r=260, color='peach', speed=0.9, alpha=0.07, flicker=0.1, ph=1.0)]),
+            # moths around the lantern, fireflies in the grass on the cliff
+            dict(type='motes', x0=lantern[0] - 30, x1=lantern[0] + 30, y0=lantern[1] - 30, y1=lantern[1] + 25, count=3,
+                 ax=[8, 24], ay=[6, 16], sizes=[3, 5], colors=['peach', 'yellow'], alpha=0.55),
+            dict(type='motes', x0=40, x1=560, y0=830, y1=960, count=7, colors=['yellow', 'peach'], core=True, coreR=2.2, size=0.8)]))
+
+
+def citadel_night_scene(img, stars, falls, fog, fog_in, fg, behind, windows, panes, lantern):
+    mx, my, mr = MOON
+    rng = np.random.default_rng(11)
+    # far more stars at night, fewer close to the moon's glare
+    stars = stars + [[int(x), int(y), int(rng.integers(2, 7))] for x, y in zip(rng.uniform(0, W, 400), rng.uniform(0, 520, 400))
+                     if np.hypot(x - mx, y - my) > 230 and (y < 330 or x > 1100 and x < 1700)][:110]
+    return dict(
+        title='Mocha Citadel Night', src=img, recolor=V_SOFT,
+        mask=dict(r=soft(falls, 1.2), g=soft(fog_in, 4) * band(930, 1440, 60), b=soft(windows, 1.2) + soft(panes, 1.5) * 0.6,
+                  a=band(960, 1440, 80) * soft(fog, 6)),
+        fg=(fg, 250, 760),
+        scene=dict(amp=dict(water=0.45, sky=2.6, lights=1.8, fog=0.6), fall=1.1, lightCell=10,
+                   skyFlow=dict(speed=4, scale=1.6, shade=0.36), fog=dict(color='lavender', speed=2.5), effects=[
+            # moonlight halo in the back, so passing clouds veil it
+            dict(type='glows', layer='back', items=[dict(x=mx, y=my, r=330, color='lavender', speed=0.15, alpha=0.2),
+                                                    dict(x=mx, y=my, r=mr * 2.1, color='rosewater', speed=0.2, alpha=0.32)]),
+            dict(type='streakClouds', y0=270, y1=640, count=9, speed=0.5, colors=['overlay2', 'lavender', 'subtext1']),
+            dict(type='stars', points=stars, color='rosewater', scale=0.75, alpha=1.0),
+            dict(type='shootingStar', x0=200, x1=2300, y0=20, y1=300, every=[10, 30], color='rosewater'),
+            dict(type='haze', x0=500, x1=2600, y0=930, y1=1400, count=10, w=520, h=70, color='lavender', alpha=0.17, speed=14, clip=behind),
+            dict(type='haze', x0=900, x1=2600, y0=1150, y1=1440, count=7, w=700, h=110, color='overlay2', alpha=0.14, speed=10, clip=behind),
+            dict(type='smoke', x=2060, y=1010, drift=6, rise=14, rate=3, color='lavender', alpha=0.18),
+            dict(type='smoke', x=2110, y=1015, drift=-4, rise=12, rate=3, color='overlay2', alpha=0.16),
+            dict(type='bats', x=2000, y=430, rx=[50, 200], ry=[20, 80], count=8, color='#3e4260', alpha=0.9, size=0.55),
+            dict(type='bats', x=2290, y=520, rx=[30, 100], ry=[15, 40], count=3, color='#43476a', alpha=0.85, size=0.45),
+            dict(type='glows', items=[dict(x=x, y=y, r=r * 1.3, color='peach', speed=sp, alpha=al * 1.4) for x, y, r, sp, al in [
+                (1829, 563, 26, 0.5, 0.25), (1960, 553, 30, 0.4, 0.3), (1982, 632, 30, 0.6, 0.35), (1910, 640, 22, 0.7, 0.3),
+                (2245, 652, 26, 0.5, 0.3), (1760, 788, 30, 0.55, 0.4), (1225, 776, 20, 0.6, 0.25)]]),
+            # the lantern stays dim and matte, but in the dark its light now reaches the rock
+            dict(type='glows', items=[
+                dict(x=lantern[0], y=lantern[1], r=50, color='yellow', speed=0.9, alpha=0.55, flicker=0.14, ph=1.0),
+                dict(x=lantern[0], y=lantern[1] + 6, r=170, color='peach', speed=0.9, alpha=0.22, flicker=0.14, ph=1.0),
+                dict(x=lantern[0] - 20, y=lantern[1] + 130, r=300, color='peach', speed=0.9, alpha=0.09, flicker=0.1, ph=1.0)]),
+            dict(type='motes', x0=lantern[0] - 30, x1=lantern[0] + 30, y0=lantern[1] - 30, y1=lantern[1] + 25, count=3,
+                 ax=[8, 24], ay=[6, 16], sizes=[3, 5], colors=['peach', 'yellow'], alpha=0.6),
+            dict(type='motes', x0=40, x1=600, y0=830, y1=980, count=12, colors=['yellow', 'yellow', 'peach'], core=True, coreR=2.2, size=0.8),
+            dict(type='motes', x0=2300, x1=2540, y0=960, y1=1150, count=6, colors=['yellow', 'peach'], core=True, coreR=2, size=0.7)]))
+
+
+SCENES = dict(city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
+              **{'citadel-night': lambda: citadel(night=True)})
 
 INDEX = """<!doctype html>
 <html><head><meta charset="utf-8"><title>{title}</title>
@@ -246,7 +452,8 @@ def build(name):
     d = SCENES[name]()
     dest = ROOT / 'wallpapers' / 'animated' / f'mocha-{name}'
     dest.mkdir(parents=True, exist_ok=True)
-    bg = mocha.recolor(str(d['src']), str(dest / 'background.jpg'), **d['recolor'])
+    src = d['src'] if isinstance(d['src'], Image.Image) else str(d['src'])   # a scene may hand over a retouched image
+    bg = mocha.recolor(src, str(dest / 'background.jpg'), **d['recolor'])
     if 'post' in d:   # scene tweaks that need the recolored pixels; may return extra image files
         for fname, im in (d['post'](np.asarray(bg).astype(float), d['scene']) or {}).items():
             im.save(dest / fname, optimize=True)

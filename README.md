@@ -71,6 +71,7 @@ Folders whose name starts with `_` (like `wallpapers\_todos`) are work folders a
 
 `tools\` holds the pipeline used for the `mocha-*` wallpapers:
 
+- `upscale.py` brings a too-small source up to 2560x1440 with RealESRGAN (run it with ComfyUI's Python)
 - `mocha.py` recolors any image onto the Catppuccin Mocha palette
   (`python -I mocha.py in.jpg out.jpg`)
 - `engine\engine.js` is the shared animation engine. A WebGL layer moves the real pixels through `mask.png`
