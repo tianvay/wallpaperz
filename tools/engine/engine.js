@@ -440,6 +440,63 @@ void main(){
           ctx.beginPath(); ctx.ellipse(x, y + 0.5 * s, 1.6 * s, 3 * s, 0, 0, 6.283); ctx.fill();   // body
         } } };
     },
+    // rain seen through a window, clipped to a mask image (white = glass) placed at x,y:
+    // falling streaks outside, drops on the glass that now and then run down, and rare lightning
+    // {mask, x, y, count, len, speed, slant, color, alpha, drops, flash:{every:[min,max], color, alpha, room}}
+    rain(e) {
+      const msk = Object.assign(new Image(), { src: e.mask });
+      const off = document.createElement('canvas'), oc = off.getContext('2d');
+      let w = 0, h = 0;
+      const slant = e.slant ?? 0.12, len = e.len || 40, sp = e.speed || 900;
+      const mkS = init => ({ x: rnd(-h * slant, w), y: init ? rnd(-len, h) : rnd(-h * 0.3, -len), l: rnd(0.5, 1) * len,
+        v: rnd(0.75, 1.15) * sp, a: rnd(0.25, 1), lw: rnd(0.8, 1.6) });
+      const mkD = () => ({ x: rnd(0, w), y: rnd(0, h), r: rnd(1.4, 3.6), v: 0, run: false, trail: [] });
+      let streaks = [], drops = [];
+      const fl = e.flash; let nextFlash = fl ? rnd(8, (fl.every || [20, 50])[1]) : Infinity, flashAt = -99;
+      const flashK = T => { const d = T - flashAt; if (d < 0 || d > 1.2) return 0;   // double flicker, then a slow fade
+        return d < 0.08 ? 1 : d < 0.16 ? 0.25 : d < 0.26 ? 0.85 : Math.max(0, 0.85 * (1 - (d - 0.26) / 0.94)) ** 2; };
+      return { add: false, draw(T, dt) {
+        if (!msk.complete || !msk.naturalWidth) return;
+        if (!w) { w = off.width = msk.naturalWidth; h = off.height = msk.naturalHeight;
+          streaks = Array.from({ length: e.count || 220 }, () => mkS(true)); drops = Array.from({ length: e.drops || 70 }, mkD); }
+        if (T > nextFlash) { flashAt = T; nextFlash = T + rnd(...(fl.every || [20, 50])); }
+        const fk = flashK(T);
+        oc.globalCompositeOperation = 'source-over'; oc.clearRect(0, 0, w, h);
+        if (fk > 0) { oc.globalAlpha = fk * (fl.alpha ?? 0.35); oc.fillStyle = col(fl.color || 'lavender'); oc.fillRect(0, 0, w, h); }
+        oc.strokeStyle = col(e.color || 'lavender'); oc.lineCap = 'round';
+        for (let i = 0; i < streaks.length; i++) { const s = streaks[i];
+          s.y += s.v * dt; s.x += s.v * slant * dt;
+          if (s.y > h + s.l) { streaks[i] = mkS(false); continue; }
+          oc.globalAlpha = s.a * (e.alpha || 0.3) * (1 + fk); oc.lineWidth = s.lw;
+          oc.beginPath(); oc.moveTo(s.x, s.y); oc.lineTo(s.x - s.l * slant, s.y - s.l); oc.stroke(); }
+        // drops on the glass: mostly resting; one sometimes swells, runs down in a wobbly line and leaves a fading trail
+        for (let i = 0; i < drops.length; i++) { const d = drops[i];
+          if (!d.run && Math.random() < dt * 0.015) { d.run = true; d.v = rnd(20, 40); }
+          if (d.run) { d.v = Math.min(d.v + dt * 60, 160); d.y += d.v * dt; d.x += Math.sin(d.y * 0.05 + i) * 0.4;
+            if (Math.random() < dt * 25) d.trail.push({ x: d.x, y: d.y, r: d.r * rnd(0.3, 0.55), life: 0 });
+            if (d.y > h + 10) { drops[i] = mkD(); continue; } }
+          for (let j = d.trail.length - 1; j >= 0; j--) { const p = d.trail[j]; p.life += dt;
+            if (p.life > 6) { d.trail.splice(j, 1); continue; }
+            oc.globalAlpha = (1 - p.life / 6) * 0.35; oc.fillStyle = col('text'); oc.beginPath(); oc.arc(p.x, p.y, p.r, 0, 6.283); oc.fill(); }
+          oc.globalAlpha = 0.22 + fk * 0.3; oc.fillStyle = col('crust'); oc.beginPath(); oc.arc(d.x, d.y + d.r * 0.25, d.r, 0, 6.283); oc.fill();
+          oc.globalAlpha = 0.35 + fk * 0.4; oc.fillStyle = col('text'); oc.beginPath(); oc.arc(d.x - d.r * 0.3, d.y - d.r * 0.35, d.r * 0.45, 0, 6.283); oc.fill(); }
+        oc.globalAlpha = 1; oc.globalCompositeOperation = 'destination-in'; oc.drawImage(msk, 0, 0);
+        ctx.globalAlpha = 1; ctx.drawImage(off, e.x || 0, e.y || 0);
+        if (fk > 0 && fl.room) {   // the flash also washes faintly over the room
+          ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = fk * fl.room;
+          ctx.drawImage(glow(fl.color || 'lavender'), (e.x || 0) + w / 2 - IW * 0.6, (e.y || 0) + h / 2 - IH * 0.7, IW * 1.2, IH * 1.4);
+          ctx.globalCompositeOperation = 'source-over'; }
+      } };
+    },
+    // a cutout that slowly swells and settles, anchored at its bottom centre (a sleeping animal breathing)
+    // {src, x, y, amount, speed}
+    breathe(e) {
+      const im = Object.assign(new Image(), { src: e.src });
+      return { add: false, draw(T) { if (!im.complete || !im.naturalWidth) return;
+        const w = im.naturalWidth, h = im.naturalHeight, k = 0.5 - 0.5 * Math.cos(T * (e.speed || 1.4));
+        const sy = 1 + (e.amount || 0.012) * k, sx = 1 + (e.amount || 0.012) * 0.35 * k;
+        ctx.globalAlpha = 1; ctx.drawImage(im, e.x + w * (1 - sx) / 2, e.y + h * (1 - sy), w * sx, h * sy); } };
+    },
     // fireflies / floating motes  {x0,x1,y0,y1,count,colors}
     motes(e) {
       const ax = e.ax || [20, 60], ay = e.ay || [8, 30], sz = e.sizes || [8, 18];

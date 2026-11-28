@@ -1,4 +1,4 @@
-"""Upscales a too-small source image to 2560x1440 with RealESRGAN x4 (then Lanczos down to the exact size).
+r"""Upscales a too-small source image to 2560x1440 with RealESRGAN x4 (then Lanczos down to the exact size).
 
 usage:  C:\comfyui\engine\ComfyUI\.venv\Scripts\python.exe -I upscale.py in.png out.png
 Needs torch + spandrel (the ComfyUI venv has both) and the model from C:\comfyui\models\upscale_models.

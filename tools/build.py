@@ -437,8 +437,84 @@ def citadel_night_scene(img, stars, falls, fog, fog_in, fg, behind, windows, pan
             dict(type='motes', x0=2300, x1=2540, y0=960, y1=1150, count=6, colors=['yellow', 'peach'], core=True, coreR=2, size=0.7)]))
 
 
+def attic():
+    # source: made with ChatGPT, then upscaled with `python upscale.py attic.png attic_2560.png`
+    src = TODO / 'attic_2560.png'
+    a, L = load(src)
+    r, g = a[..., 0], a[..., 1]
+    # round window glass: the window's ellipse minus the dark bars and cat, the hanging plant and the cushion
+    ell = ((XX - 1918) / 488) ** 2 + ((YY - 515) / 462) ** 2 < 1
+    dark = nd.binary_dilation(nd.binary_opening(L < 50, iterations=2), iterations=2)
+    leaf = nd.binary_dilation(nd.binary_opening((g > r + 3) & (XX > 2270), iterations=1), iterations=5)
+    leaf = nd.binary_fill_holes(nd.binary_closing(leaf, iterations=6))
+    cushion = poly([(1740, 1010), (1755, 948), (1850, 905), (2270, 900), (2270, 1010)])
+    glass = nd.binary_opening(ell & ~dark & ~leaf & ~cushion, iterations=3)
+    lab, n = nd.label(glass)
+    glass = nd.binary_fill_holes(np.isin(lab, 1 + np.nonzero(nd.sum(glass, lab, range(1, n + 1)) > 20000)[0]))
+    GX, GY, GX1, GY1 = 1420, 40, 2420, 1000          # the glass mask is stored cropped to this box
+    # lit city windows (warm against the purple dusk) and the sleeping cat
+    # (only window-sized spots: the bars' warm rims are long and thin and must not flicker)
+    lab, _ = nd.label(nd.binary_dilation(glass & (r > g + 40) & (L > 90), iterations=1))
+    wins = [s for s in nd.find_objects(lab) if 4 <= s[1].stop - s[1].start <= 30 and 4 <= s[0].stop - s[0].start <= 34]
+    lit = np.zeros_like(glass)
+    for s in wins: lit[s] = True
+    cat = nd.binary_fill_holes(nd.binary_closing((L < 42) & rect(1850, 790, 2215, 968), iterations=3))
+    lab, n = nd.label(cat)
+    cat = lab == 1 + int(np.argmax(nd.sum(cat, lab, range(1, n + 1))))
+    CX, CY, CX1, CY1 = 1845, 780, 2220, 975
+    # hanging plants sway a little more towards their tips
+    zones = rect(40, 30, 470, 720) | rect(1110, 230, 1420, 730) | rect(2270, 300, 2560, 820) | rect(650, 560, 790, 830)
+    leaves = nd.binary_opening((g > r + 9) & zones, iterations=1)
+    plants = nd.binary_closing(nd.binary_dilation(leaves, iterations=6), iterations=8)
+    plants = soft(plants, 4) * np.clip((YY - 60) / 500, 0.15, 1)
+    sky = soft(nd.binary_erosion(glass, iterations=12) & (YY < 560), 3)   # kept clear of the bars' and frame's rims
+
+    def post(bg, scene):
+        boxes = []
+        ring_of = lambda s: (slice(max(s[0].start - 5, 0), s[0].stop + 5), slice(max(s[1].start - 5, 0), s[1].stop + 5))
+        for s in wins:
+            h, w = s[0].stop - s[0].start, s[1].stop - s[1].start
+            rs = ring_of(s); ring = np.ones(bg[rs].shape[:2], bool)
+            ring[s[0].start - rs[0].start:s[0].stop - rs[0].start, s[1].start - rs[1].start:s[1].stop - rs[1].start] = False
+            c = np.median(bg[rs][ring], axis=0).astype(int)
+            boxes.append([s[1].start, s[0].start, w, h, '#%02x%02x%02x' % tuple(c)])
+        scene['effects'].insert(0, dict(type='windows', items=boxes, off=0.15, onTime=[15, 90], offTime=[5, 30], fade=0.8))
+        gm = Image.fromarray((soft(glass, 1)[GY:GY1, GX:GX1] * 255).astype(np.uint8))
+        glass_rgba = Image.merge('RGBA', [gm.point(lambda v: 255)] * 3 + [gm])
+        catm = soft(cat, 0.8)[CY:CY1, CX:CX1]
+        cat_rgba = Image.fromarray(np.dstack([bg[CY:CY1, CX:CX1], catm * 255]).astype(np.uint8))
+        return {'glass.png': glass_rgba, 'cat.png': cat_rgba}
+
+    return dict(
+        title='Mocha Attic', src=src, recolor=V_VIVID, post=post,
+        mask=dict(g=np.maximum(sky * 0.5, plants * 0.22), b=soft(nd.binary_dilation(lit, iterations=1), 1),
+                  a=soft(glass, 2) * band(640, 860, 90) * 0.8),
+        scene=dict(amp=dict(lights=1.6, fog=0.45, sky=1), lightCell=12, skyFlow=dict(speed=0.8), fog=dict(color='overlay2', speed=1.6),
+                   effects=[
+            dict(type='rain', mask='glass.png', x=GX, y=GY, count=260, len=46, speed=950, slant=0.1, color='lavender', alpha=0.28,
+                 drops=80, flash=dict(every=[25, 70], color='lavender', alpha=0.45, room=0.07)),
+            dict(type='breathe', src='cat.png', x=CX, y=CY, amount=0.014, speed=1.7),
+            dict(type='glows', items=[dict(x=2165, y=490, r=14, color='red', blink=True, speed=0.7, alpha=1)]),
+            # candle, lantern and desk lamp
+            dict(type='glows', items=[
+                dict(x=1334, y=1052, r=70, color='peach', speed=1.1, flicker=0.35, alpha=0.55),
+                dict(x=1334, y=1062, r=200, color='peach', speed=0.9, flicker=0.2, alpha=0.18),
+                dict(x=2311, y=1052, r=80, color='peach', speed=1.3, flicker=0.35, alpha=0.5),
+                dict(x=2311, y=1070, r=230, color='peach', speed=1.0, flicker=0.2, alpha=0.16),
+                dict(x=992, y=800, r=110, color='yellow', speed=0.4, alpha=0.3),
+                dict(x=1000, y=1000, r=330, color='peach', speed=0.3, alpha=0.08)]),
+            # fairy lights along the beam
+            dict(type='glows', items=[dict(x=x, y=y, r=46, color=c, speed=sp, alpha=0.55, flicker=0.15) for x, y, c, sp in
+                                      [(577, 279, 'peach', 0.7), (728, 271, 'yellow', 1.1), (866, 234, 'peach', 0.9),
+                                       (1003, 168, 'yellow', 1.3), (1145, 68, 'peach', 0.8)]]),
+            dict(type='smoke', x=1470, y=1040, color='text', rise=14, drift=3, rate=3, alpha=0.08),
+            # dust in the lamp's light cone
+            dict(type='motes', x0=880, x1=1150, y0=850, y1=1100, count=14, colors=['peach', 'yellow', 'rosewater'],
+                 sizes=[3, 6], ax=[10, 30], ay=[10, 30], alpha=0.5)]))
+
+
 SCENES = dict(city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
-              **{'citadel-night': lambda: citadel(night=True)})
+              attic=attic, **{'citadel-night': lambda: citadel(night=True)})
 
 INDEX = """<!doctype html>
 <html><head><meta charset="utf-8"><title>{title}</title>
