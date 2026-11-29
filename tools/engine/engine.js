@@ -23,7 +23,7 @@
   const cfg = { fps: 30, paused: false, speed: 1 };
 
   const glc = document.getElementById('gl'), fx = document.getElementById('fx');
-  const ctx = fx.getContext('2d');
+  let ctx = fx.getContext('2d');      // effects draw through ctx; the sky layer swaps it for its own canvas
   let dpr = 1, sc = 1, ox = 0, oy = 0;
 
   function resize() {
@@ -260,13 +260,15 @@ void main(){
         ctx.save(); ctx.translate(b.x, b.y + b.h); ctx.rotate(sway); ctx.drawImage(b.c, -b.w / 2, -b.h, b.w, b.h); ctx.restore();
       } } };
     },
-    // chimney smoke  {x,y,color,drift}
+    // chimney smoke / steam  {x,y,color,drift,rise,rate,alpha,size,spread,wobble,life:[min,max]}
     smoke(e) {
       const ps = [];
       return { add: false, draw(T, dt) {
-        if (Math.random() < dt * (e.rate || 2.5)) ps.push({ x: e.x + rnd(-2, 2), y: e.y, r: rnd(4, 7), life: 0, max: rnd(5, 8) });
+        if (Math.random() < dt * (e.rate || 2.5)) ps.push({ x: e.x + rnd(-1, 1) * (e.spread || 2), y: e.y, r: rnd(4, 7) * (e.size || 1), life: 0,
+          max: rnd(...(e.life || [5, 8])), ph: rnd(0, 6.3) });
         for (let i = ps.length - 1; i >= 0; i--) { const p = ps[i]; p.life += dt; if (p.life > p.max) { ps.splice(i, 1); continue; }
           const k = p.life / p.max; p.y -= dt * (e.rise || 9); p.x += dt * (e.drift ?? -14) * (0.3 + k);
+          if (e.wobble) p.x += Math.sin(T * 1.7 + p.ph + p.life * 1.3) * e.wobble * (0.4 + k) * dt;   // billowing: each puff weaves
           drawGlow(e.color || 'overlay2', p.x, p.y, p.r * (1 + k * 4), Math.sin(k * Math.PI) * (e.alpha || 0.18)); } } };
     },
     // drifting flat clouds (puffy or streaks), drawn under the foreground cutout
@@ -294,13 +296,13 @@ void main(){
         const k = Math.sin(s.life / s.max * Math.PI); ctx.globalAlpha = k * (e.alpha || 0.35); ctx.fillStyle = s.c;
         const l = s.len * (0.7 + 0.3 * k); ctx.fillRect(s.x - l / 2, s.y, l, e.thick || 2); } } };
     },
-    // an image layer whose opacity swells and fades (e.g. foam washing in)  {src,x,y,min,max,speed}
+    // an image layer whose opacity swells and fades (e.g. foam washing in)  {src,x,y,min,max,speed,ph,add}
     pulse(e) {
       const im = new Image(); im.src = e.src;
       return { add: !!e.add, draw(T) { if (!im.complete || !im.naturalWidth) return;
         const lo = e.min || 0, hi = e.max ?? 1, x0 = e.x || 0, y0 = e.y || 0;
         if (!e.wave) {
-          const k = 0.5 + 0.5 * Math.sin(T * (e.speed || 0.5));
+          const k = 0.5 + 0.5 * Math.sin(T * (e.speed || 0.5) + (e.ph || 0));
           ctx.globalAlpha = lo + (hi - lo) * k * k; ctx.drawImage(im, x0, y0); return;
         }
         // wave: brightness travels along x in soft swells (foam washing in along the shore)
@@ -362,12 +364,17 @@ void main(){
     ripples(e) {
       const every = e.every || [2, 6], rs = []; let next = rnd(0, every[1]);
       return { add: false, draw(T, dt) {
-        if (T > next) { const [x, y] = pick(e.points); rs.push({ x, y, life: 0, max: rnd(2.2, 3.5), n: Math.random() < 0.5 ? 2 : 1 }); next = T + rnd(every[0], every[1]); }
+        while (T > next) { const [x, y, max] = pick(e.points);   // persp:[y0,y1] = rings grow from far (y0) to near (y1); a third
+                                                                  // value per point caps the ring's radius there
+          const sc = e.persp ? Math.max(0.25, Math.min(1, (y - e.persp[0]) / (e.persp[1] - e.persp[0]))) : 1;
+          rs.push({ x, y, sc, max: max ?? Infinity, life: 0, dur: rnd(...(e.life || [2.2, 3.5])), n: Math.random() < 0.5 ? 2 : 1 });
+          next += rnd(every[0], every[1]);
+          if (next < T - 1) next = T; }
         ctx.strokeStyle = col(e.color || 'text'); ctx.lineWidth = e.width || 1.4;
-        for (let i = rs.length - 1; i >= 0; i--) { const r = rs[i]; r.life += dt; const k = r.life / r.max;
+        for (let i = rs.length - 1; i >= 0; i--) { const r = rs[i]; r.life += dt; const k = r.life / r.dur;
           if (k >= 1) { rs.splice(i, 1); continue; }
           for (let j = 0; j < r.n; j++) { const kk = k - j * 0.25; if (kk <= 0) continue;
-            const rad = (e.size || 22) * kk, ry = rad * (e.squash || 0.28), a = (1 - kk) * (e.alpha || 0.5);
+            const rad = Math.min((e.size || 22) * (r.sc || 1), r.max) * kk, ry = rad * (e.squash || 0.28), a = (1 - kk) * (e.alpha || 0.5);
             if (e.shade) {   // puddle style: bright far rim, dark near rim (the ring bends the reflection)
               ctx.globalAlpha = a; ctx.strokeStyle = col(e.color || 'text');
               ctx.beginPath(); ctx.ellipse(r.x, r.y, rad, ry, 0, Math.PI, 2 * Math.PI); ctx.stroke();
@@ -502,7 +509,8 @@ void main(){
     //   kind 'jelly': pulses (bell squeezes, then glides up) and drifts in a small loop  {rise, sway, period, glow, glowR}
     //   kind 'swim':  crosses the scene and wraps, fading out near fx0/fx1  {speed, dir, wave, flap, fx0, fx1}
     sprites(e) {
-      const ss = e.items.map(s => ({ ...s, im: Object.assign(new Image(), { src: s.src }), ph: rnd(0, 6.3), px: s.x }));
+      const cache = {}, img = src => cache[src] || (cache[src] = Object.assign(new Image(), { src }));   // atlases load once
+      const ss = e.items.map(s => ({ ...s, im: img(s.src), ph: s.ph ?? rnd(0, 6.3), px: s.x }));
       return { add: false, draw(T, dt) { for (const s of ss) {
         const im = s.im; if (!im.complete || !im.naturalWidth) continue;
         const w = im.naturalWidth, h = im.naturalHeight;
@@ -572,6 +580,42 @@ void main(){
         ctx.lineTo(r.x1 + r.w1 / 2 + sw * 2, r.y1); ctx.lineTo(r.x1 - r.w1 / 2 + sw * 2, r.y1); ctx.fill();
       } } };
     },
+    // sparks rising from a fire, or spores from a mushroom: they wobble up, change colour as they rise and wink out
+    // {x, y, spread, rate, rise, size, alpha, colors (in the order they change), life:[min,max], twinkle}
+    embers(e) {
+      const ps = [], cols = e.colors || ['yellow', 'peach', 'red'], lf = e.life || [1.2, 3.2];
+      return { add: true, draw(T, dt) {
+        if (Math.random() < dt * (e.rate || 6)) ps.push({ x: e.x + rnd(-1, 1) * (e.spread || 14), y: e.y, vy: -rnd(0.6, 1.2) * (e.rise || 70),
+          vx: rnd(-10, 10), ph: rnd(0, 6.3), life: 0, max: rnd(lf[0], lf[1]), s: rnd(0.6, 1.2) * (e.size || 5) });
+        for (let i = ps.length - 1; i >= 0; i--) { const p = ps[i]; p.life += dt; const k = p.life / p.max;
+          if (k >= 1) { ps.splice(i, 1); continue; }
+          p.vy *= 1 - dt * 0.4; p.x += (p.vx + Math.sin(T * 5 + p.ph) * 18) * dt; p.y += p.vy * dt;
+          const c = cols[Math.min(cols.length - 1, Math.floor(k * cols.length))];
+          const a = Math.min(1, k * 6) * (1 - k) * (0.6 + 0.4 * Math.sin(T * (e.twinkle || 20) + p.ph)) * (e.alpha || 0.9);
+          drawGlow(c, p.x, p.y, p.s * (1 - k * 0.5), a); drawGlow('white', p.x, p.y, p.s * 0.3, a * 0.7); }
+      } };
+    },
+    // now and then a bat (or a small group) flutters across, on an unsteady path  {every:[min,max], y0, y1, speed, size, color, alpha}
+    flyby(e) {
+      const ev = e.every || [20, 50]; let next = rnd(4, ev[1]); const live = [];
+      return { add: false, draw(T, dt) {
+        if (T > next) { next = T + rnd(ev[0], ev[1]); const dir = Math.random() < 0.5 ? 1 : -1, y = rnd(e.y0, e.y1), n = 1 + (Math.random() * 3 | 0);
+          for (let i = 0; i < n; i++) live.push({ x: dir > 0 ? -60 - i * rnd(40, 90) : IW + 60 + i * rnd(40, 90), y: y + rnd(-40, 40), dir,
+            v: rnd(0.8, 1.2) * (e.speed || 160), ph: rnd(0, 6.3), fr: rnd(13, 18), s: rnd(0.8, 1.2) * (e.size || 1) }); }
+        ctx.fillStyle = col(e.color || 'crust'); ctx.globalAlpha = e.alpha || 0.85;
+        for (let i = live.length - 1; i >= 0; i--) { const b = live[i];
+          b.x += b.v * b.dir * dt * (1 + 0.35 * Math.sin(T * 2.3 + b.ph));
+          const x = b.x, y = b.y + Math.sin(T * 3.1 + b.ph) * 14 + Math.sin(T * 7.7 + b.ph) * 4;
+          if (x < -400 || x > IW + 400) { live.splice(i, 1); continue; }
+          const f = Math.sin(T * b.fr + b.ph), s = b.s, span = 10 * s, tip = -f * 6 * s;
+          ctx.beginPath();
+          for (const d of [-1, 1]) { ctx.moveTo(x, y - 1.5 * s);
+            ctx.quadraticCurveTo(x + d * span * 0.5, y - 3 * s + tip * 0.6, x + d * span, y + tip);
+            ctx.lineTo(x + d * span * 0.72, y + 1.5 * s + tip * 0.6); ctx.lineTo(x + d * span * 0.5, y + 0.6 * s + tip * 0.35);
+            ctx.lineTo(x + d * span * 0.25, y + 2 * s + tip * 0.15); ctx.lineTo(x, y + 2.5 * s); }
+          ctx.fill(); ctx.beginPath(); ctx.ellipse(x, y + 0.5 * s, 1.6 * s, 3 * s, 0, 0, 6.283); ctx.fill(); }
+      } };
+    },
     // fireflies / floating motes  {x0,x1,y0,y1,count,colors}
     motes(e) {
       const ax = e.ax || [20, 60], ay = e.ay || [8, 30], sz = e.sizes || [8, 18];
@@ -584,9 +628,12 @@ void main(){
     },
   };
 
-  const back = [], front = [];
-  for (const e of S.effects || []) { const f = make[e.type] && make[e.type](e); if (f) ((e.layer || f.layer) === 'back' ? back : front).push(f); }
-  let fg = null;
+  // layers: 'back' = under the foreground cutout, 'sky' = clipped to scene.skyMask (white = open sky), else front
+  const back = [], front = [], skyFx = [];
+  for (const e of S.effects || []) { const f = make[e.type] && make[e.type](e);
+    if (f) { const l = e.layer || f.layer; (l === 'sky' ? skyFx : l === 'back' ? back : front).push(f); } }
+  let fg = null, skyMsk = null;
+  const skyCv = document.createElement('canvas'), skyCtx = skyCv.getContext('2d');
 
   // ------------------------------------------------------------------ loop
   let last = performance.now(), acc = 0, T = 0;
@@ -603,6 +650,15 @@ void main(){
     for (const f of back) { ctx.globalCompositeOperation = f.add ? 'lighter' : 'source-over'; f.draw(T, dt); }
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     if (fg && back.length) ctx.drawImage(fg, 0, S.foreground.y || 0);
+    if (skyMsk && skyFx.length) {   // stars, bats... drawn on their own canvas, then cut to the open sky
+      const main = ctx, y0 = S.skyMask.y || 0;
+      if (skyCv.width !== skyMsk.naturalWidth) { skyCv.width = skyMsk.naturalWidth; skyCv.height = skyMsk.naturalHeight; }
+      ctx = skyCtx; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, skyCv.width, skyCv.height);
+      ctx.setTransform(1, 0, 0, 1, 0, -y0);
+      for (const f of skyFx) { ctx.globalCompositeOperation = f.add ? 'lighter' : 'source-over'; f.draw(T, dt); }
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'destination-in'; ctx.drawImage(skyMsk, 0, 0);
+      ctx = main; ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.drawImage(skyCv, 0, y0);
+    }
     for (const f of front) { ctx.globalCompositeOperation = f.add ? 'lighter' : 'source-over'; f.draw(T, dt); }
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   }
@@ -613,6 +669,7 @@ void main(){
     if (S.mask) { try { await initGL(); } catch (err) { console.error('WebGL failed, falling back to 2D', err); } }
     if (!baseImg) baseImg = await load(S.background || 'background.jpg');
     if (S.foreground) fg = await load(S.foreground.src).catch(() => null);
+    if (S.skyMask) skyMsk = await load(S.skyMask.src).catch(() => null);
     requestAnimationFrame(frame);
   })();
 

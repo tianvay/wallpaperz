@@ -659,8 +659,101 @@ def greenhouse():
             dict(type='motes', x0=1050, x1=1650, y0=350, y1=1000, count=14, colors=['lavender', 'text'], sizes=[3, 6], alpha=0.35)]))
 
 
+def mushrooms():
+    # source: made with the local generator (FLUX.2, 2560x1440), no upscaling needed
+    src = TODO / 'mushrooms.png'
+    a, L = load(src)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    BLEND = 0.35
+    teal = (L > 140) & (g > r + 30) & (b > r + 30)
+    pink = (L > 150) & (r > g + 15) & (r > 110)
+    # the glowing mushrooms, left to right; a wave of light runs through them (phase grows to the right)
+    SHROOMS = [  # name, region, colour, glow centre + radius, spores (x, y, spread)
+        ('m4', rect(350, 650, 440, 760), 'teal', (392, 700, 90), None),
+        ('m1', rect(350, 170, 860, 920), 'teal', (600, 430, 430), (560, 430, 190)),
+        ('m2', rect(650, 525, 990, 960), 'teal', (815, 660, 270), (815, 660, 110)),
+        ('m3', rect(905, 680, 1100, 960), 'teal', (1005, 735, 150), (1005, 735, 55)),
+        ('m6', rect(1830, 700, 2080, 1085), 'pink', (1965, 820, 270), (1965, 830, 100)),
+        ('m5', rect(1880, 390, 2215, 700) | rect(2080, 700, 2215, 1085), 'pink', (2040, 560, 390), (2040, 580, 130))]
+    SPEED = 0.55
+    masks_ = {n: nd.binary_dilation(reg & (teal if c == 'teal' else pink), iterations=2) for n, reg, c, _, _ in SHROOMS}
+    boxes = {}
+    for n, m in masks_.items():
+        ys, xs = np.nonzero(m); boxes[n] = (int(xs.min()) - 6, int(ys.min()) - 6, int(xs.max()) + 7, int(ys.max()) + 7)
+
+    def post(bg, scene):
+        out = {}
+        for n, m in masks_.items():   # a brightened copy of each mushroom, faded in and out over it
+            x0, y0, x1, y1 = boxes[n]
+            al = soft(m, 2)[y0:y1, x0:x1]
+            lit = bg[y0:y1, x0:x1] + (255 - bg[y0:y1, x0:x1]) * 0.5
+            out[f'{n}.png'] = Image.fromarray(np.dstack([lit, al * 255]).clip(0, 255).astype(np.uint8))
+        m = Image.fromarray((soft(sky, 0.8)[:480] * 255).astype(np.uint8))
+        out['sky.png'] = Image.merge('RGBA', [m.point(lambda v: 255)] * 3 + [m])   # open sky: stars and bats are cut to it
+        return out
+
+    # the stream lies still; raindrops ring on it. Its banks (y, x), top to bottom, and the two stones in it bound
+    # the open water, and every drop's ring stays small enough never to touch a bank or a stone
+    stones = ((XX - 1132) / 125) ** 2 + ((YY - 1302) / 50) ** 2 < 1
+    stones |= ((XX - 1197) / 62) ** 2 + ((YY - 1133) / 26) ** 2 < 1
+    BANK_L = [[935, 1235], [947, 1220], [1000, 1207], [1053, 1153], [1107, 1047], [1173, 913], [1253, 880], [1440, 867]]
+    BANK_R = [[935, 1345], [953, 1353], [1053, 1433], [1120, 1447], [1187, 1513], [1240, 1620], [1293, 1727], [1360, 1753],
+              [1440, 1780]]
+    banks = poly([(x, y) for y, x in BANK_L] + [(x, y) for y, x in BANK_R[::-1]])
+    open_water = nd.binary_erosion(banks, iterations=10) & ~nd.binary_dilation(stones, iterations=6)
+    SQUASH, RING, Y_FAR, Y_NEAR = 0.26, 30, 935, 1440
+    # room for a ring at each point: the distance to the nearest bank or stone, measured with the ring's own flattening
+    room = nd.distance_transform_edt(open_water, sampling=(1 / SQUASH, 1)) - 3
+    drops = [[x, y, round(float(room[y, x]), 1)] for x, y in sample(open_water & (room >= 6), 500, 12)]
+    # ferns sway, more towards their tips
+    zones = rect(0, 880, 540, H) | rect(0, 470, 90, 700) | rect(2080, 900, W, H) | rect(840, 720, 970, 950) | rect(1120, 720, 1280, 870)
+    ferns = nd.binary_dilation(nd.binary_opening(zones & (g > r + 46) & (L > 55) & (L < 140), iterations=1), iterations=4)   # leaves, not the floor
+    glow = teal | pink
+    # the night sky between the trunks (the paler distant trunks count too: bats may pass in front of them)
+    sky_ = (L > 33) & (L < 90) & (b > r + 25) & (YY < 760)
+    lab_, _ = nd.label(sky_)
+    sky = nd.binary_opening(nd.binary_fill_holes(np.isin(lab_, np.unique(lab_[:30][lab_[:30] > 0]))), iterations=3)
+    clear = nd.binary_erosion(sky & (L > 46), iterations=6) & (YY < 430)     # open sky only: no stars on the far trunks
+    # the ferns on the right are dark on dark: a soft zone is enough (the warp shows only at their outlines),
+    # kept clear of the pink mushrooms so their edges stay still
+    rferns = soft(rect(2150, 930, W, H) & ~nd.binary_dilation(glow, iterations=25), 25)
+    ferns = np.maximum(soft(ferns, 3), rferns) * np.clip((H - YY) / 420, 0.2, 1)
+    mist = band(610, 900, 120) * (1 - soft(nd.binary_dilation(glow, iterations=10), 10)) * 0.6
+    flowers = [(570, 1240, 'white'), (620, 1260, 'teal'), (664, 1188, 'teal'), (778, 1141, 'teal'), (878, 1093, 'rosewater'),
+               (1009, 1024, 'teal'), (1279, 1028, 'teal'), (1653, 960, 'teal'), (1761, 1078, 'pink'), (1954, 1261, 'pink')]
+    ph = lambda i: round(i * 0.9, 2)
+    effects = []
+    for i, (n, reg, c, (gx, gy, gr), spore) in enumerate(SHROOMS):
+        x0, y0, _, _ = boxes[n]
+        effects.append(dict(type='pulse', src=f'{n}.png', x=x0, y=y0, min=0, max=0.38, speed=SPEED, ph=ph(i)))
+        effects.append(dict(type='glows', items=[dict(x=gx, y=gy, r=gr, color=c, speed=SPEED, ph=ph(i), alpha=0.16)]))
+        if spore:
+            sx, sy, sp = spore
+            effects.append(dict(type='embers', x=sx, y=sy, spread=sp, rate=2.2, rise=16, size=6, alpha=0.85, twinkle=2.5, life=[3.5, 7],
+                                colors=['teal', 'teal', 'sky'] if c == 'teal' else ['pink', 'pink', 'mauve']))
+    return dict(
+        title='Mocha Mushrooms', src=src, recolor=V_VIVID, blend=BLEND, post=post,
+        mask=dict(g=ferns * 0.3, a=mist),
+        scene=dict(skyMask=dict(src='sky.png', y=0), amp=dict(sky=1, fog=0.4), skyFlow=dict(speed=1.2, scale=1.3),
+                   fog=dict(color='lavender', speed=0.6), effects=effects + [
+            dict(type='glows', items=[dict(x=x, y=y, r=34, color=c, speed=0.5 + (i * 0.23) % 0.6, alpha=0.45) for i, (x, y, c) in enumerate(flowers)]),
+            dict(type='glows', items=[dict(x=1010, y=1217, r=70, color='teal', speed=0.5, ph=ph(3), alpha=0.25),
+                                      dict(x=1712, y=1318, r=60, color='pink', speed=0.5, ph=ph(5), alpha=0.25)]),
+            # raindrops ringing on the still stream (rings smaller further away, and never reaching a bank or a stone)
+            dict(type='ripples', points=drops, every=[0.08, 0.22], persp=[Y_FAR, Y_NEAR], life=[1, 1.6], size=RING, squash=SQUASH,
+                 width=1.6, color='sky', shade='crust', alpha=0.7),
+            dict(type='motes', x0=880, x1=1750, y0=820, y1=1220, count=16, colors=['teal', 'sky', 'pink', 'green'], core=True, coreR=2, sizes=[6, 12], alpha=0.6),
+            dict(type='motes', x0=100, x1=2450, y0=300, y1=1000, count=14, colors=['teal', 'lavender', 'pink'], sizes=[3, 6], alpha=0.4),
+            dict(type='stars', layer='sky', points=[[x, y, 2] for x, y in sample(clear, 70, 13)], color='lavender', scale=0.6, alpha=0.8, spMin=0.3),
+            dict(type='shootingStar', layer='sky', x0=1150, x1=1600, y0=40, y1=220, every=[25, 70], color='lavender'),
+            dict(type='flyby', layer='sky', every=[18, 45], y0=110, y1=370, speed=180, size=1.4, color='crust', alpha=0.9),
+            # fireflies: soft points of light hovering over the forest floor and between the trunks
+            dict(type='motes', x0=60, x1=2500, y0=760, y1=1380, count=26, colors=['yellow', 'yellow', 'green', 'peach'], core=True, coreR=1.8,
+                 sizes=[8, 15], ax=[25, 70], ay=[15, 45], alpha=0.55)]))
+
+
 SCENES = dict(city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
-              attic=attic, temple=temple, greenhouse=greenhouse, **{'citadel-night': lambda: citadel(night=True)})
+              attic=attic, temple=temple, greenhouse=greenhouse, mushrooms=mushrooms, **{'citadel-night': lambda: citadel(night=True)})
 
 INDEX = """<!doctype html>
 <html><head><meta charset="utf-8"><title>{title}</title>
@@ -679,6 +772,9 @@ def build(name):
     if d.get('blend'):   # mix some of the source back in (keeps hues the palette mapping would flatten)
         bg = Image.blend(bg, Image.open(src).convert('RGB') if isinstance(src, str) else src.convert('RGB'), d['blend'])
         bg.save(dest / 'background.jpg', quality=93)
+    # everything cut from the picture from here on (foreground, layers, patches) uses the pixels exactly as the
+    # browser will show them, so the cutouts never differ from the background by the JPEG's compression
+    bg = Image.open(dest / 'background.jpg').convert('RGB')
     if 'post' in d:   # scene tweaks that need the recolored pixels; may return extra image files
         for fname, im in (d['post'](np.asarray(bg).astype(float), d['scene']) or {}).items():
             im.save(dest / fname, optimize=True)
