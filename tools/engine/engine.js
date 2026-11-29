@@ -497,6 +497,81 @@ void main(){
         const sy = 1 + (e.amount || 0.012) * k, sx = 1 + (e.amount || 0.012) * 0.35 * k;
         ctx.globalAlpha = 1; ctx.drawImage(im, e.x + w * (1 - sx) / 2, e.y + h * (1 - sy), w * sx, h * sy); } };
     },
+    // cut-out creatures that move (their spots in the background are retouched away)
+    // items: {src, x, y, kind, ...}  x,y = where the cutout sat in the picture
+    //   kind 'jelly': pulses (bell squeezes, then glides up) and drifts in a small loop  {rise, sway, period, glow, glowR}
+    //   kind 'swim':  crosses the scene and wraps, fading out near fx0/fx1  {speed, dir, wave, flap, fx0, fx1}
+    sprites(e) {
+      const ss = e.items.map(s => ({ ...s, im: Object.assign(new Image(), { src: s.src }), ph: rnd(0, 6.3), px: s.x }));
+      return { add: false, draw(T, dt) { for (const s of ss) {
+        const im = s.im; if (!im.complete || !im.naturalWidth) continue;
+        const w = im.naturalWidth, h = im.naturalHeight;
+        if (s.kind === 'swim') {
+          const dir = s.dir || -1; s.px += (s.speed || 12) * dir * dt;
+          const lo = (s.fx0 ?? 0) - w, hi = (s.fx1 ?? IW);
+          if (dir < 0 && s.px < lo) s.px = hi; if (dir > 0 && s.px > hi) s.px = lo;
+          const cx = s.px + w / 2, edge = Math.min(cx - (s.fx0 ?? 0), (s.fx1 ?? IW) - cx) / 120;
+          const a = Math.max(0, Math.min(1, edge)); if (a <= 0) continue;
+          const y = s.y + Math.sin(T * 0.15 + s.ph) * (s.wave || 20);
+          const f = 1 + Math.sin(T * (s.flap || 0.9) + s.ph) * 0.07;   // slow wing beat: the outline breathes vertically
+          ctx.globalAlpha = a; ctx.drawImage(im, s.px, y + h * (1 - f) / 2, w, h * f);
+          continue;
+        }
+        // jelly: each pulse squeezes the bell, the jelly jumps up a little and sinks back slowly
+        const P = s.period || 3.2, t = (T + s.ph * P / 6.3) % P / P;
+        const squeeze = t < 0.18 ? Math.sin(t / 0.18 * Math.PI) : 0;
+        const lift = t < 0.3 ? t / 0.3 : 1 - (t - 0.3) / 0.7;
+        const x = s.x + Math.sin(T * 0.21 + s.ph) * (s.sway || 14), y = s.y - lift * (s.rise || 10) + Math.sin(T * 0.13 + s.ph) * 12;
+        const sx = 1 + squeeze * 0.06 - lift * 0.02, sy = 1 - squeeze * 0.05 + lift * 0.03;
+        if (s.glow) { ctx.globalCompositeOperation = 'lighter';
+          drawGlow(s.glow, x + w / 2, y + h * 0.22, (s.glowR || w * 0.9) * (1 + squeeze * 0.15), 0.18 + squeeze * 0.12);
+          ctx.globalCompositeOperation = 'source-over'; }
+        ctx.globalAlpha = 1; ctx.drawImage(im, x + w * (1 - sx) / 2, y, w * sx, h * sy);
+      } } };
+    },
+    // a school of tiny fish wandering together  {x0,x1,y0,y1,count,size,colors,alpha,speed}
+    school(e) {
+      const fish = Array.from({ length: e.count || 12 }, () => ({ dx: rnd(-1, 1), dy: rnd(-1, 1), ph: rnd(0, 6.3), s: rnd(0.75, 1.2), c: col(pick(e.colors || ['text'])) }));
+      const cx = (e.x0 + e.x1) / 2, cy = (e.y0 + e.y1) / 2, rx = (e.x1 - e.x0) / 2, ry = (e.y1 - e.y0) / 2, sp = e.speed || 0.05;
+      const pos = T => [cx + Math.sin(T * sp) * rx + Math.sin(T * sp * 2.7) * rx * 0.15, cy + Math.sin(T * sp * 1.9 + 1) * ry];
+      return { add: false, draw(T) {
+        const [x, y] = pos(T), [x2] = pos(T + 0.5), dir = x2 >= x ? 1 : -1, sz = e.size || 9;
+        ctx.globalAlpha = e.alpha || 0.7;
+        for (const f of fish) {
+          const fx = x + f.dx * (e.spread || 90) + Math.sin(T * 0.8 + f.ph) * 10, fy = y + f.dy * (e.spread || 90) * 0.4 + Math.sin(T * 1.1 + f.ph) * 5;
+          const L = sz * f.s, tail = Math.sin(T * 9 + f.ph) * L * 0.18;
+          ctx.fillStyle = f.c; ctx.beginPath(); ctx.ellipse(fx, fy, L, L * 0.36, 0, 0, 6.283); ctx.fill();
+          ctx.beginPath(); ctx.moveTo(fx - dir * L * 0.8, fy); ctx.lineTo(fx - dir * L * 1.55, fy - L * 0.42 + tail); ctx.lineTo(fx - dir * L * 1.55, fy + L * 0.42 + tail); ctx.fill();
+        } } };
+    },
+    // bubbles rising from points, wobbling, popping before the surface  {sources:[[x,y]], every:[min,max], top, size, color, alpha}
+    bubbles(e) {
+      const ev = e.every || [0.6, 2.5], bs = []; const next = e.sources.map(() => rnd(0, ev[1]));
+      return { add: false, draw(T, dt) {
+        e.sources.forEach(([x, y], i) => { if (T > next[i]) { next[i] = T + rnd(ev[0], ev[1]);
+          const n = Math.random() < 0.3 ? 3 : 1; for (let k = 0; k < n; k++) bs.push({ x: x + rnd(-6, 6), y: y + k * 14, r: rnd(0.4, 1) * (e.size || 6), v: rnd(45, 80), ph: rnd(0, 6.3) }); } });
+        ctx.strokeStyle = col(e.color || 'sky'); ctx.fillStyle = col('white');
+        for (let i = bs.length - 1; i >= 0; i--) { const b = bs[i]; b.y -= b.v * dt; b.v += dt * 6;
+          if (b.y < (e.top ?? 200)) { bs.splice(i, 1); continue; }
+          const x = b.x + Math.sin(T * 3 + b.ph) * 3 * (b.r / 4), fade = Math.min(1, (b.y - (e.top ?? 200)) / 150);
+          ctx.globalAlpha = (e.alpha || 0.5) * fade; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.arc(x, b.y, b.r, 0, 6.283); ctx.stroke();
+          ctx.globalAlpha *= 0.9; ctx.beginPath(); ctx.arc(x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.28, 0, 6.283); ctx.fill(); }
+      } };
+    },
+    // slanted light shafts from the surface, slowly brightening, fading and swaying
+    // {items:[{x0,w0,x1,w1,y0,y1,color,alpha,speed}]}  x0/w0 = centre and width at the top, x1/w1 at the bottom
+    rays(e) {
+      const rs = e.items.map(r => ({ ...r, ph: rnd(0, 6.3) }));
+      return { add: true, draw(T) { for (const r of rs) {
+        const sw = Math.sin(T * 0.11 + r.ph) * (r.sway ?? 30), k = 0.55 + 0.45 * Math.sin(T * (r.speed || 0.3) + r.ph);
+        const g = ctx.createLinearGradient(0, r.y0, 0, r.y1), hx = col(r.color || 'sky');
+        g.addColorStop(0, hx + 'ff'); g.addColorStop(0.5, hx + '55'); g.addColorStop(1, hx + '00');
+        ctx.globalAlpha = k * (r.alpha || 0.12); ctx.fillStyle = g; ctx.beginPath();
+        ctx.moveTo(r.x0 - r.w0 / 2 + sw, r.y0); ctx.lineTo(r.x0 + r.w0 / 2 + sw, r.y0);
+        ctx.lineTo(r.x1 + r.w1 / 2 + sw * 2, r.y1); ctx.lineTo(r.x1 - r.w1 / 2 + sw * 2, r.y1); ctx.fill();
+      } } };
+    },
     // fireflies / floating motes  {x0,x1,y0,y1,count,colors}
     motes(e) {
       const ax = e.ax || [20, 60], ay = e.ay || [8, 30], sz = e.sizes || [8, 18];

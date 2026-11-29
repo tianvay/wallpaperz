@@ -513,8 +513,95 @@ def attic():
                  sizes=[3, 6], ax=[10, 30], ay=[10, 30], alpha=0.5)]))
 
 
+def temple_sprites(orig, clean, boxes):
+    """Cutouts of the creatures in `boxes` ({name: (x0,y0,x1,y1)}): alpha from how far the original departs from the
+    retouched background, colour un-premultiplied so that drawing the cutout over `clean` restores the original."""
+    out = {}
+    for name, (x0, y0, x1, y1) in boxes.items():
+        o, c = orig[y0:y1, x0:x1], clean[y0:y1, x0:x1]
+        a = np.clip((np.abs(o - c).max(-1) - 4) / 26, 0, 1)
+        col = c + (o - c) / np.maximum(a, 1e-3)[..., None]
+        out[name] = Image.fromarray(np.dstack([np.clip(col, 0, 255), a * 255]).astype(np.uint8))
+    return out
+
+
+def temple():
+    # source: made with Gemini (1376x768), then upscaled with `python upscale.py temple.jpg temple_2560.png`
+    src = TODO / 'temple_2560.png'
+    a, L = load(src)
+    r, g = a[..., 0], a[..., 1]
+    # creatures that get animated: cut out, and painted out of the background
+    boxes = dict(j1=(815, 315, 920, 495), j2=(515, 470, 665, 680), j3=(1715, 235, 1875, 465), j4=(1975, 390, 2058, 480),
+                 j5=(1925, 500, 2025, 665), manta=(1325, 325, 1535, 462), fish=(1155, 505, 1455, 625))
+    # jellies take their glow halo along, so their boxes get a margin
+    boxes = {k: (b if k in ('manta', 'fish') else (b[0] - 40, b[1] - 40, b[2] + 40, b[3] + 40)) for k, b in boxes.items()}
+    clean = a.copy()
+    for name, (x0, y0, x1, y1) in boxes.items():
+        # work in a wider area so the fill has water all around it to draw from
+        X0, Y0, X1, Y1 = x0 - 50, y0 - 50, x1 + 50, y1 + 50
+        crop, cl = clean[Y0:Y1, X0:X1], L[Y0:Y1, X0:X1]
+        water = nd.median_filter(cl, 121)
+        inbox = np.zeros(cl.shape, bool); inbox[y0 - Y0:y1 - Y0, x0 - X0:x1 - X0] = True
+        if name.startswith('j'):   # the jelly plus its glow: everything within 24 px of the lavender/pink body
+            core = nd.binary_opening((crop[..., 0] > crop[..., 1] + 3) & inbox, iterations=1)
+            thin = (cl - nd.median_filter(cl, 15) > 5) & nd.binary_dilation(core, iterations=90)   # pale tentacles
+            obj = nd.binary_dilation(core | thin, iterations=20) & inbox
+        elif name == 'manta': obj = nd.binary_dilation((cl < water - 5) & inbox, iterations=6) & inbox
+        else:                      # fish: small bright specks only (not the edge of the light shaft)
+            lab, n = nd.label((cl > nd.median_filter(cl, 31) + 10) & inbox)
+            sz = nd.sum(np.ones_like(cl), lab, range(1, n + 1))
+            obj = nd.binary_dilation(np.isin(lab, 1 + np.nonzero(sz < 500)[0]), iterations=5) & inbox
+        known = (~obj).astype(float)
+        fill = crop.copy()
+        for sig in (32, 16, 8, 4):   # normalized convolution: wide first, then finer wherever enough water is near
+            num = np.stack([nd.gaussian_filter(crop[..., k] * known, sig) for k in range(3)], -1)
+            den = nd.gaussian_filter(known, sig)[..., None]
+            ok = obj & (den[..., 0] > 0.15)
+            fill[ok] = (num / np.maximum(den, 1e-6))[ok]
+            if sig == 32: fill[obj & ~ok] = (num / np.maximum(den, 1e-6))[obj & ~ok]
+        clean[Y0:Y1, X0:X1] = np.where(obj[..., None], fill, crop)
+    clean_img = Image.fromarray(clean.clip(0, 255).astype(np.uint8))
+    BLEND = 0.45
+
+    def post(bg, scene):
+        orig = np.asarray(Image.blend(mocha.recolor(Image.fromarray(a.astype(np.uint8)), **V_VIVID),
+                                      Image.fromarray(a.astype(np.uint8)), BLEND)).astype(float)
+        return {f'{k}.png': v for k, v in temple_sprites(orig, bg, {k: b for k, b in boxes.items() if k != 'fish'}).items()}
+
+    # kelp sways more towards the tips; the floor and the surface are left still
+    kelp = np.clip((560 - XX) / 60, 0, 1) + np.clip((XX - 2010) / 60, 0, 1)
+    kelp = np.clip(kelp + rect(830, 880, 950, 1130) + rect(1475, 860, 1575, 1170), 0, 1)
+    kelp = soft(kelp > 0.5, 8) * np.clip((1350 - YY) / 1000, 0.1, 1)
+    surface = band(0, 140, 40)
+    floor = band(1170, 1340, 70) * soft(rect(400, 0, 2150, H), 30)
+    jelly = lambda k, glow, period: dict(src=f'{k}.png', x=boxes[k][0], y=boxes[k][1], kind='jelly', glow=glow, period=period)
+    return dict(
+        title='Mocha Temple', src=clean_img, recolor=V_VIVID, blend=BLEND, post=post,
+        mask=dict(r=surface, g=kelp * 0.8, a=floor),
+        scene=dict(amp=dict(water=2.2, sky=1, fog=0.3), sparkle=0.7, skyFlow=dict(speed=1.4, scale=0.8), fog=dict(color='sky', speed=1.4), effects=[
+            dict(type='rays', items=[
+                dict(x0=420, w0=200, x1=1150, w1=420, y0=0, y1=1050, color='sky', alpha=0.10, speed=0.25),
+                dict(x0=760, w0=110, x1=1450, w1=260, y0=0, y1=1000, color='lavender', alpha=0.08, speed=0.33),
+                dict(x0=1250, w0=90, x1=1800, w1=220, y0=0, y1=900, color='sky', alpha=0.06, speed=0.2, sway=40)]),
+            dict(type='school', x0=1150, x1=1500, y0=510, y1=620, count=11, size=8, colors=['text', 'sky', 'text'], alpha=0.75, speed=0.06, spread=80),
+            dict(type='sprites', items=[
+                dict(src='manta.png', x=boxes['manta'][0], y=boxes['manta'][1], kind='swim', speed=9, dir=-1, wave=25, flap=0.8, fx0=560, fx1=2010),
+                jelly('j1', 'lavender', 3.4), jelly('j2', 'lavender', 3.9), jelly('j3', 'mauve', 4.4),
+                jelly('j4', 'pink', 2.8), jelly('j5', 'pink', 3.1)]),
+            dict(type='bubbles', sources=[[960, 1040], [1060, 1180], [1520, 1120], [1790, 1060], [495, 1250], [1990, 1290]],
+                 every=[1.5, 5], top=190, size=6, color='sky', alpha=0.5),
+            dict(type='glows', items=[
+                dict(x=490, y=1262, r=60, color='lavender', speed=0.5, alpha=0.45),
+                dict(x=662, y=1310, r=55, color='teal', speed=0.7, alpha=0.45),
+                dict(x=1994, y=1300, r=55, color='peach', speed=0.6, alpha=0.4),
+                dict(x=1950, y=1185, r=45, color='mauve', speed=0.45, alpha=0.3)]),
+            # drifting specks in the water ("marine snow")
+            dict(type='motes', x0=420, x1=2150, y0=200, y1=1150, count=45, colors=['text', 'sky', 'lavender'],
+                 sizes=[2, 5], ax=[20, 60], ay=[20, 50], alpha=0.35)]))
+
+
 SCENES = dict(city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
-              attic=attic, **{'citadel-night': lambda: citadel(night=True)})
+              attic=attic, temple=temple, **{'citadel-night': lambda: citadel(night=True)})
 
 INDEX = """<!doctype html>
 <html><head><meta charset="utf-8"><title>{title}</title>
@@ -529,7 +616,10 @@ def build(name):
     dest = ROOT / 'wallpapers' / 'animated' / f'mocha-{name}'
     dest.mkdir(parents=True, exist_ok=True)
     src = d['src'] if isinstance(d['src'], Image.Image) else str(d['src'])   # a scene may hand over a retouched image
-    bg = mocha.recolor(src, str(dest / 'background.jpg'), **d['recolor'])
+    bg = mocha.recolor(src, None if d.get('blend') else str(dest / 'background.jpg'), **d['recolor'])
+    if d.get('blend'):   # mix some of the source back in (keeps hues the palette mapping would flatten)
+        bg = Image.blend(bg, Image.open(src).convert('RGB') if isinstance(src, str) else src.convert('RGB'), d['blend'])
+        bg.save(dest / 'background.jpg', quality=93)
     if 'post' in d:   # scene tweaks that need the recolored pixels; may return extra image files
         for fname, im in (d['post'](np.asarray(bg).astype(float), d['scene']) or {}).items():
             im.save(dest / fname, optimize=True)
