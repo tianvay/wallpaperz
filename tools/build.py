@@ -752,7 +752,142 @@ def mushrooms():
                  sizes=[8, 15], ax=[25, 70], ay=[15, 45], alpha=0.55)]))
 
 
-SCENES = dict(city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
+def sky_layer(sky, y1):
+    """The open sky as a white alpha mask (rows 0..y1): stars, bats and shooting stars are cut to it."""
+    m = Image.fromarray((soft(sky, 0.8)[:y1] * 255).astype(np.uint8))
+    return Image.merge('RGBA', [m.point(lambda v: 255)] * 3 + [m])
+
+
+def canal():
+    # source: made with the local generator (FLUX.3 klein, 2560x1440), no upscaling needed
+    src = TODO / 'canal.png'
+    a, L = load(src)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    # the canal: below the left quay wall, the bridge's foot and the right quay wall (traced on the picture)
+    banks = poly([(0, 1322), (400, 1240), (800, 1135), (1000, 1002), (1127, 935), (1300, 947), (1833, 947), (1833, 1000),
+                  (2000, 1074), (2200, 1160), (2400, 1246), (2560, 1316), (2560, H), (0, H)])
+    water = nd.binary_erosion(banks, iterations=4)
+    # the night sky (dark blue-violet, reaching the top edge) and the willows' hanging leaves
+    sky_ = (L < 70) & (b > r + 8) & (YY < 900)
+    lab, _ = nd.label(sky_)
+    sky = nd.binary_opening(nd.binary_fill_holes(np.isin(lab, np.unique(lab[:20][lab[:20] > 0]))), iterations=2)
+    clear = nd.binary_erosion(sky, iterations=10)
+    zones = rect(1650, 170, 2230, 1000) | rect(930, 450, 1200, 960) | rect(2230, 700, 2480, 900)
+    leaves = nd.binary_closing(nd.binary_dilation(zones & (g > r + 4) & (g > b), iterations=3), iterations=4)
+    willow = soft(leaves, 3) * np.clip((YY - 180) / 400, 0.25, 1) * (1 - soft(water, 2))
+    # lit windows: small warm panes (the lamp-lit walls are warm too, but large and paler)
+    warm = (r > g + 45) & (L > 120) & (YY < 1000) & ~banks
+    lab, n = nd.label(warm)
+    sizes = nd.sum(warm, lab, range(1, n + 1))
+    panes = np.isin(lab, 1 + np.nonzero((sizes > 40) & (sizes < 6000))[0])
+    lamps = [(270, 738), (437, 752), (590, 745), (672, 760), (722, 755), (948, 795), (1195, 805), (1320, 775), (1442, 760),
+             (1603, 765), (2058, 755), (2188, 758), (2385, 742)]
+    # where the lamps' reflections lie in the water (bright warm streaks): glints sparkle there
+    refl = water & (r > g + 25) & (L > 90)
+    drops = sample(nd.binary_erosion(water, iterations=30) & (YY > 1010), 300, 3)
+
+    def post(bg, scene):
+        return {'sky.png': sky_layer(sky, 900)}
+
+    return dict(
+        title='Mocha Canal', src=src, recolor=V_VIVID, blend=0.3, post=post,
+        mask=dict(r=soft(water, 2), g=willow * 0.22,
+                  a=soft(water, 30) * band(980, 1440, 120) * 0.45),
+        scene=dict(skyMask=dict(src='sky.png', y=0), amp=dict(water=1.1, sky=1, lights=1.2, fog=0.5), sparkle=0.5, lightCell=10,
+                   skyFlow=dict(speed=0.9), fog=dict(color='lavender', speed=0.5), effects=[
+            dict(type='stars', layer='sky', points=[[x, y, 2] for x, y in sample(clear & (YY < 700), 90, 7)], color='lavender', scale=0.6,
+                 alpha=0.8, spMin=0.3),
+            dict(type='shootingStar', layer='sky', x0=900, x1=1700, y0=40, y1=260, every=[25, 70], color='lavender'),
+            dict(type='flyby', layer='sky', every=[20, 50], y0=80, y1=420, speed=170, size=1.3, color='crust', alpha=0.9),
+            dict(type='smoke', x=45, y=60, color='overlay2', rise=12, drift=-6, rate=2, alpha=0.1, size=1.4, wobble=6),
+            dict(type='smoke', x=660, y=262, color='overlay2', rise=11, drift=-6, rate=2, alpha=0.09, size=1.2, wobble=6),
+            dict(type='smoke', x=2450, y=195, color='overlay2', rise=12, drift=-7, rate=2, alpha=0.1, size=1.4, wobble=6),
+            dict(type='glows', items=[dict(x=x, y=y, r=46, color='peach', speed=0.8 + (i * 0.31) % 0.7, flicker=0.25, alpha=0.5)
+                                      for i, (x, y) in enumerate(lamps)] +
+                                     [dict(x=x, y=y + 30, r=150, color='peach', speed=0.6 + (i * 0.23) % 0.5, alpha=0.12)
+                                      for i, (x, y) in enumerate(lamps)]),
+            # the drain spout trickling into the canal
+            dict(type='waterfall', falls=[dict(x=1033, y=950, w=9, h=58)], mist=dict(x0=1028, x1=1046, y=1010, count=5, color='lavender')),
+            dict(type='ripples', points=[[1037, 1014]], every=[0.6, 1.2], size=26, squash=0.25, color='lavender', alpha=0.35, life=[1.2, 2]),
+            # now and then a fish or a drop rings on the calm water, and the lamps' reflections sparkle
+            dict(type='ripples', points=drops, every=[3, 8], persp=[960, 1440], size=60, squash=0.22, color='lavender', shade='crust', alpha=0.45),
+            dict(type='glints', points=sample(refl, 400, 5), colors=['peach', 'yellow', 'rosewater'], count=24, size=16, alpha=0.6),
+            # fireflies around the willows and over the water
+            dict(type='motes', x0=900, x1=2300, y0=600, y1=1150, count=22, colors=['yellow', 'yellow', 'green', 'peach'], core=True, coreR=1.8,
+                 sizes=[7, 13], ax=[25, 70], ay=[15, 40], alpha=0.55)]))
+
+
+def forge():
+    # source: made with the local generator (FLUX.3 klein, 2560x1440), no upscaling needed
+    src = TODO / 'forge.png'
+    a, L = load(src)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    # molten lava and the furnace fires: bright, strongly orange
+    hot = (r > 200) & (r > g + 60) & (b < 120)
+    hot = nd.binary_opening(hot, iterations=1)
+    lab, n = nd.label(hot)
+    hot = np.isin(lab, 1 + np.nonzero(nd.sum(hot, lab, range(1, n + 1)) > 60)[0])
+    lava = hot & (YY > 900) & ~(rect(0, 720, 1300, 1050) | rect(1990, 720, 2400, 1050))   # the channels and the falls into the chasm
+    fires = hot & ~lava
+    # the teal crystals
+    teal = (g > r + 2) & (b > r - 5) & (L > 35)        # grey-teal, while all the stone leans red
+    teal = nd.binary_opening(teal, iterations=1)
+    lab, n = nd.label(teal)
+    teal = np.isin(lab, 1 + np.nonzero(nd.sum(teal, lab, range(1, n + 1)) > 150)[0])
+    CRYST = [('c1', rect(0, 90, 260, 500)), ('c2', rect(0, 760, 200, 1100)), ('c3', rect(350, 720, 640, 920)),
+             ('c4', rect(740, 620, 880, 870)), ('c5', rect(2140, 340, 2260, 590)), ('c6', rect(2340, 450, 2480, 620)),
+             ('c7', rect(2270, 640, 2560, 1290)), ('c8', rect(1460, 720, 1550, 820)), ('c9', rect(1220, 650, 1300, 770))]
+    cmasks = {n_: nd.binary_fill_holes(nd.binary_dilation(reg & teal, iterations=1)) for n_, reg in CRYST}
+    cmasks = {k: v for k, v in cmasks.items() if v.sum() > 200}
+    boxes = {}
+    for k, m in cmasks.items():
+        ys, xs = np.nonzero(m); boxes[k] = (max(int(xs.min()) - 4, 0), max(int(ys.min()) - 4, 0), min(int(xs.max()) + 5, W), min(int(ys.max()) + 5, H))
+
+    def post(bg, scene):
+        out = {}
+        for k, m in cmasks.items():
+            x0, y0, x1, y1 = boxes[k]
+            al = soft(m, 1.5)[y0:y1, x0:x1]
+            lit = bg[y0:y1, x0:x1] + (255 - bg[y0:y1, x0:x1]) * 0.45
+            out[f'{k}.png'] = Image.fromarray(np.dstack([lit, al * 255]).clip(0, 255).astype(np.uint8))
+        return out
+
+    lpts = sample(nd.binary_erosion(lava, iterations=2), 60, 4)
+    furnaces = [(270, 930, 150), (930, 820, 70), (2190, 900, 190), (2070, 820, 60), (1300, 790, 30), (1550, 815, 30),
+                (1605, 755, 25), (1850, 745, 25), (585, 770, 40)]
+    effects = []
+    for i, (k, (x0, y0, _, _)) in enumerate(boxes.items()):
+        effects.append(dict(type='pulse', src=f'{k}.png', x=x0, y=y0, min=0, max=0.3, speed=0.35 + (i * 0.13) % 0.3, ph=i * 1.3))
+    cglow = [dict(x=(bx0 + bx1) // 2, y=(by0 + by1) // 2, r=max(bx1 - bx0, by1 - by0) * 0.7, color='teal', speed=0.35 + (i * 0.13) % 0.3,
+                  ph=i * 1.3, alpha=0.12) for i, (bx0, by0, bx1, by1) in enumerate(boxes.values())]
+    return dict(
+        title='Mocha Forge', src=src, recolor=V_VIVID, blend=0.35, post=post,
+        mask=dict(g=soft(nd.binary_dilation(lava, iterations=2), 2) * 0.35 + soft(nd.binary_dilation(fires, iterations=3), 3) * 0.4,
+                  b=soft(lava | fires, 2) * 0.9, a=band(0, 420, 200) * 0.35),
+        scene=dict(amp=dict(sky=1, lights=1.6, fog=0.5), lightCell=8, skyFlow=dict(speed=2.2, scale=1.6, shade=0.35),
+                   fog=dict(color='surface0', speed=0.4), effects=effects + [
+            dict(type='glows', items=cglow),
+            dict(type='glows', items=[dict(x=x, y=y, r=rr, color='peach', speed=1 + (i * 0.37) % 0.8, flicker=0.4, alpha=0.4)
+                                      for i, (x, y, rr) in enumerate(furnaces)] +
+                                     [dict(x=x, y=y, r=rr * 2.6, color='maroon', speed=0.7 + (i * 0.29) % 0.5, flicker=0.2, alpha=0.12)
+                                      for i, (x, y, rr) in enumerate(furnaces)]),
+            # the throne gate's purple eye and the hall's heart glow
+            dict(type='glows', items=[dict(x=1782, y=525, r=40, color='mauve', speed=0.4, alpha=0.5),
+                                      dict(x=1790, y=600, r=260, color='peach', speed=0.3, alpha=0.08)]),
+            # the lava glows from below along its channels
+            dict(type='glows', items=[dict(x=x, y=y, r=70, color='peach', speed=0.5 + (i * 0.17) % 0.6, alpha=0.1) for i, (x, y) in enumerate(lpts[:40])]),
+            # sparks rising from the furnaces and the lava
+            dict(type='embers', x=270, y=880, spread=60, rate=3, rise=80, size=5),
+            dict(type='embers', x=2190, y=860, spread=70, rate=3, rise=80, size=5),
+            dict(type='embers', x=1450, y=1250, spread=120, rate=2, rise=60, size=5, life=[2, 4]),
+            dict(type='embers', x=1950, y=1300, spread=120, rate=2, rise=60, size=5, life=[2, 4]),
+            dict(type='embers', x=120, y=1350, spread=100, rate=2, rise=60, size=5, life=[2, 4]),
+            # ash and dust drifting through the hall
+            dict(type='motes', x0=100, x1=2450, y0=200, y1=1300, count=26, colors=['peach', 'overlay2', 'rosewater'], sizes=[2, 5], ax=[30, 80],
+                 ay=[20, 60], alpha=0.35)]))
+
+
+SCENES = dict(canal=canal, forge=forge, city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
               attic=attic, temple=temple, greenhouse=greenhouse, mushrooms=mushrooms, **{'citadel-night': lambda: citadel(night=True)})
 
 INDEX = """<!doctype html>
