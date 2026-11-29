@@ -600,8 +600,67 @@ def temple():
                  sizes=[2, 5], ax=[20, 60], ay=[20, 50], alpha=0.35)]))
 
 
+def greenhouse():
+    # source: made with ChatGPT, then upscaled with `python upscale.py greenhouse.png greenhouse_2560.png`
+    # ChatGPT gave the watering can two spouts; greenhouse_fixed.png is its corrected edit (upscaled the same way),
+    # and only the can is taken from it
+    a, _ = load(TODO / 'greenhouse_2560.png')
+    fixed, _ = load(TODO / 'greenhouse_fixed_2560.png')
+    k = soft(rect(1050, 790, 1300, 1010), 12)[..., None]
+    a = a * (1 - k) + fixed * k
+    L = a @ [0.299, 0.587, 0.114]
+    src = Image.fromarray(a.clip(0, 255).astype(np.uint8))
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    # glass panes: night sky and distant trees seen through the glass (blue-violet; not leaves, not the black iron)
+    pane = nd.binary_opening((b > r + 8) & (b > g + 12) & (L > 38) & (L < 150) & (YY < 1000), iterations=2)
+    pane &= ~(rect(340, 720, 700, 1100) | rect(1060, 820, 1300, 1010) | rect(1620, 930, 1840, 1010))   # fountain, can, pot
+    lab, n = nd.label(pane)
+    pane = np.isin(lab, 1 + np.nonzero(nd.sum(pane, lab, range(1, n + 1)) > 3000)[0])
+    stars = small_bright(L, 30, 9, 6, pane & (YY < 700))
+    leaves = soft(nd.binary_dilation((g > r + 6) & (g > b - 25), iterations=2), 2)
+    # fountain: the falling water sheets
+    falls = [dict(x=446, y=788, w=10, h=50), dict(x=531, y=788, w=12, h=50), dict(x=413, y=850, w=10, h=100),
+             dict(x=556, y=845, w=24, h=105), dict(x=365, y=955, w=20, h=115), dict(x=606, y=960, w=44, h=160)]
+    sheets = np.zeros((H, W), bool)
+    for f in falls: sheets |= rect(f['x'], f['y'], f['x'] + f['w'], f['y'] + f['h'])
+    water = soft(sheets & (b > 120) & (b > r + 10), 1)
+    basin = ((XX - 640) / 175) ** 2 + ((YY - 1120) / 22) ** 2 < 1
+    PX, PY = 0, 0
+
+    def post(bg, scene):
+        m = Image.fromarray((soft(pane, 1) * 255).astype(np.uint8))
+        return {'panes.png': Image.merge('RGBA', [m.point(lambda v: 255)] * 3 + [m])}
+
+    bulbs = [(336, 14), (379, 45), (478, 141), (593, 221), (670, 261), (849, 364), (910, 400), (1011, 430), (1119, 451),
+             (1222, 462), (1350, 461), (1454, 449), (1561, 427), (1656, 399), (1746, 361), (1816, 324), (1901, 275),
+             (1970, 220), (2059, 144), (2146, 61), (15, 97), (2533, 99), (458, 429)]
+    return dict(
+        title='Mocha Greenhouse', src=src, recolor=V_VIVID, blend=0.45, post=post,
+        mask=dict(r=water, g=leaves * 0.2, a=band(1250, 1440, 120) * 0.7),
+        scene=dict(amp=dict(water=1.5, sky=1, fog=0.3), fall=1.3, skyFlow=dict(speed=0.6), fog=dict(color='lavender', speed=0.8), effects=[
+            # condensation on the panes: drops only, now and then one runs down
+            dict(type='rain', mask='panes.png', x=PX, y=PY, count=0, drops=160),
+            dict(type='stars', points=stars, color='lavender', scale=0.7, alpha=0.8),
+            dict(type='glows', items=[dict(x=1856, y=160, r=260, color='lavender', speed=0.2, alpha=0.18)]),
+            # moonlight falling in from the upper right
+            dict(type='rays', items=[
+                dict(x0=1700, w0=110, x1=1150, w1=330, y0=170, y1=1150, color='lavender', alpha=0.07, speed=0.2, sway=20),
+                dict(x0=1560, w0=60, x1=1000, w1=200, y0=230, y1=1100, color='text', alpha=0.05, speed=0.27, sway=15)]),
+            dict(type='waterfall', falls=falls, mist=dict(x0=600, x1=660, y=1118, count=8, color='sky')),
+            dict(type='ripples', points=sample(basin & (XX > 560) & (XX < 720), 40, 4), every=[0.8, 2], size=40, squash=0.2, color='sky', alpha=0.4),
+            dict(type='glints', points=sample(basin, 300, 5), colors=['sky', 'text'], count=14, size=14, alpha=0.5),
+            dict(type='glows', items=[
+                dict(x=1338, y=925, r=70, color='peach', speed=1.2, flicker=0.35, alpha=0.6),
+                dict(x=1338, y=940, r=260, color='peach', speed=0.9, flicker=0.2, alpha=0.16)]),
+            dict(type='glows', items=[dict(x=x, y=y, r=34, color='yellow' if i % 3 else 'peach', speed=0.6 + (i * 0.37) % 0.9, flicker=0.12, alpha=0.5)
+                                      for i, (x, y) in enumerate(bulbs)]),
+            # fireflies among the leaves and dust in the moonlight
+            dict(type='motes', x0=60, x1=2500, y0=500, y1=1350, count=34, colors=['yellow', 'yellow', 'green', 'peach'], core=True, coreR=2.5),
+            dict(type='motes', x0=1050, x1=1650, y0=350, y1=1000, count=14, colors=['lavender', 'text'], sizes=[3, 6], alpha=0.35)]))
+
+
 SCENES = dict(city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
-              attic=attic, temple=temple, **{'citadel-night': lambda: citadel(night=True)})
+              attic=attic, temple=temple, greenhouse=greenhouse, **{'citadel-night': lambda: citadel(night=True)})
 
 INDEX = """<!doctype html>
 <html><head><meta charset="utf-8"><title>{title}</title>

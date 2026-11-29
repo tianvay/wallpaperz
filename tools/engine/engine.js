@@ -458,7 +458,7 @@ void main(){
       return { add: false, draw(T, dt) {
         if (!msk.complete || !msk.naturalWidth) return;
         if (!w) { w = off.width = msk.naturalWidth; h = off.height = msk.naturalHeight;
-          streaks = Array.from({ length: e.count || 220 }, () => mkS(true)); drops = Array.from({ length: e.drops || 70 }, mkD); }
+          streaks = Array.from({ length: e.count ?? 220 }, () => mkS(true)); drops = Array.from({ length: e.drops ?? 70 }, mkD); }
         if (T > nextFlash) { flashAt = T; nextFlash = T + rnd(...(fl.every || [20, 50])); }
         const fk = flashK(T);
         oc.globalCompositeOperation = 'source-over'; oc.clearRect(0, 0, w, h);
