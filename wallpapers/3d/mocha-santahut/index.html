@@ -71,7 +71,7 @@ const pal = {
   stone: D(mix(L.s1, L.o0, 0.35), mix(P.s1, P.o0, 0.35)), stone2: D(mix(L.s0, L.o0, 0.3), mix(P.s1, P.s2, 0.5)), stone3: D(mix(L.s1, L.rose, 0.2), mix(P.s2, P.rose, 0.15)),
   hearth: D(mix(L.s0, L.base, 0.3), mix(P.s2, P.o0, 0.3)), soot: D(mix(L.text, L.crust, 0.25), mix(P.crust, P.mantle, 0.3)), ash: D(mix(L.o0, L.s1, 0.5), mix(P.s0, P.s1, 0.4)),
   red: D(mix(L.red, L.base, 0.22), mix(P.red, P.s0, 0.3)), redDeep: D(mix(L.red, L.text, 0.22), mix(P.maroon, P.s0, 0.38)),
-  white: D(L.base, mix(P.text, P.lav, 0.25)), cream: D(mix(L.base, L.yellow, 0.1), mix(P.rose, P.text, 0.4)),
+  white: D(L.base, mix(P.text, P.lav, 0.25)), wool: D(mix(L.rose, L.base, 0.62), mix(P.rose, P.s1, 0.55)), cream: D(mix(L.base, L.yellow, 0.1), mix(P.rose, P.text, 0.4)),
   greenDark: D(mix(mix(L.green, L.teal, 0.3), L.text, 0.42), mix(mix(P.green, P.teal, 0.4), P.base, 0.5)),
   gold: D(mix(L.yellow, L.peach, 0.25), P.yellow), dark: D(mix(L.text, L.base, 0.15), mix(P.s0, P.base, 0.2)), metal: D(mix(L.o1, L.text, 0.2), P.o0),
   steel: D(mix(L.o0, L.base, 0.3), mix(P.o1, P.text, 0.2)), iron: D(mix(L.text, L.o0, 0.25), mix(P.s0, P.base, 0.3)), copper: D(mix(L.peach, L.rose, 0.5).lerp(L.sub0, 0.2), mix(P.peach, P.flam, 0.4).lerp(P.s1, 0.3)),
@@ -450,7 +450,7 @@ const FIREX = -HX + 3.6;
   S.push(box(0.8, 1.1, 2, wc.x + 0.7, wc.y - 3.5, wc.z, 'red'));
   for (let i = 0; i < 16; i++) { const a = i / 16 * 6.28 + 0.2; bulb(V(wc.x + 1.2, wc.y + Math.sin(a) * 2.8, wc.z + Math.cos(a) * 2.8), 0.22); }
 }
-lamp(mix(P.peach, P.yellow, 0.25), 90, 320, 280, -HX + 10, 5, 0, 0.35);
+lamp(mix(P.peach, P.yellow, 0.25), 60, 210, 280, -HX + 7, 8.5, 0, 0.35);     // up in the opening, so it lights the room, not just the rug
 { // embers drifting up the chimney
   const N = 50, pos = new Float32Array(N * 3), info = [];
   for (let i = 0; i < N; i++) info.push({ k: rnd(), s: 0.1 + rnd() * 0.12, x: (rnd() - 0.5) * 2.5, z: (rnd() - 0.5) * 9, w: rnd() * 6 });
@@ -559,7 +559,7 @@ steam(MUG.x, 7.9, MUG.z);
 
 // ---------- rugs ----------
 {
-  const rings = [[12, 'redDeep'], [11, 'cream'], [8.8, 'red'], [7.9, 'cream'], [5.4, acc('green', 0.25, 0.3)], [3.6, 'cream'], [1.6, 'red']];
+  const rings = [[12, 'redDeep'], [11, 'wool'], [8.8, 'red'], [7.9, 'wool'], [5.4, acc('green', 0.3, 0.42)], [3.6, 'wool'], [1.6, 'red']];
   rings.forEach(([r, k], i) => S.push(cyl(r, r, 0.12, 48, -29, 0.06 + i * 0.015, 0, k)));
   const stripes = ['plaid', 'cream', 'red', 'cream'];
   S.push(boxAt(13.6, 41, 0, 0.08, 5.6, 17.4, 'gold'));
