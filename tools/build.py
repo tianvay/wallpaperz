@@ -887,7 +887,109 @@ def forge():
                  ay=[20, 60], alpha=0.35)]))
 
 
-SCENES = dict(canal=canal, forge=forge, city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
+def tearoom():
+    # source: made with the local generator (FLUX.3 klein, 2560x1440), no upscaling needed
+    src = TODO / 'tearoom.png'
+    a, L = load(src)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    GX0, GY0, GX1, GY1 = 878, 178, 1745, 1018            # the garden seen through the open shoji (inside the frame)
+    view = rect(GX0, GY0, GX1, GY1)
+    # the pond: dark blue water at the foot of the garden (not the grey rocks or the plants)
+    pond = view & (YY > 880) & (b > r + 4) & (L < 72)
+    pond |= view & (YY > 880) & (abs(XX - 1500) < 45) & (L > 72)       # the moon's bright reflection is water too
+    pond = nd.binary_opening(nd.binary_closing(pond, iterations=2), iterations=2)
+    lab, n = nd.label(pond)
+    pond = np.isin(lab, 1 + np.nonzero(nd.sum(pond, lab, range(1, n + 1)) > 4000)[0])
+    rocks = poly([(878, 868), (1175, 868), (1175, 925), (1110, 958), (960, 962), (878, 978)])           # left bank stones
+    rocks |= poly([(1530, 885), (1590, 858), (1745, 858), (1745, 958), (1650, 938), (1555, 918)])        # right bank stones
+    pond &= ~rocks
+    # the night sky above the treetops (dark navy; not the moon, the maple or the bushes)
+    sky = view & (YY < 780) & (L < 75) & (b > r) & ~((r > g + 25) | (g > r + 12))
+    sky = nd.binary_opening(sky, iterations=3)
+    lab, _ = nd.label(sky)
+    sky = nd.binary_fill_holes(np.isin(lab, np.unique(lab[GY0 + 5][lab[GY0 + 5] > 0])))
+    clear = nd.binary_erosion(sky, iterations=12) & ~(((XX - 1555) / 200) ** 2 + ((YY - 368) / 200) ** 2 < 1)
+    # the maple and the small tree on the right sway a little
+    maple = view & rect(872, 330, 1330, 760) & (r > g + 25) & (L > 50)
+    bush = view & rect(1580, 500, 1745, 760) & (g > r + 8)
+    trees = soft(nd.binary_closing(nd.binary_dilation(maple | bush, iterations=3), iterations=4), 3) * np.clip((780 - YY) / 300, 0.2, 1)
+    open_water = nd.binary_erosion(pond, iterations=14)
+    SQUASH = 0.22
+    room = nd.distance_transform_edt(pond, sampling=(1 / SQUASH, 1)) - 3
+    drops = [[x, y, round(float(min(room[y, x], 40)), 1)] for x, y in sample(open_water & (room >= 8), 300, 9)]
+    moonpath = pond & (abs(XX - 1500) < 40)
+
+    def post(bg, scene):
+        return {'sky.png': sky_layer(sky, 800)}
+
+    return dict(
+        title='Mocha Tearoom', src=src, recolor=V_VIVID, blend=0.35 + 0.5 * soft(nd.binary_dilation(maple, iterations=4), 4), post=post,
+        mask=dict(r=soft(pond, 1.5), g=trees * 0.16, a=soft(pond, 8) * 0.5),
+        scene=dict(skyMask=dict(src='sky.png', y=0), amp=dict(water=0.9, sky=1, fog=0.5), sparkle=0.6, skyFlow=dict(speed=0.8),
+                   fog=dict(color='lavender', speed=0.5), effects=[
+            dict(type='stars', layer='sky', points=[[x, y, 2] for x, y in sample(clear, 30, 5)], color='lavender', scale=0.5, alpha=0.7, spMin=0.3),
+            dict(type='shootingStar', layer='sky', x0=950, x1=1400, y0=200, y1=320, every=[30, 80], color='lavender'),
+            dict(type='glows', items=[dict(x=1555, y=368, r=230, color='lavender', speed=0.15, alpha=0.18)]),
+            # rings now and then on the pond, the moon's reflection glittering
+            dict(type='ripples', points=drops, every=[3, 9], size=40, squash=SQUASH, color='lavender', shade='crust', alpha=0.45),
+            dict(type='glints', points=sample(moonpath, 200, 4), colors=['text', 'white', 'lavender'], count=14, size=18, alpha=0.6),
+            # maple leaves letting go and drifting down into the garden
+            dict(type='leaves', x0=900, x1=1300, y0=380, y1=700, fall=320, count=5, every=[2, 8], speed=26, sway=24, drift=6,
+                 size=6, colors=['red', 'maroon', 'peach'], alpha=0.85, clip=[GX0, GY0, GX1, GY1]),
+            # the stone lantern in the garden and the paper lantern in the room
+            dict(type='glows', items=[dict(x=1491, y=768, r=26, color='peach', speed=0.9, flicker=0.3, alpha=0.6),
+                                      dict(x=1491, y=775, r=80, color='peach', speed=0.7, flicker=0.2, alpha=0.15)]),
+            dict(type='glows', items=[dict(x=723, y=1060, r=90, color='peach', speed=0.8, flicker=0.25, alpha=0.35),
+                                      dict(x=723, y=1110, r=360, color='peach', speed=0.6, flicker=0.15, alpha=0.1)]),
+            # steam from the tea cup
+            dict(type='smoke', x=1432, y=1088, color='text', rise=12, drift=2, rate=2.5, alpha=0.06, size=0.8, wobble=5, life=[3, 5]),
+            # fireflies in the garden
+            dict(type='motes', x0=980, x1=1650, y0=700, y1=940, count=10, colors=['yellow', 'green', 'yellow'], core=True, coreR=1.6,
+                 sizes=[6, 11], ax=[20, 50], ay=[10, 30], alpha=0.5)]))
+
+
+def airship():
+    # source: made with the local generator (FLUX.3 klein, 2560x1440), no upscaling needed
+    src = TODO / 'airship.png'
+    a, L = load(src)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    # everything seen through the windows: sky and cloud sea are blue-lavender, the cabin's wood is red-brown
+    out = (b > r + 2) & (YY < 1050) & ~(rect(265, 55, 350, 205) | rect(178, 195, 442, 490))   # (not the lantern)
+    out = nd.binary_opening(out, iterations=3)
+    lab, n = nd.label(out)
+    out = nd.binary_fill_holes(np.isin(lab, 1 + np.nonzero(nd.sum(out, lab, range(1, n + 1)) > 30000)[0]))
+    HORIZON = 600
+    islands = (rect(150, 615, 385, 690) | rect(1015, 575, 1350, 665) | rect(1400, 605, 1520, 645) | rect(2025, 625, 2510, 750)) & (L < 120) & ~(b > r + 25)
+    islands = nd.binary_dilation(nd.binary_fill_holes(nd.binary_closing(islands, iterations=3)), iterations=3)
+    sea = out & (YY > HORIZON - 10) & ~islands
+    # the brass wheel keeps its gold (the palette mapping would turn it a dull pink)
+    brass = rect(370, 890, 1240, H) & (r > b + 40) & (g > b + 20) & (L > 60)
+    clear = nd.binary_erosion(out & (YY < HORIZON - 60), iterations=12) & ~(((XX - 1848) / 210) ** 2 + ((YY - 392) / 210) ** 2 < 1)
+
+    def post(bg, scene):
+        return {'sky.png': sky_layer(out, 1060)}
+
+    return dict(
+        title='Mocha Airship', src=src, recolor=V_VIVID, blend=0.3 + 0.45 * soft(nd.binary_dilation(brass, iterations=2), 3), post=post,
+        mask=dict(g=soft(sea, 4) * np.clip((YY - HORIZON + 10) / 250, 0, 1) * 0.9,
+                  a=soft(out, 6) * band(HORIZON + 20, HORIZON + 160, 70) * 0.5),
+        scene=dict(skyMask=dict(src='sky.png', y=0), amp=dict(sky=1, fog=0.6), skyFlow=dict(speed=1.4, scale=0.8, shade=0.4),
+                   fog=dict(color='lavender', speed=0.8), effects=[
+            dict(type='stars', layer='sky', points=[[x, y, 2] for x, y in sample(clear, 70, 11)], color='lavender', scale=0.6, alpha=0.8, spMin=0.3),
+            dict(type='shootingStar', layer='sky', x0=1000, x1=2300, y0=180, y1=420, every=[25, 70], color='lavender'),
+            dict(type='glows', items=[dict(x=1848, y=392, r=260, color='lavender', speed=0.15, alpha=0.2)]),
+            # thin cloud streaks drifting high over the sea, and now and then another ship's lights far away
+            dict(type='streakClouds', layer='sky', count=8, y0=220, y1=560, speed=0.8, colors=['lavender', 'overlay2', 'rosewater']),
+            dict(type='plane', layer='sky', y=470, speed=10, dir=-1),
+            # the cloud sea's mist rolling past the islands
+            dict(type='haze', x0=-300, x1=2600, y0=HORIZON + 30, y1=HORIZON + 200, count=7, w=520, h=60, color='text', alpha=0.12, speed=10),
+            # the cabin lantern
+            dict(type='glows', items=[dict(x=305, y=400, r=60, color='peach', speed=1.0, flicker=0.35, alpha=0.6),
+                                      dict(x=305, y=380, r=260, color='peach', speed=0.8, flicker=0.2, alpha=0.14)]),
+            dict(type='motes', x0=150, x1=1400, y0=300, y1=1300, count=10, colors=['peach', 'rosewater'], sizes=[2, 4], ax=[20, 60], ay=[15, 40], alpha=0.3)]))
+
+
+SCENES = dict(canal=canal, forge=forge, tearoom=tearoom, airship=airship, city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
               attic=attic, temple=temple, greenhouse=greenhouse, mushrooms=mushrooms, **{'citadel-night': lambda: citadel(night=True)})
 
 INDEX = """<!doctype html>
@@ -903,9 +1005,15 @@ def build(name):
     dest = ROOT / 'wallpapers' / 'animated' / f'mocha-{name}'
     dest.mkdir(parents=True, exist_ok=True)
     src = d['src'] if isinstance(d['src'], Image.Image) else str(d['src'])   # a scene may hand over a retouched image
-    bg = mocha.recolor(src, None if d.get('blend') else str(dest / 'background.jpg'), **d['recolor'])
-    if d.get('blend'):   # mix some of the source back in (keeps hues the palette mapping would flatten)
-        bg = Image.blend(bg, Image.open(src).convert('RGB') if isinstance(src, str) else src.convert('RGB'), d['blend'])
+    bg = mocha.recolor(src, None if d.get('blend') is not None else str(dest / 'background.jpg'), **d['recolor'])
+    blend = d.get('blend')
+    if blend is not None and np.any(blend):   # mix some of the source back in (keeps hues the palette mapping would flatten)
+        orig = Image.open(src).convert('RGB') if isinstance(src, str) else src.convert('RGB')
+        if np.ndim(blend):   # a per-pixel amount (an array the size of the picture)
+            k = np.clip(blend, 0, 1)[..., None]
+            bg = Image.fromarray((np.asarray(bg).astype(float) * (1 - k) + np.asarray(orig).astype(float) * k).clip(0, 255).astype(np.uint8))
+        else:
+            bg = Image.blend(bg, orig, blend)
         bg.save(dest / 'background.jpg', quality=93)
     # everything cut from the picture from here on (foreground, layers, patches) uses the pixels exactly as the
     # browser will show them, so the cutouts never differ from the background by the JPEG's compression

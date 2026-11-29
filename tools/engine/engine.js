@@ -616,6 +616,28 @@ void main(){
           ctx.fill(); ctx.beginPath(); ctx.ellipse(x, y + 0.5 * s, 1.6 * s, 3 * s, 0, 0, 6.283); ctx.fill(); }
       } };
     },
+    // leaves letting go of a tree one by one and tumbling down: they sway, turn over and fade out after `fall` px
+    // {x0,x1,y0,y1 (where they start), fall, count, every:[min,max] (pause before a leaf starts again), speed, sway,
+    //  drift, size, colors, alpha, clip:[x0,y0,x1,y1]}
+    leaves(e) {
+      const ev = e.every || [1, 6];
+      const mk = init => ({ x: rnd(e.x0, e.x1), y: rnd(e.y0, e.y1), f: 0, d: rnd(0.6, 1) * (e.fall || 300), v: rnd(0.7, 1.3) * (e.speed || 24),
+        ph: rnd(0, 6.3), rot: rnd(0, 6.3), vr: rnd(-1.6, 1.6), fl: rnd(1.5, 3), s: rnd(0.7, 1.2) * (e.size || 6),
+        c: col(pick(e.colors || ['red', 'peach', 'maroon'])), wait: init ? rnd(0, ev[1] * 2) : rnd(ev[0], ev[1]) });
+      const ls = Array.from({ length: e.count || 6 }, () => mk(true));
+      return { add: false, draw(T, dt) {
+        if (e.clip) { const [x0, y0, x1, y1] = e.clip; ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip(); }
+        for (let i = 0; i < ls.length; i++) { const l = ls[i];
+          if (l.wait > 0) { l.wait -= dt; continue; }
+          l.f += l.v * dt; if (l.f > l.d) { ls[i] = mk(false); continue; }
+          const k = l.f / l.d, a = Math.min(1, k * 8) * Math.min(1, (1 - k) * 4) * (e.alpha || 0.9);
+          const x = l.x + Math.sin(T * 0.9 + l.ph) * (e.sway || 22) * Math.min(1, k * 4) + (e.drift || 8) * l.f / l.v;
+          const y = l.y + l.f, flip = Math.cos(T * l.fl + l.ph);
+          ctx.save(); ctx.translate(x, y); ctx.rotate(l.rot + T * l.vr); ctx.globalAlpha = a; ctx.fillStyle = l.c;
+          ctx.beginPath(); ctx.ellipse(0, 0, l.s, Math.max(0.15, Math.abs(flip)) * l.s * 0.6, 0, 0, 6.283); ctx.fill();
+          ctx.restore(); }
+        if (e.clip) ctx.restore(); } };
+    },
     // fireflies / floating motes  {x0,x1,y0,y1,count,colors}
     motes(e) {
       const ax = e.ax || [20, 60], ay = e.ay || [8, 30], sz = e.sizes || [8, 18];
