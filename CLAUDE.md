@@ -8,11 +8,12 @@ for making new animated wallpapers.
 1. **Plan the effects first.** Before any image exists, decide what will move in the scene and how: things the
    engine draws (rain, aurora, birds, smoke, sparks, stars...) and things that will be cut out and animated
    (a train crossing, swinging lanterns...).
-2. **Get the picture** from the local generator's **FLUX.3 klein** model or from ChatGPT.
-   - FLUX.3 klein (since 2026-11-29; Canal and Forge): POST `http://127.0.0.1:7860/api/generate` with
+2. **Get the picture from ChatGPT** first. Use the local generator's **FLUX.3 klein** model only when the ChatGPT
+   limit is used up.
+   - ChatGPT runs in the browser pane (the user signs in there and saves the download to `wallpapers\_todos`).
+   - FLUX.3 klein (the fallback; Canal and Forge were made with it): POST `http://127.0.0.1:7860/api/generate` with
      `{"mode": "wallpaper", "model": "flux3", "style": "none", "seed": n, "prompt": ...}` gives 2560x1440 in ~50 s.
      The answer names the file, which is served at `/bild/<name>`. Make a few seeds per idea and let the user pick.
-   - ChatGPT runs in the browser pane (the user signs in there and saves the download to `wallpapers\_todos`).
    - Do not use Gemini or the older local models (FLUX.2, Z-Image) for wallpapers: their pictures did not work out
      (Night Train, Oasis, Night Market were all deleted).
 3. **In the prompt, explicitly forbid everything that will be animated**, so the picture holds only the static scene.
