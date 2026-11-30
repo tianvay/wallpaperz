@@ -84,6 +84,14 @@ Folders whose name starts with `_` (like `wallpapers\_todos`) are work folders a
   `build.py`.
 - `build.py` holds one function per scene (masks, coordinates, effects). Run `python -I build.py beach` to rebuild one
   scene, or with no argument to rebuild all of them. Debug overlays of the masks go to `tools\_out\`.
+- `bake\` bakes light for 3D scenes with Blender (Cycles). This is used by Mocha Odyssey Baked: sun shadows for 16
+  hours of the day, sky visibility and night light from lamps and windows. Steps:
+  1. Start `bake\serve.py` (or the `bake-server` launch entry) and open
+     `http://localhost:8768/3d/mocha-odyssey-baked/index.html?export=1`. This saves the scene to `tools\_out\bake\`.
+  2. Run `blender -b --factory-startup --python tools\bake\bake_odyssey.py` (about 6 minutes on an RTX 4080).
+  3. Run `python -I tools\bake\pack_odyssey.py` to write the wallpaper's `bake\` folder.
+
+  In the page, `?baked=0` turns the bake off for comparison, and `?debug=sun|sky|night` shows the baked values.
 
 ## Building the app
 
