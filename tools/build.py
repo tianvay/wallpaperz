@@ -11,6 +11,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).parent))
 import mocha
 from masks import *
+from scipy.spatial import ConvexHull
 
 ROOT = Path(__file__).resolve().parent.parent
 TODO = ROOT / 'wallpapers' / '_todos'
@@ -989,7 +990,75 @@ def airship():
             dict(type='motes', x0=150, x1=1400, y0=300, y1=1300, count=10, colors=['peach', 'rosewater'], sizes=[2, 4], ax=[20, 60], ay=[15, 40], alpha=0.3)]))
 
 
-SCENES = dict(canal=canal, forge=forge, tearoom=tearoom, airship=airship, city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
+def bookshop():
+    # source: made with ChatGPT, then upscaled with `upscale.py bookshop.png bookshop_2560.png`
+    src = TODO / 'bookshop_2560.png'
+    a, L = load(src)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    # the shop window's glass, minus its dark bars and everything standing on the sill in front of it
+    win = poly([(1495, 45), (1720, 0), (2406, 0), (2406, 936), (1495, 936)])
+    topbar = np.abs(YY - (178 - 0.19 * (XX - 1800)) - 9) < 13        # the upper cross bar runs in perspective
+    bars = rect(1619, 0, 1642, H) | rect(1967, 0, 1991, H) | rect(2191, 0, 2216, H) | rect(0, 706, W, 728) | topbar
+    # the sleeping cat: warm brown or bright fur against the blue-dark street, smoothed to its hull
+    cat = rect(1600, 795, 1930, 940) & ((r > b + 12) | (L > 120))
+    cat = nd.binary_opening(nd.binary_closing(cat, iterations=3), iterations=5)
+    cat = nd.binary_closing(cat, iterations=6) & ~rect(1600, 795, 1645, 835)    # (not the bar's warm rim above it)
+    lab, n = nd.label(cat)
+    cat = nd.binary_fill_holes(lab == 1 + int(np.argmax(nd.sum(cat, lab, range(1, n + 1)))))
+    pts = np.argwhere(cat)[:, ::-1]
+    cat = poly(pts[ConvexHull(pts).vertices]) & ~poly([(1590, 780), (1700, 780), (1590, 865)])
+    CX, CY, CX1, CY1 = 1595, 785, 1935, 945
+    books = rect(1395, 840, 1595, 950)
+    # the hydrangeas (mauve blooms, green leaves) and the vase in the right pane
+    fl = rect(2250, 580, 2520, 1010) & ((((r > g + 20) & (b > g + 15)) | ((g > b + 6) & (g > r - 5))) & (YY < 800)
+                                        | ((L > 95) & rect(2338, 805, 2470, 1010)))
+    fl = nd.binary_closing(nd.binary_opening(fl, iterations=1), iterations=3)
+    lab, n = nd.label(fl)
+    fl = nd.binary_fill_holes(np.isin(lab, 1 + np.nonzero(nd.sum(fl, lab, range(1, n + 1)) > 3000)[0]))
+    fl |= poly([(2290, 750), (2330, 700), (2406, 700), (2406, 815), (2350, 815), (2300, 790)])          # stems
+    fl |= poly([(2352, 812), (2406, 812), (2406, 936), (2336, 936), (2338, 880)])                      # vase
+    glass = win & ~bars & ~cat & ~books & ~fl
+    GX, GY, GX1, GY1 = 1490, 0, 2410, 940               # the glass mask for the rain is stored cropped to this box
+    # the wet cobblestones: rings where drops land, kept off the bars, cat and vase
+    street = glass & (YY > 735)
+    SQUASH = 0.25
+    room = nd.distance_transform_edt(street, sampling=(1 / SQUASH, 1)) - 3
+    drops = [[x, y, round(float(min(room[y, x], 26)), 1)] for x, y in sample(street & (room >= 6), 260, 13)]
+    lamppath = street & (abs(XX - 2085) < 45)
+    # green leaves keep a little of their colour (the palette mapping turns them grey)
+    leaves = (g > r + 4) & (g > b + 4) & ~win
+
+    def post(bg, scene):
+        gm = Image.fromarray((soft(glass, 0.8)[GY:GY1, GX:GX1] * 255).astype(np.uint8))
+        catm = soft(cat, 1.5)[CY:CY1, CX:CX1]
+        return {'glass.png': Image.merge('RGBA', [gm.point(lambda v: 255)] * 3 + [gm]),
+                'cat.png': Image.fromarray(np.dstack([bg[CY:CY1, CX:CX1], catm * 255]).astype(np.uint8))}
+
+    return dict(
+        title='Mocha Bookshop', src=src, recolor=V_VIVID, blend=0.3 * soft(nd.binary_dilation(leaves, iterations=2), 3), post=post,
+        mask=dict(a=soft(glass, 3) * band(560, 700, 80) * 0.6),
+        scene=dict(amp=dict(fog=0.5), fog=dict(color='lavender', speed=0.6), effects=[
+            # drops landing in the puddles, the lamp's reflection glittering
+            dict(type='ripples', points=drops, every=[0.2, 0.8], size=26, squash=SQUASH, color='lavender', shade='crust', alpha=0.4),
+            dict(type='glints', points=sample(lamppath, 200, 5), colors=['peach', 'yellow', 'rosewater'], count=12, size=14, alpha=0.55),
+            # rain behind the glass and drops running down it
+            dict(type='rain', mask='glass.png', x=GX, y=GY, count=240, len=44, speed=950, slant=0.08, color='lavender', alpha=0.25, drops=90),
+            dict(type='breathe', src='cat.png', x=CX, y=CY, amount=0.012, speed=1.5),
+            # the street lamp and the lit windows across the street
+            dict(type='glows', items=[dict(x=2082, y=245, r=60, color='peach', speed=0.6, flicker=0.15, alpha=0.5),
+                                      dict(x=2082, y=260, r=200, color='peach', speed=0.4, alpha=0.15)]),
+            dict(type='glows', items=[dict(x=x, y=y, r=rr, color='peach', speed=sp, flicker=0.3, alpha=0.18) for x, y, rr, sp in
+                                      [(1685, 350, 110, 0.9), (1860, 380, 80, 1.2), (2330, 490, 110, 0.8)]]),
+            # the reading lamp
+            dict(type='glows', items=[dict(x=1250, y=500, r=200, color='peach', speed=0.35, flicker=0.05, alpha=0.22),
+                                      dict(x=1250, y=620, r=520, color='peach', speed=0.25, alpha=0.08)]),
+            # steam from the tea and dust drifting through the lamp light
+            dict(type='smoke', x=882, y=1068, color='text', rise=12, drift=2, rate=2.5, alpha=0.1, size=0.8, wobble=5, life=[3, 5]),
+            dict(type='motes', x0=1050, x1=1450, y0=550, y1=1000, count=14, colors=['peach', 'yellow', 'rosewater'],
+                 sizes=[3, 6], ax=[10, 30], ay=[10, 30], alpha=0.45)]))
+
+
+SCENES = dict(bookshop=bookshop, canal=canal, forge=forge, tearoom=tearoom, airship=airship, city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
               attic=attic, temple=temple, greenhouse=greenhouse, mushrooms=mushrooms, **{'citadel-night': lambda: citadel(night=True)})
 
 INDEX = """<!doctype html>
