@@ -1058,7 +1058,80 @@ def bookshop():
                  sizes=[3, 6], ax=[10, 30], ay=[10, 30], alpha=0.45)]))
 
 
-SCENES = dict(bookshop=bookshop, canal=canal, forge=forge, tearoom=tearoom, airship=airship, city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
+def market():
+    # source: made with ChatGPT, then upscaled with `upscale.py market.png market_2560.png`
+    src = TODO / 'market_2560.png'
+    a, L = load(src)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    # the window's glass: the four panes between the warm wooden frame and bars (the cross bar sags a little in perspective)
+    crossbar = np.abs(YY - (272 - 0.016 * (XX - 900))) < 22
+    bars = rect(1066, 0, 1105, H) | rect(1455, 0, 1563, H) | rect(1957, 0, 1996, H) | crossbar
+    win = rect(742, 0, 2342, 1036) & ~bars
+    # what stands in front of it: the fairy-light bulbs along the top, the red cushion, the little potted fir
+    bulbs = nd.binary_dilation((L > 170) & (r > b + 40) & (YY < 160), iterations=10)
+    cushion = rect(700, 700, 960, 1040) & (r > b + 25)
+    cushion = nd.binary_fill_holes(nd.binary_closing(nd.binary_dilation(cushion, iterations=2), iterations=6))
+    # (an outline traced around its branches: no snow ever shows through the gaps between them)
+    fir = nd.binary_dilation(poly([(2318, 512), (2290, 560), (2250, 620), (2195, 688), (2140, 742), (2128, 830), (2083, 878),
+                                   (2066, 990), (2052, 1040), (2345, 1040), (2345, 512)]), iterations=6)
+    glass = nd.binary_opening(win & ~bulbs & ~cushion & ~fir, iterations=2)
+    GX, GY, GX1, GY1 = 740, 0, 2345, 1040               # the glass mask is stored cropped to this box
+    # small lights out on the square (house windows, stall garlands, the tree) breathe a little
+    hot = glass & (L > 150) & (r > b + 30)
+    lab, _ = nd.label(hot)
+    lit = np.zeros_like(hot)
+    for s in nd.find_objects(lab):
+        if max(s[0].stop - s[0].start, s[1].stop - s[1].start) <= 40: lit[s] = True
+    # the sleeping cat, traced by hand (its grey fur is too close to the recolored cushion and seat to key out)
+    cat = poly([(472, 1250), (470, 1200), (488, 1130), (535, 1072), (605, 1047), (700, 1040), (800, 1044), (848, 1062), (878, 1060), (905, 1056), (932, 1064), (950, 1100), (966, 1140), (982, 1182), (976, 1212), (945, 1237), (880, 1248), (820, 1254), (700, 1256), (600, 1254), (510, 1258)])
+    CX, CY, CX1, CY1 = 460, 1030, 995, 1270
+    leaves = (g > r + 4) & (g > b + 4) & ~win      # the ivy and the little fir keep some green
+    bulbs_top = [(719, 65), (826, 89), (1012, 104), (1163, 52), (1932, 12), (2092, 64), (2286, 74)]
+    fir_lights = [(2266, 722), (2359, 733), (2212, 755), (2386, 821), (2195, 841), (2242, 872), (2308, 913), (2162, 943),
+                  (2451, 944), (2406, 979), (2221, 1009), (2341, 1032)]
+
+    def post(bg, scene):
+        gm = Image.fromarray((soft(glass, 1)[GY:GY1, GX:GX1] * 255).astype(np.uint8))
+        catm = soft(cat, 1.2)[CY:CY1, CX:CX1]
+        sm = Image.fromarray((soft(glass, 1)[:GY1] * 255).astype(np.uint8))   # full width: clips the chimney smoke
+        return {'glass.png': Image.merge('RGBA', [gm.point(lambda v: 255)] * 3 + [gm]),
+                'sky.png': Image.merge('RGBA', [sm.point(lambda v: 255)] * 3 + [sm]),
+                'cat.png': Image.fromarray(np.dstack([bg[CY:CY1, CX:CX1], catm * 255]).astype(np.uint8))}
+
+    return dict(
+        title='Mocha Market', src=src, recolor=V_VIVID, blend=0.3 * soft(nd.binary_dilation(leaves, iterations=2), 3), post=post,
+        mask=dict(b=soft(nd.binary_dilation(lit, iterations=1), 1) * 0.8),
+        scene=dict(amp=dict(lights=1.2), lightCell=10, skyMask=dict(src='sky.png', y=0), effects=[
+            # smoke from the chimneys across the square (clipped to the glass)
+            *[dict(type='smoke', layer='sky', x=x, y=y, color='subtext1', rise=11, drift=6, rate=2.2, alpha=0.38, size=1.9 * k,
+                   wobble=6, life=[7, 11]) for x, y, k in [(1185, 418, 0.8), (1371, 422, 0.8), (2114, 180, 1), (2292, 172, 1)]],
+            # snow falling over the square, behind the glass
+            dict(type='snow', mask='glass.png', x=GX, y=GY, count=320, speed=55, size=3.6, sway=16, wind=8, color='text', alpha=0.75),
+            dict(type='breathe', src='cat.png', x=CX, y=CY, amount=0.012, speed=1.4),
+            # fairy lights along the window and on the little fir
+            dict(type='glows', items=[dict(x=x, y=y, r=48, color='peach', speed=rnd_speed(i), flicker=0.12, alpha=0.5)
+                                      for i, (x, y) in enumerate(bulbs_top)]),
+            dict(type='glows', items=[dict(x=x, y=y, r=26, color=('yellow', 'peach')[i % 2], speed=rnd_speed(i + 3), alpha=0.6)
+                                      for i, (x, y) in enumerate(fir_lights)]),
+            # the candle in its glass and the reading lamp
+            dict(type='glows', items=[dict(x=2034, y=1170, r=60, color='peach', speed=1.2, flicker=0.4, alpha=0.6),
+                                      dict(x=2034, y=1160, r=220, color='peach', speed=0.9, flicker=0.2, alpha=0.18)]),
+            dict(type='glows', items=[dict(x=530, y=575, r=110, color='yellow', speed=0.4, alpha=0.3),
+                                      dict(x=520, y=700, r=420, color='peach', speed=0.3, alpha=0.08)]),
+            # the market's warm stalls and tree glow gently
+            dict(type='glows', items=[dict(x=x, y=y, r=rr, color='peach', speed=sp, flicker=0.15, alpha=0.14) for x, y, rr, sp in
+                                      [(1270, 860, 160, 0.7), (1890, 860, 160, 0.9), (1660, 700, 200, 0.5)]]),
+            # steam from the mug and dust in the lamp light
+            dict(type='smoke', x=1780, y=1108, color='text', rise=12, drift=2, rate=2.5, alpha=0.14, size=0.8, wobble=5, life=[3, 5]),
+            dict(type='motes', x0=380, x1=760, y0=600, y1=1000, count=12, colors=['peach', 'yellow', 'rosewater'],
+                 sizes=[3, 6], ax=[10, 30], ay=[10, 30], alpha=0.45)]))
+
+
+def rnd_speed(i):   # a fixed spread of speeds so neighbouring lights never pulse in step
+    return round(0.6 + (i * 0.37) % 0.8, 2)
+
+
+SCENES = dict(market=market, bookshop=bookshop, canal=canal, forge=forge, tearoom=tearoom, airship=airship, city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
               attic=attic, temple=temple, greenhouse=greenhouse, mushrooms=mushrooms, **{'citadel-night': lambda: citadel(night=True)})
 
 INDEX = """<!doctype html>

@@ -495,6 +495,32 @@ void main(){
           ctx.globalCompositeOperation = 'source-over'; }
       } };
     },
+    // snow seen through a window, clipped to a mask image (white = glass) placed at x,y: flakes on a few depths,
+    // near ones bigger, faster and swaying more, all drifting with a slow gusting wind
+    // {mask, x, y, count, speed, size, sway, wind, color, alpha}
+    snow(e) {
+      const msk = Object.assign(new Image(), { src: e.mask });
+      const off = document.createElement('canvas'), oc = off.getContext('2d');
+      let w = 0, h = 0, fl = [];
+      const sp = e.speed || 60, sz = e.size || 4, sw = e.sway || 18, wind = e.wind ?? 10;
+      const mk = init => { const z = Math.random() ** 1.6;   // most flakes far away and small
+        return { x: rnd(-60, w + 60), y: init ? rnd(-10, h) : rnd(-40, -5), z, ph: rnd(0, 6.3), fr: rnd(0.4, 1.1),
+          v: sp * (0.35 + z * 0.9) * rnd(0.85, 1.15), r: sz * (0.35 + z * 0.9) * rnd(0.8, 1.2), a: 0.45 + z * 0.55 }; };
+      return { add: false, draw(T, dt) {
+        if (!msk.complete || !msk.naturalWidth) return;
+        if (!w) { w = off.width = msk.naturalWidth; h = off.height = msk.naturalHeight; fl = Array.from({ length: e.count || 300 }, () => mk(true)); }
+        const gust = wind * (0.6 + 0.4 * Math.sin(T * 0.13) + 0.25 * Math.sin(T * 0.37));
+        oc.globalCompositeOperation = 'source-over'; oc.clearRect(0, 0, w, h); oc.fillStyle = col(e.color || 'text');
+        for (let i = 0; i < fl.length; i++) { const f = fl[i];
+          f.y += f.v * dt; f.x += (gust * (0.4 + f.z) + Math.cos(T * f.fr + f.ph) * sw * (0.3 + f.z) * f.fr) * dt;
+          if (f.y > h + 10 || f.x > w + 80 || f.x < -80) { fl[i] = mk(false); continue; }
+          oc.globalAlpha = f.a * (e.alpha || 0.7);
+          oc.beginPath(); oc.arc(f.x, f.y, f.r, 0, 6.283); oc.fill();
+          if (f.z > 0.5) { oc.globalAlpha *= 0.25; oc.beginPath(); oc.arc(f.x, f.y, f.r * 1.9, 0, 6.283); oc.fill(); } }   // soft halo on near flakes
+        oc.globalAlpha = 1; oc.globalCompositeOperation = 'destination-in'; oc.drawImage(msk, 0, 0);
+        ctx.globalAlpha = 1; ctx.drawImage(off, e.x || 0, e.y || 0);
+      } };
+    },
     // a cutout that slowly swells and settles, anchored at its bottom centre (a sleeping animal breathing)
     // {src, x, y, amount, speed}
     breathe(e) {
