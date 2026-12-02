@@ -229,6 +229,20 @@ void main(){
         drawGlow(g.color || 'yellow', g.x, g.y, g.r * (g.blink ? 1 : (0.9 + 0.1 * k)), k * (g.alpha ?? 0.6));
       } } };
     },
+    // a light that only comes now and then: every few tens of seconds it swells up, holds briefly and fades
+    // (e.g. a sleeping cat's eyes glimmering)  {items:[{x,y,r,color,alpha}], every:[min,max], rise, hold, fall, core (true or a colour)}
+    flare(e) {
+      const ev = e.every || [30, 50], up = e.rise ?? 0.8, hold = e.hold ?? 0.6, dn = e.fall ?? 1.4;
+      let at = rnd(ev[0] * 0.3, ev[1]);
+      return { add: true, draw(T) {
+        if (T > at + up + hold + dn) at = T + rnd(ev[0], ev[1]);
+        const d = T - at; if (d < 0) return;
+        let k = d < up ? d / up : d < up + hold ? 1 : 1 - (d - up - hold) / dn;
+        k = k * k * (3 - 2 * k) * (0.9 + 0.1 * Math.sin(T * 9));   // smooth, with a faint ember shimmer
+        for (const g of e.items) { drawGlow(g.color || 'peach', g.x, g.y, g.r, k * (g.alpha ?? 0.7));
+          if (e.core) drawGlow(e.core === true ? 'yellow' : e.core, g.x, g.y, g.r * 0.3, k * 0.8); }
+      } };
+    },
     // short horizontal glints on water  {points:[[x,y]], colors, count, size, wMin, drift, nearY, nearColors, nearSize}
     glints(e) {
       const pts = e.points, live = [];

@@ -1127,11 +1127,111 @@ def market():
                  sizes=[3, 6], ax=[10, 30], ay=[10, 30], alpha=0.45)]))
 
 
+def sanctum():
+    # source: made with ChatGPT (lo-fi gothic study, Diablo mood), then upscaled with `upscale.py diablo.png diablo_2560.png`
+    src = TODO / 'diablo_2560.png'
+    a, L = load(src)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    # the window's glass: the cool night outside (and the red horizon) between the dark brown frame and tracery
+    win = rect(528, 0, 1570, 978)
+    outside = ((b - g > 12) | (b > r + 5)) & win
+    # what stands in front of it: candles and holders, the potion flasks, the quill and ink pot
+    front = (poly([(528, 540), (600, 540), (625, 680), (700, 670), (720, 1000), (528, 1000)])
+             | rect(720, 840, 1030, 1000) | poly([(1150, 800), (1270, 800), (1170, 940), (1180, 1000), (1100, 1000), (1120, 940)]))
+    glass = nd.binary_closing(outside, iterations=4) & win & ~front     # closing fills the small lit windows in the town
+    glass = nd.binary_opening(glass, iterations=2)
+    lab, n = nd.label(glass)
+    glass = np.isin(lab, 1 + np.nonzero(nd.sum(glass, lab, range(1, n + 1)) > 2000)[0])
+    GX, GY, GX1, GY1 = 520, 0, 1580, 990               # the glass mask is stored cropped to this box
+    # the sky above the town's silhouette (clouds drift, the red horizon breathes)
+    # (per column: down to the first dark roof, spire or hill below the clouds; the drift fades out above it)
+    dark = glass & (L < 52) & (YY >= 250)
+    dark = nd.minimum_filter1d(dark.astype(np.uint8), 8, axis=0, origin=-3).astype(bool)
+    line = nd.minimum_filter1d(np.where(dark.any(0), dark.argmax(0), H), 15)     # spires keep a little room
+    sky = glass & (YY < line[None, :] - 3)
+    skyfade = np.clip((line[None, :] - 3 - YY) / 120, 0, 1)
+    redsky = sky & (r - g > 30)
+    # the town's little lit windows breathe
+    hot = win & ~front & (L > 120) & (r > b + 40)
+    lab, _ = nd.label(hot)
+    lit = np.zeros_like(hot)
+    for s in nd.find_objects(lab):
+        if max(s[0].stop - s[0].start, s[1].stop - s[1].start) <= 40: lit[s] = True
+    # the glowing runes on the grimoire's pages
+    runes = poly([(640, 1040), (1240, 1040), (1340, 1180), (720, 1200)]) & (r > 205) & (r > g + 105)     # (the pages are orange too, but duller)
+    runes = nd.binary_dilation(runes, iterations=1)
+    RX, RY, RX1, RY1 = 630, 1030, 1350, 1210
+    # the fire in the hearth (flames waver)
+    flames = rect(2240, 1020, 2520, 1270) & (L > 150) & (r > 200)
+    # the sleeping black cat on its cushion
+    cat = rect(1455, 905, 1885, 1070) & (L < 70) & ~(r > b + 25) & ~(b > r + 10)     # (not the cool glass behind it)
+    cat = nd.binary_closing(nd.binary_opening(cat, iterations=2), iterations=5)
+    lab, n = nd.label(cat)
+    cat = nd.binary_fill_holes(lab == 1 + int(np.argmax(nd.sum(cat, lab, range(1, n + 1)))))
+    CX, CY, CX1, CY1 = 1450, 900, 1890, 1075
+    # the palette mapping turns the blood reds (potions, cushion, tapestry, horizon, runes) purple: keep more of them
+    blood = (r > g + 45) & (r > b + 25) & (b >= g - 2)       # (true reds lean to blue; the lit orange walls do not)
+
+    def post(bg, scene):
+        gm = Image.fromarray((soft(glass, 1)[GY:GY1, GX:GX1] * 255).astype(np.uint8))
+        sm = Image.fromarray((soft(glass, 1)[:GY1] * 255).astype(np.uint8))   # full width: clips the bats and the horizon
+        catm = soft(cat, 1.2)[CY:CY1, CX:CX1]
+        rm = soft(runes, 1.2)[RY:RY1, RX:RX1]
+        rl = bg[RY:RY1, RX:RX1] + (255 - bg[RY:RY1, RX:RX1]) * np.array([0.7, 0.3, 0.2])   # glowing ember red
+        hm = soft(redsky, 6)
+        hl = bg + (255 - bg) * np.array([0.55, 0.2, 0.25])        # the horizon lit up red
+        return {'glass.png': Image.merge('RGBA', [gm.point(lambda v: 255)] * 3 + [gm]),
+                'sky.png': Image.merge('RGBA', [sm.point(lambda v: 255)] * 3 + [sm]),
+                'cat.png': Image.fromarray(np.dstack([bg[CY:CY1, CX:CX1], catm * 255]).astype(np.uint8)),
+                'runes.png': Image.fromarray(np.dstack([rl, rm * 255]).clip(0, 255).astype(np.uint8)),
+                'hell.png': Image.fromarray(np.dstack([hl[:600], hm[:600] * 255]).clip(0, 255).astype(np.uint8))}
+
+    potions = [(783, 975), (898, 980), (1005, 990)]
+    return dict(
+        title='Mocha Sanctum', src=src, recolor=V_VIVID, blend=0.3 + 0.45 * soft(blood, 3), post=post,
+        mask=dict(g=nd.gaussian_filter(sky * skyfade, 3) * 0.6 + soft(nd.binary_dilation(flames, iterations=3), 3) * 0.45,
+                  b=soft(nd.binary_dilation(lit, iterations=1), 1) * 0.8),
+        scene=dict(amp=dict(sky=1, lights=1.3), lightCell=10, skyFlow=dict(speed=1.2, scale=1.2), skyMask=dict(src='sky.png', y=0), effects=[
+            # the red glow on the horizon swells and fades, bats flit over the town now and then
+            dict(type='pulse', layer='sky', src='hell.png', x=0, y=0, min=0, max=0.45, speed=0.25),
+            dict(type='flyby', layer='sky', every=[14, 35], y0=150, y1=520, speed=150, size=1.3, color='crust', alpha=0.9),
+            dict(type='bats', layer='sky', x=1130, y=330, rx=[50, 140], ry=[15, 50], count=3, size=0.7, color='crust', alpha=0.8),
+            # rain behind the glass, drops on it, and rare lightning that lights the room
+            dict(type='rain', mask='glass.png', x=GX, y=GY, count=260, len=46, speed=950, slant=0.1, color='lavender', alpha=0.28, drops=90,
+                 flash=dict(every=[25, 60], color='lavender', alpha=0.4, room=0.12)),
+            dict(type='breathe', src='cat.png', x=CX, y=CY, amount=0.012, speed=1.4),
+            # every 30-50 s a demonic orange glimmer around the sleeping cat's eyes
+            dict(type='flare', every=[30, 50], rise=0.9, hold=0.7, fall=1.6,
+                 items=[dict(x=x, y=y, r=15, color='peach', alpha=0.5) for x, y in [(1762, 1017), (1804, 1031)]] +
+                       [dict(x=x, y=y, r=42, color='peach', alpha=0.18) for x, y in [(1762, 1017), (1804, 1031)]]),
+            # the runes in the grimoire glow and fade, the two circles shine above the pages (in step with the runes),
+            # faint sparks drift up from them; the potions shimmer
+            dict(type='pulse', src='runes.png', x=RX, y=RY, min=0.15, max=0.9, speed=0.6, ph=0),
+            dict(type='glows', items=[dict(x=x, y=y, r=170, color='red', speed=0.6, ph=0, alpha=0.22) for x, y in [(835, 1105), (1070, 1100)]] +
+                                     [dict(x=x, y=y, r=60, color='peach', speed=0.6, ph=0, alpha=0.25) for x, y in [(835, 1105), (1070, 1100)]] +
+                                     [dict(x=960, y=1110, r=360, color='red', speed=0.6, ph=0, alpha=0.08)]),
+            dict(type='embers', x=950, y=1115, spread=230, rate=1.5, rise=22, size=3.5, life=[2.5, 4.5], colors=['peach', 'red', 'maroon'],
+                 twinkle=6, alpha=0.7),
+            dict(type='glows', items=[dict(x=x, y=y, r=70, color='red', speed=rnd_speed(i), alpha=0.35) for i, (x, y) in enumerate(potions)]),
+            # the two candles
+            dict(type='glows', items=[dict(x=x, y=y, r=50, color='peach', speed=1.1 + i * 0.3, flicker=0.45, alpha=0.6) for i, (x, y) in
+                                      enumerate([(565, 590), (673, 712)])] +
+                                     [dict(x=620, y=680, r=380, color='peach', speed=0.8, flicker=0.25, alpha=0.12)]),
+            # the hearth: flickering light, sparks rising
+            dict(type='glows', items=[dict(x=2400, y=1200, r=180, color='peach', speed=1.3, flicker=0.5, alpha=0.4),
+                                      dict(x=2350, y=1150, r=520, color='peach', speed=0.9, flicker=0.3, alpha=0.12)]),
+            dict(type='embers', x=2400, y=1230, spread=70, rate=3, rise=60, size=5, life=[1, 2.2]),
+            # steam from the mug, dust in the candle light
+            dict(type='smoke', x=1290, y=985, color='text', rise=12, drift=2, rate=2.5, alpha=0.12, size=0.8, wobble=5, life=[3, 5]),
+            dict(type='motes', x0=450, x1=900, y0=500, y1=1000, count=12, colors=['peach', 'yellow', 'rosewater'],
+                 sizes=[3, 6], ax=[10, 30], ay=[10, 30], alpha=0.4)]))
+
+
 def rnd_speed(i):   # a fixed spread of speeds so neighbouring lights never pulse in step
     return round(0.6 + (i * 0.37) % 0.8, 2)
 
 
-SCENES = dict(market=market, bookshop=bookshop, canal=canal, forge=forge, tearoom=tearoom, airship=airship, city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
+SCENES = dict(sanctum=sanctum, market=market, bookshop=bookshop, canal=canal, forge=forge, tearoom=tearoom, airship=airship, city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
               attic=attic, temple=temple, greenhouse=greenhouse, mushrooms=mushrooms, **{'citadel-night': lambda: citadel(night=True)})
 
 INDEX = """<!doctype html>
