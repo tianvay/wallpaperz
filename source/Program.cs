@@ -31,14 +31,15 @@ static class Program
 // A raw native child of the desktop WorkerW (no WinForms parenting logic), with WebView2 attached directly.
 class WallpaperWindow : NativeWindow
 {
-    readonly string path;
+    readonly string path, query;
     readonly Rectangle area;
     CoreWebView2Controller ctl;
     bool closed;
 
-    public WallpaperWindow(string path, IntPtr host, Rectangle bounds)
+    // query: appended to web wallpapers, e.g. "?loc=48.16,10.80" for the home location
+    public WallpaperWindow(string path, string query, IntPtr host, Rectangle bounds)
     {
-        this.path = path; area = bounds;
+        this.path = path; this.query = query ?? ""; area = bounds;
         CreateHandle(new CreateParams
         {
             ClassName = null, Caption = "MochaWallpaper", Parent = host,
@@ -89,7 +90,7 @@ class WallpaperWindow : NativeWindow
         var name = Uri.EscapeDataString(Path.GetFileName(path));
         var ext = Path.GetExtension(path).ToLowerInvariant();
         if (ext is ".html" or ".htm")
-            cw.Navigate($"https://wallpaper.local/{name}");
+            cw.Navigate($"https://wallpaper.local/{name}{query}");
         else
         {
             string media = ext is ".mp4" or ".webm"

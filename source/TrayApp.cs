@@ -10,6 +10,8 @@ class Config
     public string Selected { get; set; } = "animated/mocha-forest";
     public string LibraryPath { get; set; } = "";
     public bool PauseWhenFullscreen { get; set; } = true;
+    // home for sun, moon and map wallpapers: "lat,lon" (see HomeLocation); empty = the Windows time zone decides
+    public string Location { get; set; } = "";
 
     public static string Root => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
     static string FilePath => Path.Combine(Root, "config.json");
@@ -66,6 +68,7 @@ class TrayApp : ApplicationContext
         menu.Items.Add("Reload", null, (_, _) => Rebuild());
         menu.Items.Add(pauseItem);
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Location…", null, (_, _) => { if (HomeLocation.Edit(cfg)) Rebuild(); });
         menu.Items.Add(fsItem);
         menu.Items.Add(autostartItem);
         menu.Items.Add("Check for app updates", null, (_, _) => CheckForUpdate());
@@ -228,7 +231,7 @@ class TrayApp : ApplicationContext
         var origin = SystemInformation.VirtualScreen.Location;
         foreach (var screen in Screen.AllScreens)
         {
-            var w = new WallpaperWindow(wp.Entry, host,
+            var w = new WallpaperWindow(wp.Entry, HomeLocation.Query(cfg), host,
                 new Rectangle(screen.Bounds.X - origin.X, screen.Bounds.Y - origin.Y, screen.Bounds.Width, screen.Bounds.Height));
             w.Start();
             windows.Add(w);

@@ -1,0 +1,222 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Mocha Course du Soleil</title>
+<style>html,body{margin:0;height:100%;background:#11111b;overflow:hidden}canvas{position:fixed;display:block}</style>
+</head><body><canvas id="c"></canvas>
+<script>
+// Mocha Course du Soleil: the sky over home as a 24 hour panorama. Now is always the middle of the screen;
+// left lies the past twelve hours, right the next twelve, and every column of sky has the colour it has at that hour.
+// The sun and moon ride their real altitude curves; twilight depths lie as bands under the horizon.
+// Test: ?speed=600 or ?t=2026-06-21T20:00 ; ?loc=48.16,10.80 sets home ; ?lang=fr ; #view=x,y,w,h zooms into a region.
+const W=2560,H=1440,TAU=Math.PI*2;
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');cv.width=W;cv.height=H;
+const C={rosewater:'#f5e0dc',flamingo:'#f2cdcd',pink:'#f5c2e7',mauve:'#cba6f7',red:'#f38ba8',maroon:'#eba0ac',peach:'#fab387',
+ yellow:'#f9e2af',green:'#a6e3a1',teal:'#94e2d5',sky:'#89dceb',sapphire:'#74c7ec',blue:'#89b4fa',lavender:'#b4befe',text:'#cdd6f4',
+ sub1:'#bac2de',sub0:'#a6adc8',ov2:'#9399b2',ov1:'#7f849c',ov0:'#6c7086',s2:'#585b70',s1:'#45475a',s0:'#313244',base:'#1e1e2e',mantle:'#181825',crust:'#11111b'};
+function fit(){const v=(location.hash.match(/view=([\d.,]+)/)||[])[1],r=v?v.split(',').map(Number):[0,0,W,H];
+ const s=Math.min(innerWidth/r[2],innerHeight/r[3]);cv.style.width=W*s+'px';cv.style.height=H*s+'px';
+ cv.style.left=(innerWidth-r[2]*s)/2-r[0]*s+'px';cv.style.top=(innerHeight-r[3]*s)/2-r[1]*s+'px'}
+addEventListener('resize',fit);addEventListener('hashchange',fit);fit();
+const qs=new URLSearchParams(location.search);
+const SPEED=+qs.get('speed')||1,T0=qs.get('t')?new Date(qs.get('t')).getTime():Date.now(),R0=performance.now();
+const nowMs=()=>T0+(performance.now()-R0)*SPEED;
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const mix=(a,b,t)=>{const A=hex(a),B=hex(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')};
+const rgba=(h,a)=>{const A=hex(h);return `rgba(${A[0]},${A[1]},${A[2]},${a})`};
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const p2=n=>String(n).padStart(2,'0');
+let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
+
+// ---------- home: ?loc=lat,lon, else the main city of the Windows time zone ----------
+const TZL={'Europe/Berlin':[52.52,13.40],'Europe/Vienna':[48.21,16.37],'Europe/Zurich':[47.38,8.54],'Europe/Paris':[48.86,2.35],'Europe/London':[51.51,-.13],
+ 'Europe/Madrid':[40.42,-3.70],'Europe/Lisbon':[38.72,-9.14],'Europe/Rome':[41.90,12.50],'Europe/Amsterdam':[52.37,4.90],'Europe/Brussels':[50.85,4.35],
+ 'Europe/Copenhagen':[55.68,12.57],'Europe/Stockholm':[59.33,18.07],'Europe/Oslo':[59.91,10.75],'Europe/Helsinki':[60.17,24.94],'Europe/Warsaw':[52.23,21.01],
+ 'Europe/Prague':[50.08,14.44],'Europe/Budapest':[47.50,19.04],'Europe/Athens':[37.98,23.73],'Europe/Istanbul':[41.01,28.98],'Europe/Moscow':[55.76,37.62],
+ 'Europe/Kiev':[50.45,30.52],'Europe/Kyiv':[50.45,30.52],'Europe/Dublin':[53.35,-6.26],'Atlantic/Reykjavik':[64.15,-21.94],'America/New_York':[40.71,-74.01],
+ 'America/Chicago':[41.88,-87.63],'America/Denver':[39.74,-104.99],'America/Phoenix':[33.45,-112.07],'America/Los_Angeles':[34.05,-118.24],'America/Toronto':[43.65,-79.38],
+ 'America/Vancouver':[49.28,-123.12],'America/Mexico_City':[19.43,-99.13],'America/Sao_Paulo':[-23.55,-46.63],'America/Argentina/Buenos_Aires':[-34.60,-58.38],
+ 'America/Bogota':[4.71,-74.07],'America/Lima':[-12.05,-77.04],'America/Santiago':[-33.45,-70.67],'America/Anchorage':[61.22,-149.90],'Pacific/Honolulu':[21.31,-157.86],
+ 'Africa/Cairo':[30.04,31.24],'Africa/Lagos':[6.52,3.38],'Africa/Nairobi':[-1.29,36.82],'Africa/Johannesburg':[-26.20,28.05],'Africa/Casablanca':[33.57,-7.59],
+ 'Asia/Dubai':[25.20,55.27],'Asia/Kolkata':[28.61,77.21],'Asia/Calcutta':[28.61,77.21],'Asia/Shanghai':[31.23,121.47],'Asia/Hong_Kong':[22.32,114.17],
+ 'Asia/Singapore':[1.35,103.82],'Asia/Tokyo':[35.68,139.69],'Asia/Seoul':[37.57,126.98],'Asia/Bangkok':[13.76,100.50],'Asia/Jakarta':[-6.21,106.85],
+ 'Asia/Jerusalem':[31.77,35.21],'Asia/Tehran':[35.69,51.39],'Asia/Karachi':[24.86,67.01],'Australia/Sydney':[-33.87,151.21],'Australia/Melbourne':[-37.81,144.96],
+ 'Australia/Brisbane':[-27.47,153.03],'Australia/Perth':[-31.95,115.86],'Pacific/Auckland':[-36.85,174.76]};
+const HOME=(()=>{const q=(qs.get('loc')||'').split(',').map(Number);if(q.length==2&&q.every(isFinite))return q;
+ const z=Intl.DateTimeFormat().resolvedOptions().timeZone;return TZL[z]||[45,-new Date().getTimezoneOffset()/4]})();
+
+// ---------- language: Windows display language, ?lang= overrides ----------
+const LOCALE=qs.get('lang')||navigator.language||'en';
+const L10N={
+ de:{rise:'Sonnenaufgang',set:'Sonnenuntergang',len:'Tageslänge',sun:'Sonne',moon:'Mond',mrise:'Mondaufgang',mset:'Monduntergang',civ:'Bürgerliche Dämmerung',naut:'Nautische Dämmerung',astro:'Astronomische Dämmerung',night:'Nacht',gold:'Goldene Stunde',blue:'Blaue Stunde',wax:'zunehmend',wan:'abnehmend',vs:'gegenüber gestern',polD:'Polartag',polN:'Polarnacht',noon:'Mittag'},
+ en:{rise:'Sunrise',set:'Sunset',len:'Day length',sun:'Sun',moon:'Moon',mrise:'Moonrise',mset:'Moonset',civ:'Civil twilight',naut:'Nautical twilight',astro:'Astronomical twilight',night:'Night',gold:'Golden hour',blue:'Blue hour',wax:'waxing',wan:'waning',vs:'vs. yesterday',polD:'Polar day',polN:'Polar night',noon:'Noon'},
+ fr:{rise:'Lever du soleil',set:'Coucher du soleil',len:'Durée du jour',sun:'Soleil',moon:'Lune',mrise:'Lever de lune',mset:'Coucher de lune',civ:'Crépuscule civil',naut:'Crépuscule nautique',astro:'Crépuscule astronomique',night:'Nuit',gold:'Heure dorée',blue:'Heure bleue',wax:'croissante',wan:'décroissante',vs:'par rapport à hier',polD:'Jour polaire',polN:'Nuit polaire',noon:'Midi'},
+ es:{rise:'Amanecer',set:'Atardecer',len:'Duración del día',sun:'Sol',moon:'Luna',mrise:'Salida de la luna',mset:'Puesta de la luna',civ:'Crepúsculo civil',naut:'Crepúsculo náutico',astro:'Crepúsculo astronómico',night:'Noche',gold:'Hora dorada',blue:'Hora azul',wax:'creciente',wan:'menguante',vs:'respecto a ayer',polD:'Día polar',polN:'Noche polar',noon:'Mediodía'},
+ it:{rise:'Alba',set:'Tramonto',len:'Durata del giorno',sun:'Sole',moon:'Luna',mrise:'Sorgere della luna',mset:'Tramonto della luna',civ:'Crepuscolo civile',naut:'Crepuscolo nautico',astro:'Crepuscolo astronomico',night:'Notte',gold:'Ora d’oro',blue:'Ora blu',wax:'crescente',wan:'calante',vs:'rispetto a ieri',polD:'Giorno polare',polN:'Notte polare',noon:'Mezzogiorno'}};
+const LT=L10N[LOCALE.slice(0,2).toLowerCase()]||L10N.en;
+const UP=s=>s.toLocaleUpperCase(LOCALE);
+const fmtT=new Intl.DateTimeFormat(LOCALE,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const fmtDate=new Intl.DateTimeFormat(LOCALE,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const fmtDay=new Intl.DateTimeFormat(LOCALE,{weekday:'short',day:'numeric',month:'short'});
+const hm=t=>t==null?'—':fmtT.format(new Date(t));
+
+// ---------- astronomy ----------
+const RAD=Math.PI/180,EPS=23.439*RAD,J2K=Date.UTC(2000,0,1,12),jd=ms=>(ms-J2K)/864e5;
+const sunEcl=d=>{const g=(357.529+.98560028*d)*RAD;return ((280.459+.98564736*d+1.915*Math.sin(g)+.020*Math.sin(2*g))%360+360)%360};
+function eqFromEcl(l,b=0){l*=RAD;b*=RAD;return {ra:Math.atan2(Math.sin(l)*Math.cos(EPS)-Math.tan(b)*Math.sin(EPS),Math.cos(l))/RAD,
+ dec:Math.asin(Math.sin(b)*Math.cos(EPS)+Math.cos(b)*Math.sin(EPS)*Math.sin(l))/RAD}}
+function altOf(ra,dec,d,lat,lon){const Hh=((18.697374558+24.06570982441908*d)*15+lon-ra)*RAD,p=lat*RAD,dc=dec*RAD;return Math.asin(Math.sin(p)*Math.sin(dc)+Math.cos(p)*Math.cos(dc)*Math.cos(Hh))/RAD}
+function moonEcl(d){const L=218.316+13.176396*d,M=(134.963+13.064993*d)*RAD,F=(93.272+13.229350*d)*RAD,D=(297.85+12.190749*d)*RAD;
+ return [((L+6.289*Math.sin(M)+1.274*Math.sin(2*D-M)+.658*Math.sin(2*D))%360+360)%360,5.128*Math.sin(F)]}
+const sunAlt=ms=>{const d=jd(ms),s=eqFromEcl(sunEcl(d));return altOf(s.ra,s.dec,d,HOME[0],HOME[1])};
+// the moon seen from the surface sits about 0.95 deg lower (parallax)
+const moonAlt=ms=>{const d=jd(ms),[l,b]=moonEcl(d),m=eqFromEcl(l,b),a=altOf(m.ra,m.dec,d,HOME[0],HOME[1]);return a-.95*Math.cos(a*RAD)};
+function moonPhase(ms){const p=((ms-Date.UTC(2000,0,6,18,14))/864e5)/29.530588853;return p-Math.floor(p)}
+// crossings of an altitude curve: [{t,up}]
+function crossings(f,t0,t1,lim,step=12e4){const out=[];let pa=f(t0)-lim;for(let t=t0+step;t<=t1;t+=step){const a=f(t)-lim;
+ if((pa<0)!=(a<0))out.push({t:t-step*a/(a-pa),up:a>pa});pa=a}return out}
+function dayEvents(ms){const d0=new Date(ms);d0.setHours(0,0,0,0);const t0=d0.getTime(),t1=t0+864e5,c=crossings(sunAlt,t0,t1,-.833);
+ const rise=c.find(e=>e.up),set=c.find(e=>!e.up);return {rise:rise&&rise.t,set:set&&set.t,polar:c.length?null:(sunAlt(t0+432e5)>0?'D':'N')}}
+
+// ---------- layout ----------
+const HZ=842,SC=8.4,PXH=W/24,LOW=-31;            // horizon y, px per degree, px per hour, lowest altitude drawn
+const Y=a=>HZ-a*SC,YLOW=Y(LOW);
+const FS='"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif';
+function txt(g,s,x,y,font,col,align='center',base='middle'){g.font=font;g.fillStyle=col;g.textAlign=align;g.textBaseline=base;g.fillText(s,x,y)}
+
+// sky colours by sun altitude: [alt, zenith, horizon]
+const SKY=[[-90,'#0c0c14','#10101a'],[-18,'#0d0d16','#141422'],[-12,'#10111d',mix(C.blue,C.crust,.86)],[-7,mix(C.blue,C.crust,.84),mix(C.mauve,C.crust,.66)],
+ [-3,mix(C.mauve,C.crust,.78),mix(C.maroon,C.mauve,.45)],[0,mix(C.mauve,C.base,.66),mix(C.peach,C.maroon,.3)],[4,mix(C.blue,C.base,.64),mix(C.peach,C.yellow,.35)],
+ [10,mix(C.sapphire,C.base,.64),mix(mix(C.yellow,C.sky,.55),C.base,.15)],[25,mix(C.sapphire,C.base,.58),mix(C.sky,C.base,.36)],[90,mix(C.blue,C.base,.54),mix(C.sky,C.base,.32)]];
+function skyAt(a){for(let i=1;i<SKY.length;i++)if(a<=SKY[i][0]){const t=clamp((a-SKY[i-1][0])/(SKY[i][0]-SKY[i-1][0]),0,1);return [mix(SKY[i-1][1],SKY[i][1],t),mix(SKY[i-1][2],SKY[i][2],t)]}return [SKY[SKY.length-1][1],SKY[SKY.length-1][2]]}
+
+// ---------- panorama: 36 hours drawn once, scrolled each frame ----------
+const SPAN=36,pano=document.createElement('canvas');pano.width=Math.ceil(SPAN*PXH);pano.height=H;
+let panoT0=null,panoKey=null,SUN=[],MOON=[],EV=[];
+function buildPano(t0){panoT0=t0;const g=pano.getContext('2d'),PW=pano.width,X=t=>(t-t0)/36e5*PXH;g.clearRect(0,0,PW,H);
+ SUN=[];MOON=[];for(let t=t0;t<=t0+SPAN*36e5;t+=6e5){SUN.push([t,sunAlt(t)]);MOON.push([t,moonAlt(t)])}
+ // sky, column by column in 2 minute strips
+ for(let t=t0;t<t0+SPAN*36e5;t+=12e4){const a=sunAlt(t+6e4),[z,h]=skyAt(a),x=X(t),w=PXH/30+1,q=g.createLinearGradient(0,0,0,HZ);
+  q.addColorStop(0,z);q.addColorStop(.62,mix(z,h,.45));q.addColorStop(1,h);g.fillStyle=q;g.fillRect(x,0,w,HZ)}
+ // stars where the sky is dark enough
+ seed=11;for(let i=0;i<1400;i++){const x=rnd()*PW,y=Math.pow(rnd(),1.25)*(HZ-30),t=t0+x/PXH*36e5,a=sunAlt(t),k=clamp((-6-a)/10,0,1),r=rnd();
+  if(k<=0||y>HZ-40*rnd())continue;g.fillStyle=`rgba(230,233,255,${k*(.25+.6*r*r)*(1-y/HZ*.5)})`;const s=r>.97?2.4:r>.8?1.7:1.2;g.fillRect(x,y,s,s)}
+ // twilight bands below the horizon
+ const bands=[[0,-6,mix(C.mauve,C.crust,.86),LT.civ],[-6,-12,mix(C.blue,C.crust,.89),LT.naut],[-12,-18,'#121220',LT.astro],[-18,LOW-20,'#0e0e17',LT.night]];
+ for(const [a,b,col] of bands){g.fillStyle=col;g.fillRect(0,Y(a),PW,Y(b)-Y(a))}
+ g.fillStyle='#0b0b12';g.fillRect(0,YLOW,PW,H-YLOW);
+ // altitude grid
+ for(const a of [15,30,45,60]){g.fillStyle=rgba(C.text,.06);g.fillRect(0,Y(a),PW,1.5)}
+ for(const a of [-6,-12,-18]){g.fillStyle=rgba(C.lavender,.06);g.fillRect(0,Y(a),PW,1)}
+ // midnights: a faint line and the date
+ const m0=new Date(t0);m0.setHours(24,0,0,0);
+ for(let t=m0.getTime();t<t0+SPAN*36e5;){const x=X(t);g.fillStyle=rgba(C.lavender,.10);g.fillRect(x,40,1.5,YLOW-40);
+  txt(g,UP(fmtDay.format(new Date(t+6e4))),x+14,60,`600 22px ${FS}`,rgba(C.lavender,.55),'left');const n=new Date(t);n.setDate(n.getDate()+1);t=n.getTime()}
+ // hour scale along the bottom of the chart
+ const h0=new Date(t0);h0.setMinutes(0,0,0);
+ for(let t=h0.getTime();t<t0+SPAN*36e5+36e5;t+=9e5){const x=X(t),d=new Date(t),full=d.getMinutes()==0,h=d.getHours();
+  g.fillStyle=full?rgba(C.text,.5):rgba(C.text,.22);g.fillRect(x-.75,YLOW,1.5,full?16:8);
+  if(full)txt(g,p2(h),x,YLOW+38,`${h%6?400:600} ${h%6?22:24}px ${FS}`,h%6?rgba(C.sub0,.55):rgba(C.text,.85))}
+ g.fillStyle=rgba(C.text,.3);g.fillRect(0,YLOW,PW,1.5);
+ // moon path: a thin lavender line, brighter while it is up
+ const curve=(P,style)=>{for(let i=1;i<P.length;i++){const [ta,a0]=P[i-1],[tb,a1]=P[i];if(a0<LOW-5&&a1<LOW-5)continue;const s=style(a1);if(!s)continue;
+  g.strokeStyle=s[0];g.lineWidth=s[1];g.beginPath();g.moveTo(X(ta),Y(Math.max(a0,LOW-6)));g.lineTo(X(tb),Y(Math.max(a1,LOW-6)));g.stroke()}};
+ g.save();g.beginPath();g.rect(0,0,PW,YLOW);g.clip();g.lineCap='round';
+ curve(MOON,a=>a>=0?[rgba(C.lavender,.55),2.5]:[rgba(C.lavender,.16),1.5]);
+ // sun path: golden hour peach, blue hour lavender, daylight yellow, night faint
+ g.save();g.shadowColor=rgba(C.peach,.5);g.shadowBlur=14;
+ curve(SUN,a=>a>=6?[C.yellow,5]:a>=-.833?[C.peach,6.5]:a>=-6?[mix(C.mauve,C.peach,.3),4]:a>=-18?[rgba(C.lavender,.35),2.5]:[rgba(C.lavender,.18),2]);g.restore();
+ g.restore();
+ // events
+ EV=[];const sc=crossings(sunAlt,t0,t0+SPAN*36e5,-.833),mc=crossings(moonAlt,t0,t0+SPAN*36e5,.125);
+ for(const e of sc)EV.push({t:e.t,kind:e.up?'rise':'set'});for(const e of mc)EV.push({t:e.t,kind:e.up?'mrise':'mset'});
+ for(let i=1;i<SUN.length-1;i++){const a=SUN[i][1];if(a>SUN[i-1][1]&&a>=SUN[i+1][1])EV.push({t:SUN[i][0],kind:'max',a})}
+ for(const e of EV){const x=X(e.t);
+  if(e.kind=='max'){if(e.a<-2)continue;const y=Y(e.a);g.fillStyle=C.yellow;g.beginPath();g.arc(x,y,6,0,TAU);g.fill();
+   txt(g,hm(e.t)+'  ·  '+Math.round(e.a)+'°',x,y-34,`600 22px ${FS}`,rgba(C.yellow,.9))}
+  else if(e.kind=='rise'||e.kind=='set'){g.save();g.shadowColor=C.peach;g.shadowBlur=24;g.fillStyle=C.peach;g.beginPath();g.arc(x,HZ,7,0,TAU);g.fill();g.restore();
+   const s=(e.kind=='rise'?'↑ ':'↓ ')+hm(e.t);g.font=`600 24px ${FS}`;const w=g.measureText(s).width+30;
+   g.fillStyle='rgba(17,17,27,.55)';g.beginPath();g.roundRect(x-w/2,HZ-62,w,38,19);g.fill();txt(g,s,x,HZ-42,`600 24px ${FS}`,C.peach)}
+  else{g.fillStyle=C.lavender;g.beginPath();g.arc(x,HZ,4.5,0,TAU);g.fill();txt(g,(e.kind=='mrise'?'↑ ':'↓ ')+hm(e.t),x,HZ+30,`500 19px ${FS}`,rgba(C.lavender,.7))}}
+ // horizon
+ g.fillStyle=rgba(C.text,.45);g.fillRect(0,HZ-1,PW,2)}
+
+// ---------- static pieces ----------
+const bg=document.createElement('canvas');bg.width=W;bg.height=H;
+function buildBg(){const g=bg.getContext('2d');g.clearRect(0,0,W,H);
+ // band labels and altitude numbers at the left edge
+ [[0,-6,LT.civ],[-6,-12,LT.naut],[-12,-18,LT.astro]].forEach(([a,b,l])=>{const y=(Y(a)+Y(b))/2,s=UP(l);g.font=`600 17px ${FS}`;const w=g.measureText(s).width;
+  g.fillStyle='rgba(14,14,23,.7)';g.beginPath();g.roundRect(34,y-15,w+24,30,15);g.fill();txt(g,s,46,y,`600 17px ${FS}`,rgba(C.lavender,.5),'left')});
+ for(const a of [15,30,45,60])txt(g,a+'°',46,Y(a)-16,`500 19px ${FS}`,rgba(C.text,.35),'left');
+ txt(g,'0°',46,HZ-16,`500 19px ${FS}`,rgba(C.text,.45),'left');
+ // vignette at the sides: the past and the future fade
+ let q=g.createLinearGradient(0,0,W,0);q.addColorStop(0,'rgba(11,11,18,.55)');q.addColorStop(.18,'rgba(11,11,18,0)');q.addColorStop(.82,'rgba(11,11,18,0)');q.addColorStop(1,'rgba(11,11,18,.55)');
+ g.fillStyle=q;g.fillRect(0,0,W,YLOW);
+ q=g.createLinearGradient(0,YLOW,0,H);q.addColorStop(0,'rgba(11,11,18,0)');q.addColorStop(1,'rgba(8,8,13,.6)');g.fillStyle=q;g.fillRect(0,YLOW,W,H-YLOW)}
+buildBg();
+
+function drawMoon(g,x,y,r,p,a){g.save();g.globalAlpha=a;g.beginPath();g.arc(x,y,r,0,TAU);g.clip();g.fillStyle=mix(C.s0,C.crust,.3);g.fillRect(x-r,y-r,2*r,2*r);
+ const k=Math.cos(p*TAU);g.fillStyle=C.rosewater;g.beginPath();
+ if(p<.5){g.arc(x,y,r,-Math.PI/2,Math.PI/2);g.ellipse(x,y,Math.abs(k)*r,r,0,Math.PI/2,-Math.PI/2,k>0)}else{g.arc(x,y,r,Math.PI/2,-Math.PI/2);g.ellipse(x,y,Math.abs(k)*r,r,0,-Math.PI/2,Math.PI/2,k>0)}
+ g.fill();g.restore()}
+
+// ---------- info panel, rebuilt every minute ----------
+const info=document.createElement('canvas');info.width=W;info.height=H;let infoKey=null;
+const dur=ms=>{const m=Math.round(Math.abs(ms)/6e4);return Math.floor(m/60)+' h '+p2(m%60)+' min'};
+function buildInfo(ms){const g=info.getContext('2d');g.clearRect(0,0,W,H);const d=new Date(ms),ev=dayEvents(ms),evY=dayEvents(ms-864e5);
+ const cy=1290;
+ txt(g,fmtT.format(d),W/2,cy-18,`200 150px ${FS}`,C.text);
+ txt(g,UP(fmtDate.format(d)),W/2,cy+84,`600 24px ${FS}`,rgba(C.sub0,.85));
+ const row=(x,y,label,value,col,align)=>{txt(g,UP(label),x,y,`600 19px ${FS}`,rgba(col,.65),align);txt(g,value,x,y+40,`300 44px ${FS}`,col,align)};
+ // left: the sun
+ if(ev.polar){row(560,cy-60,LT.sun,ev.polar=='D'?LT.polD:LT.polN,C.peach,'left')}
+ else{row(560,cy-60,LT.rise,hm(ev.rise),C.peach,'left');row(830,cy-60,LT.set,hm(ev.set),mix(C.peach,C.red,.4),'left');
+  if(ev.rise&&ev.set){const L=ev.set-ev.rise,dl=evY.rise&&evY.set?L-(evY.set-evY.rise):null;
+   row(560,cy+40,LT.len,dur(L),C.yellow,'left');
+   if(dl!=null){const s=Math.round(dl/1000),t=(s>=0?'+':'−')+Math.floor(Math.abs(s)/60)+' min '+p2(Math.abs(s)%60)+' s';
+    txt(g,t+'  '+LT.vs,560,cy+122,`500 21px ${FS}`,rgba(C.yellow,.55),'left')}}}
+ // right: the moon
+ const ph=moonPhase(ms),ill=Math.round((1-Math.cos(ph*TAU))/2*100);
+ const t0=new Date(ms);t0.setHours(0,0,0,0);const mc=crossings(moonAlt,t0.getTime(),t0.getTime()+864e5,.125,3e5);
+ const mr=mc.find(e=>e.up),ms2=mc.find(e=>!e.up),ME=[[mr,LT.mrise,C.lavender],[ms2,LT.mset,mix(C.lavender,C.blue,.4)]].sort((a,b)=>(a[0]?a[0].t:9e15)-(b[0]?b[0].t:9e15));
+ row(1730,cy-60,ME[0][1],ME[0][0]?hm(ME[0][0].t):'—',ME[0][2],'right');row(2000,cy-60,ME[1][1],ME[1][0]?hm(ME[1][0].t):'—',ME[1][2],'right');
+ row(2000,cy+40,LT.moon,ill+' %',C.lavender,'right');txt(g,UP(ph<.5?LT.wax:LT.wan),2000,cy+122,`500 21px ${FS}`,rgba(C.lavender,.55),'right');
+ g.save();g.globalAlpha=1;drawMoon(g,2080,cy+40,26,ph,1);g.restore()}
+
+// ---------- frame ----------
+function draw(ms,t){
+ const left=ms-12*36e5;
+ if(panoT0==null||left<panoT0||left+24*36e5>panoT0+SPAN*36e5-36e5||Math.floor(ms/6e5)!==panoKey){panoKey=Math.floor(ms/6e5);buildPano(left-2*36e5)}
+ const mk=Math.floor(ms/6e4);if(mk!==infoKey){infoKey=mk;buildInfo(ms)}
+ ctx.fillStyle='#0b0b12';ctx.fillRect(0,0,W,H);
+ const off=(left-panoT0)/36e5*PXH;ctx.drawImage(pano,-off,0);
+ ctx.drawImage(bg,0,0);
+ // now: a soft vertical line through the sun
+ const a=sunAlt(ms),y=Math.min(Y(a),YLOW-28),ma=moonAlt(ms),my=Y(ma);   // deep below the horizon the sun waits at the bottom edge
+ let q=ctx.createLinearGradient(0,0,0,YLOW);q.addColorStop(0,rgba(C.text,0));q.addColorStop(.3,rgba(C.text,.22));q.addColorStop(1,rgba(C.text,.32));ctx.fillStyle=q;ctx.fillRect(W/2-1,0,2,YLOW);
+ // sun with a breathing halo; under the horizon it is only an ember
+ const up=clamp((a+6)/8,0,1),br=.85+.15*Math.sin(t*.8);
+ ctx.save();q=ctx.createRadialGradient(W/2,y,0,W/2,y,260*br);q.addColorStop(0,rgba(C.yellow,.32*up));q.addColorStop(.25,rgba(C.peach,.12*up));q.addColorStop(1,rgba(C.peach,0));
+ ctx.globalCompositeOperation='lighter';ctx.fillStyle=q;ctx.fillRect(W/2-300,y-300,600,600);ctx.restore();
+ ctx.save();ctx.shadowColor=a>-.833?C.yellow:C.peach;ctx.shadowBlur=a>-.833?40:12;ctx.beginPath();ctx.arc(W/2,y,a>-.833?26:20,0,TAU);
+ ctx.fillStyle=a>-.833?mix(C.yellow,C.rosewater,.35):mix(C.peach,C.crust,.45);ctx.fill();ctx.restore();
+ if(a<=-.833){ctx.lineWidth=2.5;ctx.strokeStyle=rgba(C.peach,.7);ctx.beginPath();ctx.arc(W/2,y,20,0,TAU);ctx.stroke()}
+ // moon on its own curve
+ if(my<YLOW-20){ctx.save();if(ma>0){ctx.shadowColor=C.rosewater;ctx.shadowBlur=26}drawMoon(ctx,W/2,my,18,moonPhase(ms),ma>0?1:.55);ctx.restore()}
+ // what the light is doing right now
+ const phase=a>=6?null:a>=-.833?LT.gold:a>=-6?LT.blue:null;
+ const lab=(phase?UP(phase)+'  ·  ':'')+UP(LT.sun)+' '+(a>=0?'+':'−')+Math.abs(a).toFixed(1).replace('.',(1.5).toLocaleString(LOCALE).charAt(1))+'°';
+ ctx.font=`600 22px ${FS}`;const w=ctx.measureText(lab).width+36,ly=clamp(y+(a<LOW+3?-66:a>40||a<1?64:-80),70,YLOW-40);
+ ctx.fillStyle='rgba(17,17,27,.6)';ctx.beginPath();ctx.roundRect(W/2-w/2,ly-19,w,38,19);ctx.fill();txt(ctx,lab,W/2,ly,`600 22px ${FS}`,a>-.833?C.yellow:C.peach);
+ ctx.drawImage(info,0,0);
+ // the minute ticks past on the hour scale
+ const s=new Date(ms).getSeconds()+new Date(ms).getMilliseconds()/1000;ctx.fillStyle=rgba(C.yellow,.8);ctx.beginPath();ctx.arc(W/2,YLOW,5+1.5*Math.sin(s/60*TAU*0+t*2),0,TAU);ctx.fill()}
+
+// The host app hides and suspends the WebView while a fullscreen app runs; Chromium may then drop the pixels of
+// offscreen canvases. Rebuild them when that happens.
+function rebuild(){buildBg();panoT0=null;infoKey=null}
+for(const c of [cv,bg,pano,info])c.addEventListener('contextrestored',rebuild);
+function lost(){try{return bg.getContext('2d').getImageData(50,Y(15)-16,40,10).data.every((v,i)=>i%4!=3||v==0)}catch(e){return true}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&lost())rebuild()});
+let last=0;
+function frame(ts){requestAnimationFrame(frame);if(ts-last<31)return;last=ts;draw(nowMs(),(performance.now()-R0)/1000)}
+requestAnimationFrame(frame);
+</script></body></html>

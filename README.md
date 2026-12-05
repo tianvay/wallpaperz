@@ -52,6 +52,8 @@ Wallpaper Engine *scene* wallpapers (`scene.pkg`) are a proprietary format and w
   next one in the same category)
 - **Reload** – re-open the current wallpaper (after editing its files)
 - **Pause / Resume** – stops rendering entirely (~0% CPU/GPU)
+- **Location…** – the home place for wallpapers that show the sun, the moon or a world map (latitude/longitude or a
+  city); left empty, they use the main city of the Windows time zone. Web wallpapers receive it as `?loc=lat,lon`
 - **Pause when a fullscreen app runs** – on by default, so games get the GPU
 - **Start with Windows**
 - **Get new wallpapers** – downloads new and changed wallpapers from this repository (see below)
@@ -84,6 +86,11 @@ Folders whose name starts with `_` (like `wallpapers\_todos`) are work folders a
   `build.py`.
 - `build.py` holds one function per scene (masks, coordinates, effects). Run `python -I build.py beach` to rebuild one
   scene, or with no argument to rebuild all of them. Debug overlays of the masks go to `tools\_out\`.
+- `dials\` holds the sources of the wallpapers that grew out of the smartwatch dials (Pixel Carte, Course du Soleil,
+  Planétarium). `python -I tools\dialsssemble.py` writes them to `wallpapersnimated\mocha-<name>\index.html` and
+  embeds the world land mask; `sh tools/dials/shot.sh <name> out.png "?t=2026-06-21T20:00"` takes a 2560x1440 headless
+  Edge screenshot. These pages take home from `?loc=lat,lon` (set in the tray under *Location…*), else the main city of the
+  Windows time zone.
 - `bake\` bakes light for 3D scenes with Blender (Cycles). This is used by Mocha Odyssey Baked: sun shadows for 16
   hours of the day, sky visibility and night light from lamps and windows. Steps:
   1. Start `bake\serve.py` (or the `bake-server` launch entry) and open

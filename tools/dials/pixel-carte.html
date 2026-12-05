@@ -1,0 +1,190 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Mocha Pixel Carte</title>
+<style>html,body{margin:0;height:100%;background:#0b0b12;overflow:hidden}canvas{position:fixed;display:block}</style>
+</head><body><canvas id="c"></canvas>
+<script>
+// Mocha Pixel Carte: the whole world as an LED matrix, lit by the real sun.
+// Home sits in the middle column; day, twilight and night sweep across the land, the sun and moon stand over the
+// points where they are overhead. Below the map a ribbon of hour digits shows the time along each meridian.
+// Test: ?speed=600 or ?t=2026-06-21T20:00 ; ?loc=48.16,10.80 sets home ; #view=x,y,w,h zooms into a region.
+const W=2560,H=1440,TAU=Math.PI*2;
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');cv.width=W;cv.height=H;
+const C={rosewater:'#f5e0dc',pink:'#f5c2e7',mauve:'#cba6f7',red:'#f38ba8',peach:'#fab387',yellow:'#f9e2af',green:'#a6e3a1',
+ teal:'#94e2d5',sky:'#89dceb',sapphire:'#74c7ec',blue:'#89b4fa',lavender:'#b4befe',text:'#cdd6f4',sub0:'#a6adc8',ov0:'#6c7086',
+ s2:'#585b70',s1:'#45475a',s0:'#313244',base:'#1e1e2e',mantle:'#181825',crust:'#11111b'};
+function fit(){const v=(location.hash.match(/view=([\d.,]+)/)||[])[1],r=v?v.split(',').map(Number):[0,0,W,H];
+ const s=Math.min(innerWidth/r[2],innerHeight/r[3]);cv.style.width=W*s+'px';cv.style.height=H*s+'px';
+ cv.style.left=(innerWidth-r[2]*s)/2-r[0]*s+'px';cv.style.top=(innerHeight-r[3]*s)/2-r[1]*s+'px'}
+addEventListener('resize',fit);addEventListener('hashchange',fit);fit();
+const qs=new URLSearchParams(location.search);
+const SPEED=+qs.get('speed')||1,T0=qs.get('t')?new Date(qs.get('t')).getTime():Date.now(),R0=performance.now();
+const now=()=>new Date(T0+(performance.now()-R0)*SPEED);
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const mix=(a,b,t)=>{const A=hex(a),B=hex(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')};
+const rgba=(h,a)=>{const A=hex(h);return `rgba(${A[0]},${A[1]},${A[2]},${a})`};
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const p2=n=>String(n).padStart(2,'0');
+
+// ---------- home: ?loc=lat,lon, else the main city of the Windows time zone ----------
+const TZL={'Europe/Berlin':[52.52,13.40],'Europe/Vienna':[48.21,16.37],'Europe/Zurich':[47.38,8.54],'Europe/Paris':[48.86,2.35],'Europe/London':[51.51,-.13],
+ 'Europe/Madrid':[40.42,-3.70],'Europe/Lisbon':[38.72,-9.14],'Europe/Rome':[41.90,12.50],'Europe/Amsterdam':[52.37,4.90],'Europe/Brussels':[50.85,4.35],
+ 'Europe/Copenhagen':[55.68,12.57],'Europe/Stockholm':[59.33,18.07],'Europe/Oslo':[59.91,10.75],'Europe/Helsinki':[60.17,24.94],'Europe/Warsaw':[52.23,21.01],
+ 'Europe/Prague':[50.08,14.44],'Europe/Budapest':[47.50,19.04],'Europe/Athens':[37.98,23.73],'Europe/Istanbul':[41.01,28.98],'Europe/Moscow':[55.76,37.62],
+ 'Europe/Kiev':[50.45,30.52],'Europe/Kyiv':[50.45,30.52],'Europe/Dublin':[53.35,-6.26],'Atlantic/Reykjavik':[64.15,-21.94],'America/New_York':[40.71,-74.01],
+ 'America/Chicago':[41.88,-87.63],'America/Denver':[39.74,-104.99],'America/Phoenix':[33.45,-112.07],'America/Los_Angeles':[34.05,-118.24],'America/Toronto':[43.65,-79.38],
+ 'America/Vancouver':[49.28,-123.12],'America/Mexico_City':[19.43,-99.13],'America/Sao_Paulo':[-23.55,-46.63],'America/Argentina/Buenos_Aires':[-34.60,-58.38],
+ 'America/Bogota':[4.71,-74.07],'America/Lima':[-12.05,-77.04],'America/Santiago':[-33.45,-70.67],'America/Anchorage':[61.22,-149.90],'Pacific/Honolulu':[21.31,-157.86],
+ 'Africa/Cairo':[30.04,31.24],'Africa/Lagos':[6.52,3.38],'Africa/Nairobi':[-1.29,36.82],'Africa/Johannesburg':[-26.20,28.05],'Africa/Casablanca':[33.57,-7.59],
+ 'Asia/Dubai':[25.20,55.27],'Asia/Kolkata':[28.61,77.21],'Asia/Calcutta':[28.61,77.21],'Asia/Shanghai':[31.23,121.47],'Asia/Hong_Kong':[22.32,114.17],
+ 'Asia/Singapore':[1.35,103.82],'Asia/Tokyo':[35.68,139.69],'Asia/Seoul':[37.57,126.98],'Asia/Bangkok':[13.76,100.50],'Asia/Jakarta':[-6.21,106.85],
+ 'Asia/Jerusalem':[31.77,35.21],'Asia/Tehran':[35.69,51.39],'Asia/Karachi':[24.86,67.01],'Australia/Sydney':[-33.87,151.21],'Australia/Melbourne':[-37.81,144.96],
+ 'Australia/Brisbane':[-27.47,153.03],'Australia/Perth':[-31.95,115.86],'Pacific/Auckland':[-36.85,174.76]};
+const HOME=(()=>{const q=(qs.get('loc')||'').split(',').map(Number);if(q.length==2&&q.every(isFinite))return q;
+ const z=Intl.DateTimeFormat().resolvedOptions().timeZone;return TZL[z]||[45,-new Date().getTimezoneOffset()/4]})();
+const LOCALE=qs.get('lang')||navigator.language||'en';
+
+// ---------- astronomy (low precision, plenty for a 1.7 degree grid) ----------
+const RAD=Math.PI/180,EPS=23.439*RAD,J2K=Date.UTC(2000,0,1,12),jd=ms=>(ms-J2K)/864e5;
+const sunEcl=d=>{const g=(357.529+.98560028*d)*RAD;return ((280.459+.98564736*d+1.915*Math.sin(g)+.020*Math.sin(2*g))%360+360)%360};
+function eqFromEcl(l,b=0){l*=RAD;b*=RAD;return {ra:Math.atan2(Math.sin(l)*Math.cos(EPS)-Math.tan(b)*Math.sin(EPS),Math.cos(l))/RAD,
+ dec:Math.asin(Math.sin(b)*Math.cos(EPS)+Math.cos(b)*Math.sin(EPS)*Math.sin(l))/RAD}}
+const gmst=d=>18.697374558+24.06570982441908*d;
+function altOf(ra,dec,d,lat,lon){const Hh=(gmst(d)*15+lon-ra)*RAD,p=lat*RAD,dc=dec*RAD;return Math.asin(Math.sin(p)*Math.sin(dc)+Math.cos(p)*Math.cos(dc)*Math.cos(Hh))/RAD}
+function moonEcl(d){const L=218.316+13.176396*d,M=(134.963+13.064993*d)*RAD,F=(93.272+13.229350*d)*RAD;return [((L+6.289*Math.sin(M))%360+360)%360,5.128*Math.sin(F)]}
+const moonEq=d=>{const [l,b]=moonEcl(d);return eqFromEcl(l,b)};
+const sunEq=d=>eqFromEcl(sunEcl(d));
+const subPoint=(e,d)=>[e.dec,(((e.ra-gmst(d)*15)%360)+540)%360-180];
+function moonPhase(ms){const p=((ms-Date.UTC(2000,0,6,18,14))/864e5)/29.530588853;return p-Math.floor(p)}
+
+// world land mask, 0.5 deg grid (720x360 bits), rasterized from Natural Earth 1:110m land (public domain)
+const WM=Uint8Array.from(atob('__WM__'),c=>c.charCodeAt(0));
+function isLand(lat,lon){lat=clamp(lat,-89.9,89.9);lon=((lon+180)%360+360)%360;const i=Math.floor((90-lat)*2)*720+Math.floor(lon*2);return (WM[i>>3]>>(7-(i&7)))&1}
+
+// ---------- LED matrix geometry ----------
+const P=12,COLS=213,ROWS=120,X0=(W-COLS*P)/2+P/2,Y0=P/2,CC=106;          // CC: home column
+const MAP0=2,MAPN=82,STEP=360/COLS,LAT0=80;                               // map rows 2..83, 1.69 deg per LED
+const cx=c=>X0+c*P,cy=r=>Y0+r*P;
+const lonOf=c=>HOME[1]+(c-CC)*STEP,latOf=r=>LAT0-(r-MAP0)*STEP;
+const colOfLon=lon=>{let c=CC+((((lon-HOME[1])%360)+540)%360-180)/STEP;return Math.round(c)};
+const rowOfLat=lat=>Math.round(MAP0+(LAT0-lat)/STEP);
+// land: 3x3 samples per LED, so small islands (Japan, the British Isles, New Zealand) survive
+const LAND=new Uint8Array(COLS*MAPN);
+for(let r=0;r<MAPN;r++)for(let c=0;c<COLS;c++){let n=0;
+ for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++)n+=isLand(latOf(r+MAP0)+j*STEP/3,lonOf(c)+i*STEP/3);LAND[r*COLS+c]=n>=3?2:n>=1?1:0}
+
+// ---------- pixel fonts ----------
+const F5={'0':'01110100011001110101110011000101110','1':'00100011000010000100001000010001110','2':'01110100010000100010001000100011111',
+ '3':'11111000100010000010000011000101110','4':'00010001100101010010111110001000010','5':'11111100001111000001000011000101110',
+ '6':'00110010001000011110100011000101110','7':'11111000010001000100010000100001000','8':'01110100011000101110100011000101110',
+ '9':'01110100011000101111000010001001100',A:'01110100011000111111100011000110001',B:'11110100011000111110100011000111110',
+ C:'01110100011000010000100001000101110',D:'11100100101000110001100011001011100',E:'11111100001000011110100001000011111',
+ F:'11111100001000011110100001000010000',G:'01110100011000010111100011000101111',H:'10001100011000111111100011000110001',
+ I:'01110001000010000100001000010001110',J:'00111000100001000010000101001001100',K:'10001100101010011000101001001010001',
+ L:'10000100001000010000100001000011111',M:'10001110111010110101100011000110001',N:'10001100011100110101100111000110001',
+ O:'01110100011000110001100011000101110',P:'11110100011000111110100001000010000',Q:'01110100011000110001101011001001101',
+ R:'11110100011000111110101001001010001',S:'01111100001000001110000010000111110',T:'11111001000010000100001000010000100',
+ U:'10001100011000110001100011000101110',V:'10001100011000110001100010101000100',W:'10001100011000110101101011010101010',
+ X:'10001100010101000100010101000110001',Y:'10001100011000101010001000010000100',Z:'11111000010001000100010001000011111',
+ '.':'00000000000000000000000000110001100',':':'00000011000110000000011000110000000','-':'00000000000000011111000000000000000',
+ '+':'00000001000010011111001000010000000',' ':'00000000000000000000000000000000000','↑':'00100011101010100100001000010000100',
+ '↓':'00100001000010000100101010111000100','°':'01100100101001001100000000000000000','/':'00001000100001000100010000100010000'};
+const F3={'0':'111101101101111','1':'010110010010111','2':'111001111100111','3':'111001111001111','4':'101101111001001',
+ '5':'111100111001111','6':'111100111101111','7':'111001001010010','8':'111101111101111','9':'111101111001111'};
+const fold=s=>s.replace(/ß/g,'SS').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9.:\-+ ↑↓°/]/g,'');
+// lit LEDs of a string: list of [col,row]
+function glyphs(s,c0,r0,scale=1){const out=[];let c=c0;for(const ch of s){const g=F5[ch]||F5[' '];
+ for(let i=0;i<35;i++)if(g[i]=='1')for(let a=0;a<scale;a++)for(let b=0;b<scale;b++)out.push([c+(i%5)*scale+a,r0+Math.floor(i/5)*scale+b]);c+=6*scale}return out}
+const textW=(s,scale=1)=>s.length*6*scale-scale;
+
+// ---------- colours by sun altitude ----------
+const STOPS=[[-90,mix(C.blue,C.s0,.74)],[-18,mix(C.blue,C.s0,.64)],[-12,mix(C.blue,C.s0,.3)],[-6,mix(C.peach,C.mauve,.45)],[-1,C.peach],[2,mix(C.yellow,C.green,.35)],[10,mix(C.green,C.teal,.1)],[90,C.green]];
+const OSTOPS=[[-90,'#16161f'],[-12,'#16161f'],[-3,'#1f1d2c'],[4,'#202235'],[90,'#22263a']];
+function ramp(S,a){for(let i=1;i<S.length;i++)if(a<=S[i][0]){const t=(a-S[i-1][0])/(S[i][0]-S[i-1][0]);return mix(S[i-1][1],S[i][1],clamp(t,0,1))}return S[S.length-1][1]}
+
+// ---------- layers ----------
+const mk=()=>{const c=document.createElement('canvas');c.width=W;c.height=H;return c};
+let mapA=mk(),mapB=mk(),fadeT=0,mapKey=null;const tmp=mk(),minuteL=mk();
+function bloom(g){const t=tmp.getContext('2d');t.clearRect(0,0,W,H);t.drawImage(g.canvas,0,0);
+ g.save();g.globalCompositeOperation='lighter';g.globalAlpha=.42;g.filter='blur(9px)';g.drawImage(tmp,0,0);g.globalAlpha=.25;g.filter='blur(26px)';g.drawImage(tmp,0,0);g.restore()}
+function dot(g,c,r,rad,col){g.fillStyle=col;g.beginPath();g.arc(cx(c),cy(r),rad,0,TAU);g.fill()}
+// the map: every 30 s, faded in over the old one
+function buildMap(ms){const g=mapB.getContext('2d');g.clearRect(0,0,W,H);const d=jd(ms),sun=sunEq(d),moon=moonEq(d);
+ for(let r=0;r<MAPN;r++)for(let c=0;c<COLS;c++){const lat=latOf(r+MAP0),lon=lonOf(c),a=altOf(sun.ra,sun.dec,d,lat,lon),l=LAND[r*COLS+c];
+  if(l)dot(g,c,r+MAP0,l==2?4.5:3.6,ramp(STOPS,a));else dot(g,c,r+MAP0,2.9,ramp(OSTOPS,a))}
+ // overhead sun and moon
+ const [sl,so]=subPoint(sun,d),[ml,mo]=subPoint(moon,d);
+ const mark=(lat,lon,col,big)=>{const c0=colOfLon(lon),r0=rowOfLat(lat);if(r0<MAP0||r0>=MAP0+MAPN)return;
+  for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){const q=Math.abs(i)+Math.abs(j);if(q>(big?3:2))continue;const c=(c0+i+COLS)%COLS;
+   dot(g,c,r0+j,q==0?5.2:q==1?4.8:4,q<2||big&&q<3?col:rgba(col,.55))}};
+ mark(ml,mo,C.lavender,false);mark(sl,so,C.yellow,true);
+ bloom(g);[mapA,mapB]=[mapB,mapA];fadeT=performance.now()}
+
+// hour ribbon + texts, rebuilt each minute
+const WD=[...Array(7)].map((_,i)=>fold(new Intl.DateTimeFormat(LOCALE,{weekday:'long'}).format(new Date(2026,0,5+i))));   // Monday first
+const MON=[...Array(12)].map((_,m)=>fold(new Intl.DateTimeFormat(LOCALE,{month:'short'}).format(new Date(2026,m,15))).replace(/\./g,'').slice(0,4));
+function sunTimes(ms){const day0=new Date(ms);day0.setHours(0,0,0,0);let rise=null,set=null,prev=null;
+ for(let k=0;k<=1440;k+=2){const t=day0.getTime()+k*6e4,d=jd(t),s=sunEq(d),a=altOf(s.ra,s.dec,d,HOME[0],HOME[1])+.833;
+  if(prev!=null){if(prev<0&&a>=0&&rise==null)rise=t-6e4*2*a/(a-prev);if(prev>=0&&a<0&&set==null)set=t-6e4*2*a/(a-prev)}prev=a}
+ return [rise,set]}
+const hm=t=>t==null?'--:--':p2(new Date(t).getHours())+':'+p2(new Date(t).getMinutes());
+function buildMinute(dt){const g=minuteL.getContext('2d');g.clearRect(0,0,W,H);const ms=dt.getTime(),d=jd(ms),sun=sunEq(d);
+ // meridian ticks under the map and the hour each 15 degree zone shows (sun time, not civil borders)
+ const utc=dt.getUTCHours()+dt.getUTCMinutes()/60,homeZone=Math.round(-dt.getTimezoneOffset()/60);
+ for(let k=-12;k<12;k++){const c=colOfLon(k*15);if(c<2||c>COLS-3)continue;const h=Math.floor(((utc+k)%24+24)%24),a=altOf(sun.ra,sun.dec,d,HOME[0],k*15),mine=k==homeZone;
+  const col=mine?C.rosewater:a>6?C.yellow:a>-6?C.peach:a>-12?mix(C.peach,C.blue,.6):mix(C.blue,C.s1,.25);
+  dot(g,c,MAP0+MAPN+1,3,rgba(col,.8));if((k-homeZone)%2)continue;   // a label on every other meridian, always on the own one
+  const s=p2(h),c0=c-3;[...s].forEach((ch,n)=>{const G=F3[ch];for(let i=0;i<15;i++)if(G[i]=='1')dot(g,c0+n*4+i%3,MAP0+MAPN+3+Math.floor(i/3),3.9,col)})}
+ // date on the left, sun times and moon on the right
+ const L1=WD[(dt.getDay()+6)%7],L2=dt.getDate()+' '+MON[dt.getMonth()]+' '+dt.getFullYear();
+ glyphs(L1,74-textW(L1),95).forEach(([c,r])=>dot(g,c,r,4.2,C.lavender));
+ glyphs(L2,74-textW(L2),104).forEach(([c,r])=>dot(g,c,r,4.2,mix(C.lavender,C.s2,.35)));
+ const [rise,set]=sunTimes(ms);
+ glyphs('↑ '+hm(rise),138,95).forEach(([c,r])=>dot(g,c,r,4.2,C.peach));
+ glyphs('↓ '+hm(set),138,104).forEach(([c,r])=>dot(g,c,r,4.2,mix(C.peach,C.red,.45)));
+ // moon phase as an LED disc
+ const ph=moonPhase(ms),k=Math.cos(ph*TAU);
+ for(let j=-6;j<=6;j++)for(let i=-6;i<=6;i++){const x=i/6.4,y=j/6.4;if(x*x+y*y>1)continue;const e=Math.sqrt(1-y*y)*k;
+  const lit=ph<.5?x>e:x<-e;dot(g,193+i,101+j,lit?4.2:2.9,lit?C.rosewater:C.s0)}
+ // big clock, 5x7 font doubled: HH:MM centred under home
+ const s=p2(dt.getHours())+p2(dt.getMinutes()),cs=[CC-26,CC-14,CC+5,CC+17];
+ [...s].forEach((ch,n)=>glyphs(ch,cs[n],94,2).forEach(([c,r])=>dot(g,c,r,4.9,C.text)));
+ bloom(g)}
+
+// static: unlit LEDs, a soft panel glow and a vignette
+const bg=mk();
+function buildBg(){const g=bg.getContext('2d');g.fillStyle='#0b0b12';g.fillRect(0,0,W,H);
+ let q=g.createRadialGradient(W/2,H*.42,100,W/2,H*.45,1500);q.addColorStop(0,'#141420');q.addColorStop(1,'#09090f');g.fillStyle=q;g.fillRect(0,0,W,H);
+ for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)if(r<MAP0||r>=MAP0+MAPN)dot(g,c,r,2.6,'#171724')}
+buildBg();
+
+// ---------- frame ----------
+let lastMin=-1;
+function draw(dt,t){const ms=dt.getTime(),key=Math.floor(ms/30000);
+ if(key!==mapKey){mapKey=key;buildMap(ms)}
+ const mn=Math.floor(ms/60000);if(mn!==lastMin){lastMin=mn;buildMinute(dt)}
+ ctx.drawImage(bg,0,0);
+ const f=clamp((performance.now()-fadeT)/2500,0,1);if(f<1){ctx.drawImage(mapB,0,0);ctx.globalAlpha=f}ctx.drawImage(mapA,0,0);ctx.globalAlpha=1;
+ ctx.drawImage(minuteL,0,0);
+ const s=dt.getSeconds()+dt.getMilliseconds()/1000;
+ // colon blinks, seconds run along the bottom row
+ ctx.save();ctx.shadowColor=C.text;ctx.shadowBlur=14;
+ if(s%1<.6)[[CC-2,97],[CC-1,97],[CC-2,98],[CC-1,98],[CC-2,102],[CC-1,102],[CC-2,103],[CC-1,103]].forEach(([c,r])=>dot(ctx,c,r,4.9,C.text));
+ ctx.shadowColor=C.peach;ctx.shadowBlur=10;
+ for(let i=0;i<60;i++){const c=CC-89+i*3,on=i<=Math.floor(s);dot(ctx,c,114,on?3.9:2.6,on?(i==Math.floor(s)?C.yellow:C.peach):'#24243a');if(i==Math.floor(s))ctx.shadowBlur=0}
+ ctx.restore();
+ // home: a red LED that breathes and sends out a ring
+ const r0=rowOfLat(HOME[0]),b=(Math.sin(t*3)+1)/2,x=cx(CC),y=cy(r0);
+ ctx.save();ctx.shadowColor=C.red;ctx.shadowBlur=18;dot(ctx,CC,r0,5.4,C.red);ctx.restore();
+ const ph=(t*.6)%1;ctx.lineWidth=2.5;ctx.strokeStyle=rgba(C.red,.8*(1-ph));ctx.beginPath();ctx.arc(x,y,8+ph*40,0,TAU);ctx.stroke();
+ ctx.strokeStyle=rgba(C.red,.25+.2*b);ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(x,y,12,0,TAU);ctx.stroke()}
+
+// The host app hides and suspends the WebView while a fullscreen app runs; Chromium may then drop the pixels of
+// offscreen canvases. Rebuild them when that happens.
+function rebuild(){buildBg();mapKey=null;lastMin=-1}
+for(const c of [cv,bg,mapA,mapB,minuteL])c.addEventListener('contextrestored',rebuild);
+function lost(){try{return bg.getContext('2d').getImageData(4,4,1,1).data[3]==0}catch(e){return true}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&lost())rebuild()});
+let last=0;
+function frame(ts){requestAnimationFrame(frame);if(ts-last<31)return;last=ts;draw(now(),(performance.now()-R0)/1000)}
+requestAnimationFrame(frame);
+</script></body></html>

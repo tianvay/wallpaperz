@@ -1,0 +1,157 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Mocha Planétarium</title>
+<style>html,body{margin:0;height:100%;background:#0b0b12;overflow:hidden}canvas{position:fixed;display:block}</style>
+</head><body><canvas id="c"></canvas>
+<script>
+// Mocha Planétarium: the solar system seen slightly from above, all eight planets where they really are today
+// (heliocentric longitudes from the J2000 mean elements). The orbits are spaced for the eye, not to scale.
+// Two comets leave the sun as clock hands: the short one for the hours, the long one for the minutes.
+// Test: ?speed=86400 or ?t=2026-12-31T23:59 ; ?lang=fr ; #view=x,y,w,h zooms into a region.
+const W=2560,H=1440,TAU=Math.PI*2,RAD=Math.PI/180;
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');cv.width=W;cv.height=H;
+const C={rosewater:'#f5e0dc',flamingo:'#f2cdcd',pink:'#f5c2e7',mauve:'#cba6f7',red:'#f38ba8',maroon:'#eba0ac',peach:'#fab387',
+ yellow:'#f9e2af',green:'#a6e3a1',teal:'#94e2d5',sky:'#89dceb',sapphire:'#74c7ec',blue:'#89b4fa',lavender:'#b4befe',text:'#cdd6f4',
+ sub1:'#bac2de',sub0:'#a6adc8',ov2:'#9399b2',ov1:'#7f849c',ov0:'#6c7086',s2:'#585b70',s1:'#45475a',s0:'#313244',base:'#1e1e2e',mantle:'#181825',crust:'#11111b'};
+function fit(){const v=(location.hash.match(/view=([\d.,]+)/)||[])[1],r=v?v.split(',').map(Number):[0,0,W,H];
+ const s=Math.min(innerWidth/r[2],innerHeight/r[3]);cv.style.width=W*s+'px';cv.style.height=H*s+'px';
+ cv.style.left=(innerWidth-r[2]*s)/2-r[0]*s+'px';cv.style.top=(innerHeight-r[3]*s)/2-r[1]*s+'px'}
+addEventListener('resize',fit);addEventListener('hashchange',fit);fit();
+const qs=new URLSearchParams(location.search);
+const SPEED=+qs.get('speed')||1,T0=qs.get('t')?new Date(qs.get('t')).getTime():Date.now(),R0=performance.now();
+const nowMs=()=>T0+(performance.now()-R0)*SPEED;
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const mix=(a,b,t)=>{const A=hex(a),B=hex(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')};
+const rgba=(h,a)=>{const A=hex(h);return `rgba(${A[0]},${A[1]},${A[2]},${a})`};
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const p2=n=>String(n).padStart(2,'0');
+let seed=3;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
+const FS='"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif',FG='Georgia,serif';
+function txt(g,s,x,y,font,col,align='center',base='middle'){g.font=font;g.fillStyle=col;g.textAlign=align;g.textBaseline=base;g.fillText(s,x,y)}
+
+// ---------- language ----------
+const LOCALE=qs.get('lang')||navigator.language||'en';
+const NAMES={de:['Merkur','Venus','Erde','Mars','Jupiter','Saturn','Uranus','Neptun','Mond'],en:['Mercury','Venus','Earth','Mars','Jupiter','Saturn','Uranus','Neptune','Moon'],
+ fr:['Mercure','Vénus','Terre','Mars','Jupiter','Saturne','Uranus','Neptune','Lune'],es:['Mercurio','Venus','Tierra','Marte','Júpiter','Saturno','Urano','Neptuno','Luna'],
+ it:['Mercurio','Venere','Terra','Marte','Giove','Saturno','Urano','Nettuno','Luna']};
+const SUBT={de:'Stand der Planeten am',en:'The planets on',fr:'Position des planètes le',es:'Posición de los planetas el',it:'Posizione dei pianeti il'};
+const lang=LOCALE.slice(0,2).toLowerCase(),NM=NAMES[lang]||NAMES.en,UP=s=>s.toLocaleUpperCase(LOCALE);
+const fmtT=new Intl.DateTimeFormat(LOCALE,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const fmtD=new Intl.DateTimeFormat(LOCALE,{day:'numeric',month:'long',year:'numeric'});
+const fmtWD=new Intl.DateTimeFormat(LOCALE,{weekday:'long'});
+
+// ---------- orbits ----------
+const J2K=Date.UTC(2000,0,1,12),jd=ms=>(ms-J2K)/864e5;
+// [L0, deg/day, e, longitude of perihelion] (J2000 mean elements)
+const EL=[[252.2503,4.0923344,.2056,77.4577],[181.9791,1.6021302,.0068,131.6025],[100.4645,.9856091,.0167,102.9377],[355.4466,.5240329,.0934,336.0564],
+ [34.3964,.0830853,.0484,14.7285],[49.9542,.0334442,.0539,92.5989],[313.2381,.0117309,.0473,170.9543],[304.8797,.0059810,.0086,44.9648]];
+function helioLon(i,d){const [L0,n,e,w]=EL[i],M=((L0+n*d-w)%360+360)%360*RAD;
+ const v=M+(2*e-e*e*e/4)*Math.sin(M)+1.25*e*e*Math.sin(2*M)+13/12*e*e*e*Math.sin(3*M);return ((v/RAD+w)%360+360)%360}
+function moonLon(d){const L=218.316+13.176396*d,M=(134.963+13.064993*d)*RAD,D=(297.85+12.190749*d)*RAD;return ((L+6.289*Math.sin(M)+1.274*Math.sin(2*D-M)+.658*Math.sin(2*D))%360+360)%360}
+// display layout: the orbital plane is seen from 21 degrees above, the sun a little above the middle
+const CX=1280,CY=640,FL=.36,RX=[165,238,322,412,600,768,930,1080],RING=1150;
+const P=(rx,lonDeg)=>{const a=lonDeg*RAD;return [CX+Math.cos(a)*rx,CY-Math.sin(a)*rx*FL,Math.sin(a)]};   // [x,y,depth: 1 = far side]
+// clock angle in the plane: 12 o'clock lies on the far side, the hands turn clockwise as seen from above
+const clockLon=f=>90-f*360;
+const PL=[{r:8,c:mix(C.ov2,C.rosewater,.25)},{r:13,c:mix(C.yellow,C.peach,.3)},{r:14,c:C.blue},{r:10,c:mix(C.red,C.peach,.45)},
+ {r:31,c:mix(C.peach,C.rosewater,.45)},{r:25,c:mix(C.yellow,C.rosewater,.4)},{r:17,c:mix(C.teal,C.sky,.5)},{r:16,c:C.sapphire}];
+
+// ---------- static backdrop: stars, a faint milky way, the orbits, the bezel ----------
+const bg=document.createElement('canvas');bg.width=W;bg.height=H;
+function buildBg(){const g=bg.getContext('2d');let q=g.createRadialGradient(CX,CY,50,CX,CY,1600);q.addColorStop(0,'#15151f');q.addColorStop(1,'#09090f');g.fillStyle=q;g.fillRect(0,0,W,H);
+ // milky way: a soft diagonal band of mist and dense small stars
+ g.save();g.translate(W/2,H/2);g.rotate(-.42);seed=21;
+ for(let i=0;i<260;i++){const x=(rnd()-.5)*3400,y=(rnd()+rnd()+rnd()-1.5)*170,r=60+rnd()*160,q2=g.createRadialGradient(x,y,0,x,y,r);
+  q2.addColorStop(0,rgba(i%3?C.lavender:C.mauve,.022));q2.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=q2;g.fillRect(x-r,y-r,2*r,2*r)}
+ for(let i=0;i<2600;i++){const x=(rnd()-.5)*3400,y=(rnd()+rnd()+rnd()+rnd()-2)*150;g.fillStyle=`rgba(220,224,255,${.1+rnd()*.35})`;g.fillRect(x,y,1.1,1.1)}g.restore();
+ for(let i=0;i<1500;i++){const x=rnd()*W,y=rnd()*H,r=rnd();g.fillStyle=r>.96?rgba(i%5?C.text:C.peach,.85):`rgba(215,220,250,${.15+r*.5})`;const s=r>.985?2.6:r>.9?1.8:1.2;g.fillRect(x,y,s,s)}
+ // orbits: brighter on the near side
+ RX.forEach((rx,i)=>{for(let k=0;k<360;k+=2){const [x0,y0,z]=P(rx,k),[x1,y1]=P(rx,k+2);g.strokeStyle=rgba(i<4?C.lavender:C.mauve,.1+.14*(1-z)/2*2*.5+.04);g.lineWidth=i==2?2:1.4;
+  g.beginPath();g.moveTo(x0,y0);g.lineTo(x1,y1);g.stroke()}});
+ // the bezel: 60 minute ticks and the hours, foreshortened like everything else in the plane
+ for(let m=0;m<60;m++){const lon=clockLon(m/60),[x0,y0,z]=P(RING,lon),[x1,y1]=P(RING+(m%5?14:30),lon);g.strokeStyle=rgba(m%5?C.ov1:C.sub1,(m%5?.35:.7)*(1-.35*(z+1)/2));
+  g.lineWidth=m%5?1.5:3;g.beginPath();g.moveTo(x0,y0);g.lineTo(x1,y1);g.stroke()}
+ for(let h=1;h<=12;h++){const [x,y,z]=P(RING+58,clockLon(h/12)),s=1-.3*(z+1)/2;txt(g,h,x,y,`400 ${Math.round(40*s)}px ${FG}`,rgba(C.lavender,.75*s))}
+ g.strokeStyle=rgba(C.lavender,.18);g.lineWidth=1.5;g.beginPath();g.ellipse(CX,CY,RING-6,(RING-6)*FL,0,0,TAU);g.stroke()}
+buildBg();
+
+// asteroid belt between Mars and Jupiter
+const BELT=[];seed=77;for(let i=0;i<900;i++)BELT.push([506+(rnd()+rnd()-1)*46,rnd()*360,.2+rnd()*.5,rnd()<.08?2:1.2]);
+// a few stars that twinkle
+const TW=[];seed=91;for(let i=0;i<70;i++)TW.push([rnd()*W,rnd()*H,rnd()*TAU,.6+rnd()*1.4]);
+
+// ---------- drawing pieces ----------
+function planet(i,x,y,z,sx){const p=PL[i],r=p.r*(1-.16*z),ang=Math.atan2(CY-y,(CX-x)*FL*2.2+.0001);   // direction towards the sun
+ ctx.save();
+ if(i==5){ctx.save();ctx.translate(x,y);ctx.rotate(-.18);ctx.strokeStyle=rgba(C.rosewater,.5);ctx.lineWidth=5;ctx.beginPath();ctx.ellipse(0,0,r*2.25,r*.62,0,Math.PI,TAU);ctx.stroke();
+  ctx.strokeStyle=rgba(C.yellow,.28);ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(0,0,r*1.8,r*.48,0,Math.PI,TAU);ctx.stroke();ctx.restore()}
+ ctx.shadowColor=rgba(p.c,.5);ctx.shadowBlur=r*.9;
+ const lx=x+Math.cos(ang)*r*.5,ly=y+Math.sin(ang)*r*.5,q=ctx.createRadialGradient(lx,ly,r*.1,x,y,r*1.05);
+ q.addColorStop(0,mix(p.c,'#ffffff',.35));q.addColorStop(.55,p.c);q.addColorStop(1,mix(p.c,C.crust,.82));ctx.fillStyle=q;ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();ctx.shadowColor='transparent';
+ if(i==4){ctx.save();ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.clip();[[-.5,.12,C.maroon],[-.15,.1,C.rosewater],[.2,.14,mix(C.peach,C.maroon,.5)],[.52,.08,C.rosewater]].forEach(([o,h,c])=>{
+  ctx.fillStyle=rgba(c,.35);ctx.fillRect(x-r,y+o*r,2*r,h*r*2)});ctx.fillStyle=rgba(C.red,.55);ctx.beginPath();ctx.ellipse(x+r*.3,y+r*.36,r*.2,r*.11,0,0,TAU);ctx.fill();
+  const s=ctx.createRadialGradient(lx,ly,r*.2,x,y,r);s.addColorStop(0,'rgba(0,0,0,0)');s.addColorStop(1,'rgba(10,10,18,.6)');ctx.fillStyle=s;ctx.fillRect(x-r,y-r,2*r,2*r);ctx.restore()}
+ if(i==2){ctx.save();ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.clip();ctx.fillStyle=rgba(C.green,.55);
+  [[-.3,-.2,.42,.3],[.35,.15,.3,.45],[-.1,.5,.25,.18]].forEach(([u,v,a,b])=>{ctx.beginPath();ctx.ellipse(x+u*r,y+v*r,a*r,b*r,.4,0,TAU);ctx.fill()});
+  const s=ctx.createRadialGradient(lx,ly,r*.3,x,y,r);s.addColorStop(0,'rgba(0,0,0,0)');s.addColorStop(1,'rgba(10,10,18,.75)');ctx.fillStyle=s;ctx.fillRect(x-r,y-r,2*r,2*r);ctx.restore()}
+ if(i==5){ctx.save();ctx.translate(x,y);ctx.rotate(-.18);ctx.strokeStyle=rgba(C.rosewater,.62);ctx.lineWidth=5;ctx.beginPath();ctx.ellipse(0,0,r*2.25,r*.62,0,0,Math.PI);ctx.stroke();
+  ctx.strokeStyle=rgba(C.yellow,.34);ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(0,0,r*1.8,r*.48,0,0,Math.PI);ctx.stroke();ctx.restore()}
+ ctx.restore();
+ let ty=y+r*(i==5?1.2:1)+30;if(Math.abs(x-CX)<150&&Math.abs(ty-CY)<80)ty=y-r-26;   // keep labels out of the sun
+ txt(ctx,UP(NM[i]),x,ty,`600 ${i<4?19:21}px ${FS}`,rgba(mix(p.c,C.text,.4),.75*(1-.3*z)))}
+function comet(f,len,w,col,t){const lon=clockLon(f),[x,y]=P(len,lon),[x0,y0]=P(70,lon);
+ ctx.save();ctx.lineCap='round';ctx.globalCompositeOperation='lighter';
+ for(let k=-2;k<=2;k++){const [xs,ys]=P(70,lon+k*2.2),q=ctx.createLinearGradient(xs,ys,x,y);q.addColorStop(0,rgba(col,0));q.addColorStop(.7,rgba(col,.12+.04*(2-Math.abs(k))));q.addColorStop(1,rgba(col,k?.25:.9));
+  ctx.strokeStyle=q;ctx.lineWidth=k?w*.6:w;ctx.beginPath();ctx.moveTo(xs,ys);ctx.lineTo(x,y);ctx.stroke()}
+ const hq=ctx.createRadialGradient(x,y,0,x,y,w*9);hq.addColorStop(0,rgba(C.rosewater,.9));hq.addColorStop(.25,rgba(col,.35));hq.addColorStop(1,rgba(col,0));ctx.fillStyle=hq;ctx.fillRect(x-w*9,y-w*9,w*18,w*18);
+ ctx.restore();ctx.beginPath();ctx.arc(x,y,w*1.25,0,TAU);ctx.fillStyle='#fffaf0';ctx.fill()}
+function sun(t){const br=1+.03*Math.sin(t*.9)+.02*Math.sin(t*2.3);
+ ctx.save();ctx.globalCompositeOperation='lighter';let q=ctx.createRadialGradient(CX,CY,30,CX,CY,420*br);
+ q.addColorStop(0,rgba(C.yellow,.45));q.addColorStop(.18,rgba(C.peach,.16));q.addColorStop(.5,rgba(C.peach,.05));q.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=q;ctx.fillRect(CX-450,CY-450,900,900);
+ // slowly turning corona streamers
+ for(let k=0;k<14;k++){const a=k/14*TAU+t*.02*(k%2?1:-1),L=(110+40*Math.sin(t*.5+k*1.7))*br,qq=ctx.createLinearGradient(CX,CY,CX+Math.cos(a)*L,CY+Math.sin(a)*L);
+  qq.addColorStop(0,rgba(C.yellow,.18));qq.addColorStop(1,rgba(C.peach,0));ctx.fillStyle=qq;ctx.beginPath();ctx.moveTo(CX+Math.cos(a+.12)*40,CY+Math.sin(a+.12)*40);
+  ctx.lineTo(CX+Math.cos(a)*L,CY+Math.sin(a)*L);ctx.lineTo(CX+Math.cos(a-.12)*40,CY+Math.sin(a-.12)*40);ctx.fill()}ctx.restore();
+ q=ctx.createRadialGradient(CX-12,CY-14,6,CX,CY,50);q.addColorStop(0,'#fffbea');q.addColorStop(.45,C.yellow);q.addColorStop(1,mix(C.peach,C.maroon,.2));
+ ctx.save();ctx.shadowColor=C.peach;ctx.shadowBlur=60;ctx.fillStyle=q;ctx.beginPath();ctx.arc(CX,CY,48,0,TAU);ctx.fill();ctx.restore()}
+
+// ---------- caption, rebuilt each minute ----------
+const cap=document.createElement('canvas');cap.width=W;cap.height=H;let capKey=null;
+function buildCap(ms){const g=cap.getContext('2d');g.clearRect(0,0,W,H);const d=new Date(ms);
+ txt(g,fmtT.format(d),CX,1262,`400 118px ${FG}`,C.text);
+ txt(g,UP(fmtWD.format(d))+'  ·  '+UP(fmtD.format(d)),CX,1352,`600 24px ${FS}`,rgba(C.sub0,.8));
+ g.fillStyle=rgba(C.lavender,.35);g.fillRect(CX-60,1318,120,1.5)}
+
+// ---------- frame ----------
+function draw(ms,t){const d=jd(ms),dt=new Date(ms);
+ const mk=Math.floor(ms/6e4);if(mk!==capKey){capKey=mk;buildCap(ms)}
+ ctx.drawImage(bg,0,0);
+ for(const [x,y,ph,sp] of TW){const a=.5+.5*Math.sin(t*sp+ph);ctx.fillStyle=`rgba(230,234,255,${a*.8})`;ctx.fillRect(x,y,1.8,1.8)}
+ // asteroid belt drifts (one turn in twelve hours, for the eye)
+ const rot=(ms/432e5%1)*360;for(const [r,l,a,s] of BELT){const [x,y,z]=P(r,l+rot*(500/r));ctx.fillStyle=`rgba(186,194,222,${a*(1-.35*(z+1)/2)})`;ctx.fillRect(x,y,s,s)}
+ const pos=EL.map((_,i)=>{const l=helioLon(i,d),[x,y,z]=P(RX[i],l);return {i,l,x,y,z}});
+ const s=dt.getSeconds()+dt.getMilliseconds()/1000,m=dt.getMinutes()+s/60,h=dt.getHours()%12+m/60;
+ // far side first, then the sun and the hands, then the near side
+ pos.filter(p=>p.z>0).sort((a,b)=>b.z-a.z).forEach(p=>planet(p.i,p.x,p.y,p.z));
+ comet(h/12,540,6,C.peach,t);comet(m/60,1020,4,C.lavender,t);
+ sun(t);
+ pos.filter(p=>p.z<=0).sort((a,b)=>b.z-a.z).forEach(p=>planet(p.i,p.x,p.y,p.z));
+ // the moon around the earth, on a small ring
+ const e=pos[2],ml=moonLon(d),mx=e.x+Math.cos(ml*RAD)*34,my=e.y-Math.sin(ml*RAD)*34*FL*1.6;
+ ctx.strokeStyle=rgba(C.text,.18);ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(e.x,e.y,34,34*FL*1.6,0,0,TAU);ctx.stroke();
+ ctx.fillStyle=C.rosewater;ctx.beginPath();ctx.arc(mx,my,4,0,TAU);ctx.fill();
+ // a seconds spark runs round the bezel
+ ctx.save();ctx.lineCap='round';for(let k=0;k<24;k++){const [x0,y0]=P(RING-6,clockLon((s-k*.25)/60)),[x1,y1]=P(RING-6,clockLon((s-(k+1)*.25)/60));
+  ctx.strokeStyle=rgba(C.yellow,.7*(1-k/24));ctx.lineWidth=3*(1-k/30);ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke()}
+ const [sx,sy]=P(RING-6,clockLon(s/60));ctx.shadowColor=C.yellow;ctx.shadowBlur=12;ctx.fillStyle='#fffaf0';ctx.beginPath();ctx.arc(sx,sy,3.5,0,TAU);ctx.fill();ctx.restore();
+ ctx.drawImage(cap,0,0)}
+
+// The host app hides and suspends the WebView while a fullscreen app runs; Chromium may then drop the pixels of
+// offscreen canvases. Rebuild them when that happens.
+function rebuild(){buildBg();capKey=null}
+for(const c of [cv,bg,cap])c.addEventListener('contextrestored',rebuild);
+function lost(){try{return bg.getContext('2d').getImageData(4,4,1,1).data[3]==0}catch(e){return true}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&lost())rebuild()});
+let last=0;
+function frame(ts){requestAnimationFrame(frame);if(ts-last<31)return;last=ts;draw(nowMs(),(performance.now()-R0)/1000)}
+requestAnimationFrame(frame);
+</script></body></html>
