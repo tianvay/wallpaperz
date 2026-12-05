@@ -136,6 +136,20 @@ void main(){
     glOK = true;
   }
 
+  // A GPU reset (long sleep, the host suspending the WebView for a while) loses the canvases: the WebGL picture
+  // goes blank while the 2D effects keep running, and cached 2D sprites come back empty. Draw the picture in 2D
+  // straight away, then reload the page once the GPU is back (at most once a minute, so a flaky driver can't loop).
+  function lost() { glOK = false; }
+  function recover() {
+    const t = +sessionStorage.getItem('mochaReload') || 0;
+    if (Date.now() - t < 60000) return;
+    sessionStorage.setItem('mochaReload', Date.now()); location.reload();
+  }
+  glc.addEventListener('webglcontextlost', e => { e.preventDefault(); lost(); });
+  glc.addEventListener('webglcontextrestored', recover);
+  fx.addEventListener('contextlost', lost);
+  fx.addEventListener('contextrestored', recover);
+
   function drawGL(T) {
     if (!glOK) return;
     gl.viewport(0, 0, glc.width, glc.height);
@@ -596,6 +610,7 @@ void main(){
     if (acc < step || cfg.paused) return;
     const dt = Math.min(acc, 100) / 1000 * cfg.speed; acc %= step; T += dt;
 
+    if (glOK && gl.isContextLost()) { lost(); recover(); }
     if (glOK) drawGL(T);
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, fx.width, fx.height);
     if (!glOK && baseImg) { ctx.setTransform(sc, 0, 0, sc, ox, oy); ctx.drawImage(baseImg, 0, 0, IW, IH); }
