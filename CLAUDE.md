@@ -25,6 +25,16 @@ for making new animated wallpapers.
 5. Check every mask in `tools\_out\dbg_<scene>.jpg` and look at the result up close in the browser
    (`#view=x,y,w,h` zooms into a region) before showing it to the user. Commit only after the user approved it.
 
+## Live time and data
+
+Every wallpaper that shows the time, the date or anything derived from them (sun and moon positions, planets,
+seasons, Advent candles...) must read it **from the system clock every time it draws** (`Date.now()` / `new Date()`):
+- Never count the time from `performance.now()` or a frame counter: that clock can stand still while the PC sleeps
+  or the WebView is suspended, and the page then runs behind. `performance.now()` is only for frame deltas, and for a
+  test clock behind `?t=` / `?speed=` (pattern: `const TEST=qs.has('t')||SPEED!=1,now=()=>TEST?T0+(performance.now()-R0)*SPEED:Date.now()`).
+- Never compute a date-dependent value once at load and keep it: a wallpaper stays open for weeks. Recompute it while
+  drawing, refresh it on a timer, or reload the page when it changes (Mocha Santa Hut's Advent candles).
+
 ## Pitfalls already hit
 
 - **Additive effects** (glows, pulses) only truly add on the 2D canvas where something opaque lies beneath; over the

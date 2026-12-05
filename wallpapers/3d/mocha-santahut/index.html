@@ -1031,9 +1031,12 @@ S.push(cyl(1.7, 1.7, 4.4, 14, -11, 2.2, 25.8, 'red'), cyl(1.78, 1.78, 0.3, 14, -
   for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + Math.PI / 4; S.push(put(tint(starGeo(0.5, 0.22, 0.12).rotateX(-1.2), 'gold'), x + Math.cos(a) * (wr + 0.2), wy + 0.95, z + Math.sin(a) * (wr + 0.2), a));
     S.push(put(tint(new THREE.CylinderGeometry(0.45, 0.45, 0.12, 12).rotateX(1.3), acc('peach', 0.1, 0.15)), x + Math.cos(a + 0.35) * (wr + 0.55), wy + 0.75, z + Math.sin(a + 0.35) * (wr + 0.55), a));
     S.push(put(cyl(0.1, 0.1, 1.2, 5, 0, 0, 0, 'cork').rotateZ(Math.PI / 2), x + Math.cos(a - 0.35) * (wr - 0.4), wy + 0.75, z + Math.sin(a - 0.35) * (wr - 0.4), a)); }
-  const today = new Date(), yr = today.getFullYear(), xmas = new Date(yr, 11, 25), a4 = new Date(yr, 11, 25 - (xmas.getDay() || 7)), a1 = new Date(a4.getTime() - 21 * 864e5);
-  let lit = today >= a1 && today < xmas ? Math.min(4, 1 + Math.floor((today - a1) / (7 * 864e5))) : 4;
+  const adventLit = (today) => { const yr = today.getFullYear(), xmas = new Date(yr, 11, 25), a4 = new Date(yr, 11, 25 - (xmas.getDay() || 7)), a1 = new Date(a4.getTime() - 21 * 864e5);
+    return today >= a1 && today < xmas ? Math.min(4, 1 + Math.floor((today - a1) / (7 * 864e5))) : 4; };
+  let lit = adventLit(new Date());
   if (Q.has('advent')) lit = Math.max(0, Math.min(4, parseInt(Q.get('advent'), 10)));
+  // the candles are built into the scene: when an Advent Sunday comes while the page stays open, rebuild it
+  else setInterval(() => { if (adventLit(new Date()) !== lit) location.reload(); }, 60 * 1000);
   for (let i = 0; i < 4; i++) {
     const a = i / 4 * Math.PI * 2 + Math.PI / 4 + Math.PI / 2, cx = x + Math.cos(a) * wr, cz = z + Math.sin(a) * wr, h = i < lit ? 2.6 - (lit - 1 - i) * 0.35 : 2.8;
     S.push(cyl(0.34, 0.34, h, 12, cx, wy + 0.3 + h / 2, cz, 'red'), cyl(0.5, 0.5, 0.25, 12, cx, wy + 0.4, cz, 'gold'), tint(new THREE.TorusGeometry(0.36, 0.05, 4, 12).rotateX(Math.PI / 2).translate(cx, wy + 0.3 + h * 0.4, cz), 'gold'));
