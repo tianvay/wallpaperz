@@ -18,7 +18,8 @@ function fit(){const v=(location.hash.match(/view=([\d.,]+)/)||[])[1],r=v?v.spli
 addEventListener('resize',fit);addEventListener('hashchange',fit);fit();
 const qs=new URLSearchParams(location.search);
 const SPEED=+qs.get('speed')||1,T0=qs.get('t')?new Date(qs.get('t')).getTime():Date.now(),R0=performance.now();
-const nowMs=()=>T0+(performance.now()-R0)*SPEED;
+// the system clock, so the time stays right after sleep; ?t / ?speed run a test clock from performance.now()
+const TEST=qs.has('t')||SPEED!=1,nowMs=()=>TEST?T0+(performance.now()-R0)*SPEED:Date.now();
 const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
 const mix=(a,b,t)=>{const A=hex(a),B=hex(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')};
 const rgba=(h,a)=>{const A=hex(h);return `rgba(${A[0]},${A[1]},${A[2]},${a})`};
