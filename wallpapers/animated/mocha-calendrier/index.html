@@ -1,0 +1,163 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Mocha Calendrier</title>
+<style>html,body{margin:0;height:100%;background:#0c2229;overflow:hidden}canvas{position:fixed;display:block}</style>
+</head><body><canvas id="c"></canvas>
+<script>
+// Mocha Calendrier: N° 73 Calendrier Mensuel im Querformat. Der aktuelle Monat groß in der Mitte, heute als
+// Sandscheibe, Kalenderwochen am Rand. Mit Kalendern (Tray > Calendars…, geheime iCal-Adressen) tragen die Tage
+// Punkte für ihre Termine und rechts steht die Liste der nächsten Termine; ohne Kalender stehen dort Vor- und
+// Folgemonat. Die Zeit läuft als zwei Linien unter dem Blatt (Tag und Stunde) und steht darunter als Zahl.
+// Test: ?t=2026-12-06T09:37 oder ?speed=86400 ; ?lang=fr ; ?demo=1 zeigt Beispieltermine ; #view=x,y,w,h zoomt.
+const W=2560,H=1440,TAU=Math.PI*2;
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');cv.width=W;cv.height=H;
+function fit(){const v=(location.hash.match(/view=([\d.,]+)/)||[])[1],r=v?v.split(',').map(Number):[0,0,W,H];
+ const s=Math.min(innerWidth/r[2],innerHeight/r[3]);cv.style.width=W*s+'px';cv.style.height=H*s+'px';
+ cv.style.left=(innerWidth-r[2]*s)/2-r[0]*s+'px';cv.style.top=(innerHeight-r[3]*s)/2-r[1]*s+'px'}
+addEventListener('resize',fit);addEventListener('hashchange',fit);fit();
+const qs=new URLSearchParams(location.search);
+const SPEED=+qs.get('speed')||1,T0=qs.get('t')?new Date(qs.get('t')).getTime():Date.now(),R0=performance.now();
+// the system clock, so the time stays right after sleep; ?t / ?speed run a test clock from performance.now()
+const TEST=qs.has('t')||SPEED!=1,now=()=>new Date(TEST?T0+(performance.now()-R0)*SPEED:Date.now());
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const mix=(a,b,t)=>{const A=hex(a),B=hex(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')};
+const rgba=(h,a)=>{const A=hex(h);return `rgba(${A[0]},${A[1]},${A[2]},${a})`};
+const p2=n=>String(n).padStart(2,'0');
+// palette of the dial: page 33 bottom, petrol and sand; appointment dots get three companions of the same warmth
+const TE='#236f86',SD='#aa8c5a',SDL=mix(SD,'#ffffff',.3),PAPER='#e9edf0';
+const CAL=[SDL,'#e0a39a','#93c9bb','#c4b2e2','#e6c76e','#9fbfe0'];
+const LOCALE=qs.get('lang')||navigator.language||'en',UP=s=>s.toLocaleUpperCase(LOCALE);
+const L10N={de:{next:'Nächste Termine',all:'ganztägig',today:'Heute',tomorrow:'Morgen',none:'Keine Termine'},en:{next:'Upcoming',all:'all day',today:'Today',tomorrow:'Tomorrow',none:'No appointments'},
+ fr:{next:'Prochains rendez-vous',all:'toute la journée',today:'Aujourd’hui',tomorrow:'Demain',none:'Aucun rendez-vous'},es:{next:'Próximas citas',all:'todo el día',today:'Hoy',tomorrow:'Mañana',none:'Sin citas'},
+ it:{next:'Prossimi appuntamenti',all:'tutto il giorno',today:'Oggi',tomorrow:'Domani',none:'Nessun appuntamento'}};
+const LT=L10N[LOCALE.slice(0,2).toLowerCase()]||L10N.en;
+const MONTH=new Intl.DateTimeFormat(LOCALE,{month:'long'}),WDS=[...Array(7)].map((_,i)=>new Intl.DateTimeFormat(LOCALE,{weekday:'short'}).format(new Date(2026,0,5+i)).replace('.',''));
+const fmtLong=new Intl.DateTimeFormat(LOCALE,{weekday:'long',day:'numeric',month:'long'});
+const fmtDay=new Intl.DateTimeFormat(LOCALE,{weekday:'short',day:'numeric',month:'short'});
+const fmtT=new Intl.DateTimeFormat(LOCALE,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const FS='"Segoe UI",system-ui,sans-serif',FG='Georgia,serif';
+function txt(g,s,x,y,font,col,align='center'){g.font=font;g.fillStyle=col;g.textAlign=align;g.textBaseline='middle';g.fillText(s,x,y)}
+function fitTxt(g,s,max){if(g.measureText(s).width<=max)return s;while(s.length>1&&g.measureText(s+'…').width>max)s=s.slice(0,-1);return s+'…'}
+const dim=(y,m)=>new Date(y,m+1,0).getDate();
+const dayKey=d=>d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate();
+function isoWeek(d){const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));const n=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-n);const y=new Date(Date.UTC(t.getUTCFullYear(),0,1));return Math.ceil(((t-y)/864e5+1)/7)}
+
+// ---------- iCal: parse VEVENTs and expand repeating ones ----------
+function tzOffset(tz,ms){const o={};new Intl.DateTimeFormat('en-US',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',second:'numeric'})
+ .formatToParts(new Date(ms)).forEach(p=>o[p.type]=+p.value);return Date.UTC(o.year,o.month-1,o.day,o.hour%24,o.minute,o.second)-Math.floor(ms/1000)*1000}
+function zoned(y,mo,d,h,mi,s,tz){const g=Date.UTC(y,mo,d,h,mi,s);try{const o1=tzOffset(tz,g),o2=tzOffset(tz,g-o1);return new Date(g-o2)}catch(e){return new Date(y,mo,d,h,mi,s)}}
+// -> {date, allDay}
+function icsDate(v,params){const m=v.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?/);if(!m)return null;const [,y,mo,d,h,mi,s,z]=m;
+ if(!h||/VALUE=DATE(?!-)/.test(params))return {date:new Date(+y,mo-1,+d),allDay:true};
+ if(z)return {date:new Date(Date.UTC(+y,mo-1,+d,+h,+mi,+s)),allDay:false};
+ const tz=(params.match(/TZID=("?)([^;:"]+)\1/)||[])[2];return {date:tz?zoned(+y,mo-1,+d,+h,+mi,+s,tz):new Date(+y,mo-1,+d,+h,+mi,+s),allDay:false}}
+function durMs(v){const m=v.match(/^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?/);if(!m)return 0;
+ return (m[1]=='-'?-1:1)*((+m[2]||0)*6048e5+(+m[3]||0)*864e5+(+m[4]||0)*36e5+(+m[5]||0)*6e4+(+m[6]||0)*1e3)}
+const unesc=s=>s.replace(/\\n/gi,' ').replace(/\\([,;\\])/g,'$1');
+function parseICS(text,cal){const out=[];let ev=null;
+ for(const line of text.replace(/\r?\n[ \t]/g,'').split(/\r?\n/)){
+  if(line=='BEGIN:VEVENT'){ev={cal,ex:new Set(),summary:''};continue}
+  if(line=='END:VEVENT'){if(ev&&ev.start&&ev.status!='CANCELLED'){const s=ev.start.date;ev.dur=ev.end?ev.end.date-s:ev.durMs!=null?ev.durMs:ev.start.allDay?864e5:0;out.push(ev)}ev=null;continue}
+  if(!ev)continue;const i=line.indexOf(':');if(i<0)continue;const head=line.slice(0,i),val=line.slice(i+1),k=head.split(';')[0].toUpperCase(),params=head.slice(k.length);
+  if(k=='DTSTART')ev.start=icsDate(val,params);else if(k=='DTEND')ev.end=icsDate(val,params);else if(k=='DURATION')ev.durMs=durMs(val);
+  else if(k=='SUMMARY')ev.summary=unesc(val);else if(k=='UID')ev.uid=val;else if(k=='STATUS')ev.status=val.toUpperCase();
+  else if(k=='RRULE')ev.rrule=Object.fromEntries(val.split(';').map(p=>p.split('=')));
+  else if(k=='EXDATE')val.split(',').forEach(v=>{const d=icsDate(v,params);if(d)ev.ex.add(d.allDay?dayKey(d.date):d.date.getTime())});
+  else if(k=='RECURRENCE-ID'){const d=icsDate(val,params);if(d)ev.rid=d.allDay?dayKey(d.date):d.date.getTime()}}
+ return out}
+const WDN={MO:1,TU:2,WE:3,TH:4,FR:5,SA:6,SU:0};
+function nthWeekday(y,m,wd,n){if(n>0){const f=new Date(y,m,1),d=1+((wd-f.getDay()+7)%7)+(n-1)*7;return d<=dim(y,m)?d:null}
+ const l=dim(y,m),ld=new Date(y,m,l).getDay(),d=l-((ld-wd+7)%7)+(n+1)*7;return d>=1?d:null}
+// instances overlapping [from,to): {start,end,allDay,summary,cal}
+function expand(evs,from,to){const res=[],over=new Set();
+ for(const e of evs)if(e.rid!=null&&e.uid)over.add(e.uid+'|'+e.rid);
+ const push=(e,s)=>{const key=e.start.allDay?dayKey(s):s.getTime();if(e.ex.has(key))return;if(e.rrule&&e.uid&&over.has(e.uid+'|'+key))return;
+  const en=new Date(s.getTime()+e.dur);if(en>from&&s<to||+s==+en&&s>=from&&s<to)res.push({start:s,end:en,allDay:e.start.allDay,summary:e.summary,cal:e.cal})};
+ for(const e of evs){const s0=e.start.date;
+  if(!e.rrule||e.rid!=null){push(e,s0);continue}
+  const r=e.rrule,fq=r.FREQ,iv=+(r.INTERVAL||1),count=r.COUNT?+r.COUNT:Infinity,until=r.UNTIL?icsDate(r.UNTIL,'').date:null,end=until&&until<to?until:to;
+  const byday=r.BYDAY?r.BYDAY.split(',').map(x=>{const m=x.match(/^([+-]?\d+)?([A-Z]{2})$/);return m?[m[1]?+m[1]:0,WDN[m[2]]]:null}).filter(Boolean):null;
+  const bymd=r.BYMONTHDAY?r.BYMONTHDAY.split(',').map(Number):null;
+  const at=(y,m,d)=>new Date(y,m,d,s0.getHours(),s0.getMinutes(),s0.getSeconds());
+  let n=0,guard=0;const take=d=>{if(d<s0)return true;if(until&&d>until)return false;if(n>=count)return false;n++;if(d>=new Date(from.getTime()-e.dur-864e5))push(e,d);return d<=end};
+  if(fq=='DAILY'){for(let k=0;guard++<20000;k+=iv){if(!take(at(s0.getFullYear(),s0.getMonth(),s0.getDate()+k)))break}}
+  else if(fq=='WEEKLY'){const days=byday&&byday.length?byday.map(b=>b[1]):[s0.getDay()],mon=s0.getDate()-((s0.getDay()+6)%7);
+   outer:for(let w=0;guard++<5000;w+=iv)for(const wd of days.slice().sort((a,b)=>((a+6)%7)-((b+6)%7))){if(!take(at(s0.getFullYear(),s0.getMonth(),mon+w*7+((wd+6)%7))))break outer}}
+  else if(fq=='MONTHLY'){outer:for(let k=0;guard++<2400;k+=iv){const y=s0.getFullYear()+Math.floor((s0.getMonth()+k)/12),m=(s0.getMonth()+k)%12;
+    let ds=bymd?bymd.map(d=>d<0?dim(y,m)+d+1:d):byday&&byday.length?byday.map(([o,wd])=>o?nthWeekday(y,m,wd,o):null):[s0.getDate()];
+    for(const d of ds.filter(d=>d&&d<=dim(y,m)).sort((a,b)=>a-b))if(!take(at(y,m,d)))break outer;if(at(y,m,1)>end)break}}
+  else if(fq=='YEARLY'){for(let k=0;guard++<300;k+=iv){const y=s0.getFullYear()+k;if(s0.getMonth()==1&&s0.getDate()==29&&dim(y,1)<29)continue;if(!take(at(y,s0.getMonth(),s0.getDate())))break}}
+  else push(e,s0)}
+ return res.sort((a,b)=>a.start-b.start||b.allDay-a.allDay)}
+
+let EVENTS=null,EVKEY=null,sheetKey=null;   // parsed events of all calendars; null = no calendar configured
+function setCalendars(list){EVENTS=list&&list.length?list.flatMap((t,i)=>parseICS(t,i)):null;EVKEY=null;sheetKey=null}
+if(window.chrome&&chrome.webview){chrome.webview.addEventListener('message',e=>{try{const o=JSON.parse(e.data);if(o&&o.type=='calendar')setCalendars(o.calendars)}catch(err){}});chrome.webview.postMessage('mocha:calendar')}
+if(qs.get('demo')){const d=new Date(T0),Y=d.getFullYear(),M=p2(d.getMonth()+1),D=n=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);return ''+x.getFullYear()+p2(x.getMonth()+1)+p2(x.getDate())};
+ setCalendars([`BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:a\nDTSTART:${D(0)}T150000\nDTEND:${D(0)}T163000\nSUMMARY:Kaffee mit Lena\nEND:VEVENT\nBEGIN:VEVENT\nUID:b\nDTSTART:${D(1)}T091500\nDTEND:${D(1)}T100000\nSUMMARY:Zahnarzt\nEND:VEVENT\nBEGIN:VEVENT\nUID:c\nDTSTART:${Y}${M}01T190000\nDTEND:${Y}${M}01T210000\nRRULE:FREQ=WEEKLY;BYDAY=TU,TH\nSUMMARY:Chorprobe\nEND:VEVENT\nBEGIN:VEVENT\nUID:d\nDTSTART;VALUE=DATE:${D(18)}\nDTEND;VALUE=DATE:${D(20)}\nSUMMARY:Heiligabend bei den Eltern\nEND:VEVENT\nEND:VCALENDAR`,
+  `BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:e\nDTSTART;VALUE=DATE:${D(3)}\nSUMMARY:Geburtstag Max\nEND:VEVENT\nBEGIN:VEVENT\nUID:f\nDTSTART:${D(5)}T183000\nDTEND:${D(5)}T220000\nSUMMARY:Weihnachtsfeier Büro\nEND:VEVENT\nBEGIN:VEVENT\nUID:g\nDTSTART:${D(2)}T120000\nDTEND:${D(2)}T130000\nSUMMARY:Mittagessen mit dem Team, Altstadt\nEND:VEVENT\nEND:VCALENDAR`])}
+
+// ---------- drawing ----------
+function month(g,y0,m0,cx,top,cw,ch,big,today,dots){const y=y0+Math.floor(m0/12),m=((m0%12)+12)%12;
+ txt(g,UP(MONTH.format(new Date(y,m,15)))+(big?'':'  '+y),cx,top,big?`400 64px ${FG}`:`400 30px ${FG}`,big?SDL:rgba(SD,.75));
+ if(big)txt(g,String(y),cx,top+62,`600 22px ${FS}`,rgba(SD,.6));
+ const gy=top+(big?150:70),x0=cx-cw*3;
+ WDS.forEach((w,i)=>txt(g,UP(w),x0+i*cw,gy,`700 ${big?22:15}px ${FS}`,i>4?rgba(SD,.9):rgba(PAPER,big?.55:.4)));
+ const f=(new Date(y,m,1).getDay()+6)%7,n=dim(y,m),rows=Math.ceil((f+n)/7);
+ if(big)for(let r=0;r<rows;r++){const d0=Math.max(1,r*7-f+1);txt(g,String(isoWeek(new Date(y,m,d0))),x0-cw*.95,gy+(r+1)*ch,`600 18px ${FS}`,rgba(SD,.45))}
+ for(let d=1;d<=n;d++){const k=f+d-1,c=k%7,r=Math.floor(k/7),x=x0+c*cw,yy=gy+(r+1)*ch,isT=today&&d==today;
+  if(isT){g.save();g.shadowColor=rgba(SD,.6);g.shadowBlur=30;g.beginPath();g.arc(x,yy,ch*.42,0,TAU);g.fillStyle=SD;g.fill();g.restore()}
+  txt(g,d,x,yy-(dots?6:0),`${isT?700:big?400:500} ${big?44:22}px ${FS}`,isT?mix(TE,'#000000',.45):c>4?rgba(SDL,big?.85:.6):rgba(PAPER,big?.92:.5));
+  // one dot per calendar that has something on this day
+  const cs=dots&&dots.get(dayKey(new Date(y,m,d)));if(cs){const L=[...cs].sort().slice(0,4);L.forEach((ci,j)=>{g.beginPath();g.arc(x+(j-(L.length-1)/2)*14,yy+30,4.5,0,TAU);g.fillStyle=isT?mix(TE,'#000000',.45):CAL[ci%CAL.length];g.fill()})}}
+ if(big){g.strokeStyle=rgba(SD,.25);g.lineWidth=1.5;g.beginPath();g.moveTo(x0-cw*.5,gy+ch*.5);g.lineTo(x0+cw*6.5,gy+ch*.5);g.stroke()}}
+
+function agenda(g,list,x,top,w,d){txt(g,UP(LT.next),x,top,`600 22px ${FS}`,rgba(SD,.8),'left');
+ g.strokeStyle=rgba(SD,.25);g.lineWidth=1.5;g.beginPath();g.moveTo(x,top+26);g.lineTo(x+w,top+26);g.stroke();
+ if(!list.length){txt(g,LT.none,x,top+80,`400 26px ${FS}`,rgba(PAPER,.5),'left');return}
+ const t0=new Date(d.getFullYear(),d.getMonth(),d.getDate()),dayLabel=s=>{const k=Math.round((new Date(s.getFullYear(),s.getMonth(),s.getDate())-t0)/864e5);
+  return k<=0?LT.today:k==1?LT.tomorrow:fmtDay.format(s).replace(/\./g,'')};
+ let y=top+70,prev=null;
+ for(const e of list){const lab=dayLabel(e.start<t0?t0:e.start);
+  if(lab!==prev){if(prev!==null)y+=14;txt(g,UP(lab),x,y,`700 17px ${FS}`,rgba(SDL,.75),'left');y+=36;prev=lab}
+  g.beginPath();g.arc(x+6,y,6,0,TAU);g.fillStyle=CAL[e.cal%CAL.length];g.fill();
+  txt(g,e.allDay?LT.all:fmtT.format(e.start),x+24,y,`500 22px ${FS}`,rgba(PAPER,.6),'left');
+  g.font=`400 26px ${FS}`;txt(g,fitTxt(g,e.summary||'—',w-150),x+150,y,`400 26px ${FS}`,rgba(PAPER,.92),'left');
+  y+=44;if(y>1110)break}}
+
+const sheet=document.createElement('canvas');sheet.width=W;sheet.height=H;
+function buildSheet(d){const g=sheet.getContext('2d');
+ let q=g.createRadialGradient(W/2,H*.42,100,W/2,H/2,1700);q.addColorStop(0,mix(TE,'#000000',.38));q.addColorStop(1,mix(TE,'#000000',.78));g.fillStyle=q;g.fillRect(0,0,W,H);
+ const im=g.getImageData(0,0,W,H),px=im.data;let s=9;for(let i=0;i<px.length;i+=4){s=(s*16807)%2147483647;const n=(s/2147483647-.5)*8;px[i]+=n;px[i+1]+=n;px[i+2]+=n}g.putImageData(im,0,0);
+ g.save();g.shadowColor='rgba(0,0,0,.45)';g.shadowBlur=60;g.shadowOffsetY=20;g.beginPath();g.roundRect(W/2-560,150,1120,1000,36);g.fillStyle=rgba(mix(TE,'#000000',.2),.55);g.fill();g.restore();
+ g.strokeStyle=rgba(SD,.22);g.lineWidth=1.5;g.beginPath();g.roundRect(W/2-560,150,1120,1000,36);g.stroke();
+ const y=d.getFullYear(),m=d.getMonth();let dots=null,list=null;
+ if(EVENTS){const from=new Date(y,m,1),to=new Date(y,m+1,1),inst=expand(EVENTS,from,to);dots=new Map();
+  for(const e of inst){let s=new Date(e.start.getFullYear(),e.start.getMonth(),e.start.getDate());const endD=e.allDay?new Date(e.end.getTime()-1):e.end;
+   for(let k=0;s<=endD&&k<62;k++){const key=dayKey(s);if(!dots.has(key))dots.set(key,new Set());dots.get(key).add(e.cal);s=new Date(s.getFullYear(),s.getMonth(),s.getDate()+1)}}
+  list=expand(EVENTS,new Date(d.getTime()),new Date(y,m,d.getDate()+60)).slice(0,14)}
+ month(g,y,m,W/2,250,132,112,true,d.getDate(),dots);
+ if(list){month(g,y,m+1,W/2-940,370,74,62,false,0);agenda(g,list,W/2+650,330,540,d)}
+ else{month(g,y,m-1,W/2-940,370,74,62,false,0);month(g,y,m+1,W/2+940,370,74,62,false,0)}}
+
+function draw(d,t){// rebuild each day, each 5 minutes when appointments are shown (finished ones leave the list)
+ const k=dayKey(d)+(EVENTS?'|'+Math.floor(d.getTime()/3e5):'');if(k!==sheetKey){sheetKey=k;buildSheet(d)}
+ ctx.drawImage(sheet,0,0);
+ const h=d.getHours()+d.getMinutes()/60+d.getSeconds()/3600,mi=d.getMinutes()+d.getSeconds()/60+d.getMilliseconds()/6e4;
+ const L=W/2-520,R=W/2+520,Y1=1230,Y2=1262;
+ ctx.lineCap='round';ctx.strokeStyle=rgba(SD,.18);ctx.lineWidth=10;ctx.beginPath();ctx.moveTo(L,Y1);ctx.lineTo(R,Y1);ctx.stroke();
+ ctx.strokeStyle=SD;ctx.beginPath();ctx.moveTo(L,Y1);ctx.lineTo(L+(R-L)*h/24,Y1);ctx.stroke();
+ for(let i=0;i<=24;i+=6)txt(ctx,p2(i),L+(R-L)*i/24,Y1-28,`600 16px ${FS}`,rgba(SD,.55));
+ ctx.strokeStyle=rgba(SDL,.15);ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(L,Y2);ctx.lineTo(R,Y2);ctx.stroke();
+ ctx.strokeStyle=SDL;ctx.beginPath();ctx.moveTo(L,Y2);ctx.lineTo(L+(R-L)*mi/60,Y2);ctx.stroke();
+ const hx=L+(R-L)*mi/60;ctx.save();ctx.shadowColor=SDL;ctx.shadowBlur=14;ctx.beginPath();ctx.arc(hx,Y2,6,0,TAU);ctx.fillStyle=PAPER;ctx.fill();ctx.restore();
+ ctx.lineCap='butt';
+ txt(ctx,fmtT.format(d),W/2,1340,`300 64px ${FS}`,SDL);
+ txt(ctx,UP(fmtLong.format(d)),W/2,1398,`600 20px ${FS}`,rgba(SD,.6))}
+// The host app hides and suspends the WebView while a fullscreen app runs; Chromium may then drop the pixels of
+// offscreen canvases. Rebuild them when that happens.
+for(const c of [cv,sheet])c.addEventListener('contextrestored',()=>sheetKey=null);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;try{if(sheet.getContext('2d').getImageData(4,4,1,1).data[3]==0)sheetKey=null}catch(e){sheetKey=null}});
+let last=0;
+function frame(ts){requestAnimationFrame(frame);if(ts-last<31)return;last=ts;draw(now(),performance.now()/1000)}
+requestAnimationFrame(frame);
+</script></body></html>

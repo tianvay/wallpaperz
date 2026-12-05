@@ -54,6 +54,10 @@ Wallpaper Engine *scene* wallpapers (`scene.pkg`) are a proprietary format and w
 - **Pause / Resume** – stops rendering entirely (~0% CPU/GPU)
 - **Location…** – the home place for wallpapers that show the sun, the moon or a world map (latitude/longitude or a
   city); left empty, they use the main city of the Windows time zone. Web wallpapers receive it as `?loc=lat,lon`
+- **Calendars…** – secret iCal addresses (Google: calendar settings → "Secret address in iCal format") for wallpapers
+  that show appointments (Mocha Calendrier). The app downloads them every 15 minutes and hands them to the page as a
+  web message (`mocha:calendar`), because a page may not fetch them itself; the last download is cached in
+  `%LocalAppData%\MochaWallpaper\calendar.json`. The addresses are stored only in `config.json`
 - **Pause when a fullscreen app runs** – on by default, so games get the GPU
 - **Start with Windows**
 - **Get new wallpapers** – downloads new and changed wallpapers from this repository (see below)
@@ -87,7 +91,7 @@ Folders whose name starts with `_` (like `wallpapers\_todos`) are work folders a
 - `build.py` holds one function per scene (masks, coordinates, effects). Run `python -I build.py beach` to rebuild one
   scene, or with no argument to rebuild all of them. Debug overlays of the masks go to `tools\_out\`.
 - `dials\` holds the sources of the wallpapers that grew out of the smartwatch dials (Pixel Carte, Course du Soleil,
-  Planétarium). `python -I tools\dialsssemble.py` writes them to `wallpapersnimated\mocha-<name>\index.html` and
+  Planétarium, Wortuhr, Calendrier). `python -I tools\dials\assemble.py` writes them to `wallpapers\animated\mocha-<name>\index.html` and
   embeds the world land mask; `sh tools/dials/shot.sh <name> out.png "?t=2026-06-21T20:00"` takes a 2560x1440 headless
   Edge screenshot. These pages take home from `?loc=lat,lon` (set in the tray under *Location…*), else the main city of the
   Windows time zone.

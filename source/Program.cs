@@ -32,14 +32,16 @@ static class Program
 class WallpaperWindow : NativeWindow
 {
     readonly string path, query;
+    readonly Func<string> calendar;
     readonly Rectangle area;
     CoreWebView2Controller ctl;
     bool closed;
 
     // query: appended to web wallpapers, e.g. "?loc=48.16,10.80" for the home location
-    public WallpaperWindow(string path, string query, IntPtr host, Rectangle bounds)
+    // calendar: the current "mocha:calendar" answer (see CalendarFeed)
+    public WallpaperWindow(string path, string query, Func<string> calendar, IntPtr host, Rectangle bounds)
     {
-        this.path = path; this.query = query ?? ""; area = bounds;
+        this.path = path; this.query = query ?? ""; this.calendar = calendar; area = bounds;
         CreateHandle(new CreateParams
         {
             ClassName = null, Caption = "MochaWallpaper", Parent = host,
@@ -85,6 +87,14 @@ class WallpaperWindow : NativeWindow
         cw.Settings.IsZoomControlEnabled = false;
         cw.IsMuted = true;
 
+        // pages ask the app for data they may not fetch themselves
+        cw.WebMessageReceived += (_, e) =>
+        {
+            string msg = null;
+            try { msg = e.TryGetWebMessageAsString(); } catch { }
+            if (msg == "mocha:calendar") Post(calendar?.Invoke());
+        };
+
         var dir = Path.GetDirectoryName(path)!;
         cw.SetVirtualHostNameToFolderMapping("wallpaper.local", dir, CoreWebView2HostResourceAccessKind.Allow);
         var name = Uri.EscapeDataString(Path.GetFileName(path));
@@ -99,6 +109,12 @@ class WallpaperWindow : NativeWindow
             cw.NavigateToString("<html><body style='margin:0;background:#11111b;overflow:hidden'>" +
                 "<style>img,video{width:100vw;height:100vh;object-fit:cover;display:block}</style>" + media + "</body></html>");
         }
+    }
+
+    public void Post(string message)
+    {
+        if (ctl == null || message == null) return;
+        try { ctl.CoreWebView2.PostWebMessageAsString(message); } catch { }
     }
 
     public async void SetPaused(bool paused)

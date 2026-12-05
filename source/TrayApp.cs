@@ -12,6 +12,8 @@ class Config
     public bool PauseWhenFullscreen { get; set; } = true;
     // home for sun, moon and map wallpapers: "lat,lon" (see HomeLocation); empty = the Windows time zone decides
     public string Location { get; set; } = "";
+    // secret iCal addresses for calendar wallpapers, one per line (see CalendarFeed)
+    public string CalendarUrls { get; set; } = "";
 
     public static string Root => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
     static string FilePath => Path.Combine(Root, "config.json");
@@ -34,6 +36,7 @@ class Config
 class TrayApp : ApplicationContext
 {
     readonly Config cfg = Config.Load();
+    readonly CalendarFeed calendar;
     readonly NotifyIcon tray;
     readonly List<WallpaperWindow> windows = new();
     readonly System.Windows.Forms.Timer watchdog = new() { Interval = 2000 };
@@ -46,6 +49,8 @@ class TrayApp : ApplicationContext
     public TrayApp()
     {
         MigrateRunKey();
+        calendar = new CalendarFeed(cfg);
+        calendar.Changed += () => { foreach (var w in windows) w.Post(calendar.Message); };
         wallpapersMenu = new ToolStripMenuItem("Wallpapers");
         pauseItem = new ToolStripMenuItem("Pause", null, (_, _) => { userPaused = !userPaused; ApplyPause(); });
         fsItem = new ToolStripMenuItem("Pause when a fullscreen app runs", null, (_, _) =>
@@ -69,6 +74,7 @@ class TrayApp : ApplicationContext
         menu.Items.Add(pauseItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Location…", null, (_, _) => { if (HomeLocation.Edit(cfg)) Rebuild(); });
+        menu.Items.Add("Calendars…", null, (_, _) => calendar.Edit());
         menu.Items.Add(fsItem);
         menu.Items.Add(autostartItem);
         menu.Items.Add("Check for app updates", null, (_, _) => CheckForUpdate());
@@ -231,7 +237,7 @@ class TrayApp : ApplicationContext
         var origin = SystemInformation.VirtualScreen.Location;
         foreach (var screen in Screen.AllScreens)
         {
-            var w = new WallpaperWindow(wp.Entry, HomeLocation.Query(cfg), host,
+            var w = new WallpaperWindow(wp.Entry, HomeLocation.Query(cfg), () => calendar.Message, host,
                 new Rectangle(screen.Bounds.X - origin.X, screen.Bounds.Y - origin.Y, screen.Bounds.Width, screen.Bounds.Height));
             w.Start();
             windows.Add(w);
