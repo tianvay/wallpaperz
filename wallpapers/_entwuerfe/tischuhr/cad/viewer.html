@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tischuhr – Druckteile</title>
+<style>
+html,body{margin:0;height:100%;background:#1e1e2e;color:#cdd6f4;font:14px "Segoe UI",system-ui,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+#ui{position:fixed;left:18px;top:16px;max-width:360px}
+h1{font-size:20px;font-weight:600;margin:0 0 4px}p{margin:0 0 10px;color:#a6adc8;line-height:1.45}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+button{background:#313244;color:#cdd6f4;border:1px solid #45475a;border-radius:6px;padding:5px 10px;font:inherit;cursor:pointer}
+button.on{border-color:#cba6f7;color:#cba6f7}
+#info{position:fixed;left:18px;bottom:14px;color:#7f849c;font-size:12px;line-height:1.5}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head><body><canvas id="c"></canvas>
+<div id="ui"><h1>Tischuhr B – Druckteile</h1><p>Die Teile so, wie sie gedruckt werden. „Zusammenbau“ zeigt die fertige Uhr. Ziehen dreht, Mausrad zoomt.</p><div class="row" id="btns"></div></div>
+<div id="info"></div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {STLLoader} from 'three/addons/loaders/STLLoader.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+const P=[['0_zusammenbau_vorschau','Zusammenbau'],['1_gehaeuse_front','Gehäuse'],['2_rueckdeckel','Rückdeckel'],['3_sockel','Sockel'],['4_krone','Krone']];
+const cv=document.getElementById('c'),ren=new THREE.WebGLRenderer({canvas:cv,antialias:true});ren.setPixelRatio(Math.min(2,devicePixelRatio));ren.toneMapping=THREE.ACESFilmicToneMapping;
+const scene=new THREE.Scene();scene.background=new THREE.Color('#181825');scene.environment=new THREE.PMREMGenerator(ren).fromScene(new RoomEnvironment(),.04).texture;
+const cam=new THREE.PerspectiveCamera(32,1,1,5000),ctl=new OrbitControls(cam,cv);ctl.enableDamping=true;
+const dl=new THREE.DirectionalLight('#fff',1.4);dl.position.set(-200,300,250);scene.add(dl);scene.add(new THREE.HemisphereLight('#b4befe','#1e1e2e',.4));
+const mat=new THREE.MeshStandardMaterial({color:'#e9e2d0',roughness:.6});
+const grid=new THREE.GridHelper(400,40,'#45475a','#313244');scene.add(grid);
+let cur=null;const loader=new STLLoader(),cache={};
+function show(k){const [f,n]=P[k];document.querySelectorAll('#btns button').forEach((b,i)=>b.classList.toggle('on',i==k));
+ const go=g=>{if(cur)scene.remove(cur);cur=new THREE.Mesh(g,mat);cur.rotation.x=-Math.PI/2;scene.add(cur);g.computeBoundingBox();const b=g.boundingBox,s=new THREE.Vector3();b.getSize(s);
+  const c=new THREE.Vector3();b.getCenter(c);cur.position.set(-c.x,0,c.y);const r=Math.max(s.x,s.y,s.z);ctl.target.set(0,s.z/2,0);cam.position.set(r*1.3,r*1.1,r*2.2);
+  document.getElementById('info').textContent=n+': '+s.x.toFixed(0)+' × '+s.y.toFixed(0)+' × '+s.z.toFixed(0)+' mm'};
+ if(cache[f])go(cache[f]);else loader.load('stl/'+f+'.stl',g=>{g.computeVertexNormals();cache[f]=g;go(g)})}
+P.forEach(([f,n],k)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>show(k);document.getElementById('btns').appendChild(b)});
+function rs(){ren.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}addEventListener('resize',rs);rs();show(0);
+window.__show=show;window.__v={cam,ctl};
+ren.setAnimationLoop(()=>{ctl.update();ren.render(scene,cam)});
+</script></body></html>

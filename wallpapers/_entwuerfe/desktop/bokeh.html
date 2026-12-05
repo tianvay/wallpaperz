@@ -1,0 +1,57 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Mocha Bokeh (Entwurf)</title>
+<style>html,body{margin:0;height:100%;background:#11111b;overflow:hidden}canvas{position:fixed;display:block}</style>
+</head><body><canvas id="c"></canvas>
+<script>
+// Entwurf: N° 107 Bokeh im Querformat. Weiche Lichtkreise in den Akzentfarben von Catppuccin Mocha treiben in zwei
+// Tiefen langsam über den Schirm, wie unscharfe Lichter einer Stadt bei Nacht; wo sie sich überlagern, mischen sich
+// die Farben. Davor die Uhrzeit in dünner Schrift und das Datum in der Systemsprache.
+// Test: ?t=2026-12-06T21:37 oder ?speed=60 ; ?lang=fr ; #view=x,y,w,h zoomt in einen Ausschnitt.
+const W=2560,H=1440,TAU=Math.PI*2;
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');cv.width=W;cv.height=H;
+function fit(){const v=(location.hash.match(/view=([\d.,]+)/)||[])[1],r=v?v.split(',').map(Number):[0,0,W,H];
+ const s=Math.min(innerWidth/r[2],innerHeight/r[3]);cv.style.width=W*s+'px';cv.style.height=H*s+'px';
+ cv.style.left=(innerWidth-r[2]*s)/2-r[0]*s+'px';cv.style.top=(innerHeight-r[3]*s)/2-r[1]*s+'px'}
+addEventListener('resize',fit);addEventListener('hashchange',fit);fit();
+const qs=new URLSearchParams(location.search);
+const SPEED=+qs.get('speed')||1,T0=qs.get('t')?new Date(qs.get('t')).getTime():Date.now(),R0=performance.now();
+// the system clock, so the time stays right after sleep; ?t / ?speed run a test clock from performance.now()
+const TEST=qs.has('t')||SPEED!=1,nowMs=()=>TEST?T0+(performance.now()-R0)*SPEED:Date.now();
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const rgba=(h,a)=>{const A=hex(h);return `rgba(${A[0]},${A[1]},${A[2]},${a})`};
+const C={rosewater:'#f5e0dc',pink:'#f5c2e7',mauve:'#cba6f7',red:'#f38ba8',peach:'#fab387',yellow:'#f9e2af',green:'#a6e3a1',teal:'#94e2d5',
+ sky:'#89dceb',sapphire:'#74c7ec',blue:'#89b4fa',lavender:'#b4befe',text:'#cdd6f4',sub1:'#bac2de',ov0:'#6c7086',mantle:'#181825',crust:'#11111b'};
+const ACC=[C.pink,C.sky,C.yellow,C.mauve,C.peach,C.teal,C.lavender,C.red,C.blue,C.green];
+const LOCALE=qs.get('lang')||navigator.language||'en';
+const fmtT=new Intl.DateTimeFormat(LOCALE,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const fmtD=new Intl.DateTimeFormat(LOCALE,{weekday:'long',day:'numeric',month:'long'});
+let seed=99;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
+// each light: home position, drift loop, size, colour, breathing; far lights are small and dim, near ones large and soft
+const L=[];
+for(let i=0;i<62;i++){const near=i>=40;L.push({x:rnd()*W,y:H*.15+rnd()*H*.75,r:near?120+rnd()*150:45+rnd()*70,ax:180+rnd()*320,ay:70+rnd()*150,
+ sp:(near?.006:.004)+rnd()*.008,ph:rnd()*TAU,c:ACC[i%ACC.length],a:near?.26:.42,near})}
+// one bokeh disc rendered once per colour and size class, then stamped: a flat disc with a slightly brighter rim
+const stamp={};
+function disc(c){if(stamp[c])return stamp[c];const s=256,cv2=document.createElement('canvas');cv2.width=cv2.height=s;const g=cv2.getContext('2d'),q=g.createRadialGradient(s/2,s/2,0,s/2,s/2,s/2);
+ q.addColorStop(0,rgba(c,.62));q.addColorStop(.72,rgba(c,.5));q.addColorStop(.9,rgba(c,.95));q.addColorStop(.97,rgba(c,.3));q.addColorStop(1,rgba(c,0));
+ g.fillStyle=q;g.fillRect(0,0,s,s);return stamp[c]=cv2}
+const bg=document.createElement('canvas');bg.width=W;bg.height=H;
+(function(){const g=bg.getContext('2d');let q=g.createRadialGradient(W/2,H*.55,100,W/2,H/2,1700);q.addColorStop(0,'#1a1a28');q.addColorStop(1,'#0a0a10');g.fillStyle=q;g.fillRect(0,0,W,H)})();
+const vig=document.createElement('canvas');vig.width=W;vig.height=H;
+(function(){const g=vig.getContext('2d');let q=g.createRadialGradient(W/2,H/2,H*.35,W/2,H/2,W*.62);q.addColorStop(0,'rgba(10,10,16,0)');q.addColorStop(1,'rgba(10,10,16,.85)');g.fillStyle=q;g.fillRect(0,0,W,H);
+ // a soft dark pool behind the clock so it always reads
+ q=g.createRadialGradient(W/2,H/2,40,W/2,H/2,620);q.addColorStop(0,'rgba(10,10,16,.55)');q.addColorStop(1,'rgba(10,10,16,0)');g.save();g.translate(0,0);g.scale(1,.55);g.translate(0,H/2/.55-H/2);
+ g.fillStyle=q;g.fillRect(0,-H,W,H*3);g.restore()})();
+function txt(s,x,y,font,col){ctx.font=font;ctx.fillStyle=col;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(s,x,y)}
+function draw(ms){const t=ms/1000,d=new Date(ms);
+ ctx.drawImage(bg,0,0);ctx.save();ctx.globalCompositeOperation='lighter';
+ for(const p of L){const x=p.x+Math.sin(t*p.sp+p.ph)*p.ax,y=p.y+Math.cos(t*p.sp*.7+p.ph*1.3)*p.ay,br=.7+.3*Math.sin(t*p.sp*3+p.ph);
+  ctx.globalAlpha=p.a*br;const r=p.r*(p.near?1+.04*Math.sin(t*.05+p.ph):1);ctx.drawImage(disc(p.c),x-r,y-r,2*r,2*r)}
+ ctx.restore();ctx.drawImage(vig,0,0);
+ ctx.save();ctx.shadowColor='rgba(0,0,0,.5)';ctx.shadowBlur=30;
+ txt(fmtT.format(d),W/2,H/2-30,`200 260px "Segoe UI Variable Display","Segoe UI",sans-serif`,C.text);
+ txt(fmtD.format(d),W/2,H/2+130,`400 40px "Segoe UI",sans-serif`,C.sub1);ctx.restore()}
+let last=0;
+function frame(ts){requestAnimationFrame(frame);if(ts-last<31)return;last=ts;draw(nowMs())}
+requestAnimationFrame(frame);
+</script></body></html>

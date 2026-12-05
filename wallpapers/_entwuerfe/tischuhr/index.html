@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tischuhr – Rendering</title>
+<style>
+html,body{margin:0;height:100%;background:#1e1e2e;color:#cdd6f4;font:14px "Segoe UI",system-ui,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+#ui{position:fixed;left:20px;top:18px;max-width:350px}
+h1{font-size:20px;font-weight:600;margin:0 0 4px}
+p{margin:0 0 12px;color:#a6adc8;line-height:1.45}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+button{background:#313244;color:#cdd6f4;border:1px solid #45475a;border-radius:6px;padding:5px 10px;font:inherit;cursor:pointer}
+button.on{border-color:#cba6f7;color:#cba6f7}
+.dot{width:24px;height:24px;border-radius:50%;padding:0;border:2px solid #45475a}
+.dot.on{border-color:#cdd6f4}
+#dims{position:fixed;left:20px;bottom:16px;color:#7f849c;font-size:12px;line-height:1.5;max-width:60vw}
+#face{position:fixed;right:20px;bottom:16px;color:#7f849c;font-size:12px;text-align:right}
+#load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#7f849c}
+#shop{position:fixed;top:0;right:0;bottom:0;width:min(470px,100vw);background:#1e1e2eee;backdrop-filter:blur(8px);border-left:1px solid #45475a;overflow-y:auto;padding:20px 22px 28px;box-sizing:border-box;transform:translateX(105%);transition:transform .3s}
+#shop.open{transform:none}
+#shop h2{font-size:18px;margin:0 0 4px;font-weight:600}#shop h3{font-size:13px;margin:18px 0 6px;color:#cba6f7;font-weight:600}
+#shop .it{display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:7px 0;border-bottom:1px solid #313244}
+#shop .it b{font-weight:600}#shop .it small{grid-column:1/-1;color:#a6adc8;line-height:1.4}#shop .pr{white-space:nowrap;text-align:right;color:#f9e2af}
+#shop a{color:#89b4fa}#shop .sum{display:flex;justify-content:space-between;margin-top:12px;font-weight:600}
+#shop .x{position:absolute;right:14px;top:12px}#dlmsg{color:#a6e3a1;font-size:12px;min-height:16px}
+@media(prefers-reduced-motion:reduce){#shop{transition:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script src="modelle.js"></script>
+</head><body>
+<canvas id="c"></canvas>
+<div id="load">Lade Modelle …</div>
+<div id="ui">
+ <h1>Tischuhr</h1>
+ <p>So sieht die Uhr aus den 3D-Druckdateien aus: Die Gehäuse hier sind genau die Teile aus den STL-Dateien, dahinter das runde 5″-Display von Waveshare und ein Raspberry Pi 5. Ohne Taster: Das Zifferblatt wechselt per Touch oder SSH. „Explosion“ zeigt, wie die Teile zusammengehören. Ziehen dreht, Mausrad zoomt.</p>
+ <div class="row" id="designs"></div>
+ <div class="row" id="cols"></div>
+ <div class="row"><button id="prev">◀ Zifferblatt</button><button id="next">Zifferblatt ▶</button><button id="explode">Explosion</button><button id="spin">Drehen</button></div>
+ <div class="row"><button id="shopb">Einkaufsliste</button><button id="zip1">Druckdateien (ZIP)</button><button id="zipall">Alle Entwürfe (ZIP)</button></div>
+ <div id="dlmsg"></div>
+</div>
+<div id="dims"></div>
+<aside id="shop" aria-label="Einkaufsliste"><button class="x" id="shopx">Schließen</button><div id="shopc"></div></aside>
+<div id="face"></div>
+<iframe id="src" style="position:fixed;left:-10px;top:-10px;width:1px;height:1px;border:0;opacity:0"></iframe>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {toCreasedNormals} from 'three/addons/utils/BufferGeometryUtils.js';
+
+const M=window.MODELLE;
+const cv=document.getElementById('c'),ren=new THREE.WebGLRenderer({canvas:cv,antialias:true});
+ren.setPixelRatio(Math.min(2,devicePixelRatio));ren.shadowMap.enabled=true;ren.shadowMap.type=THREE.PCFSoftShadowMap;
+ren.toneMapping=THREE.ACESFilmicToneMapping;
+const scene=new THREE.Scene();scene.background=new THREE.Color('#181825');
+scene.environment=new THREE.PMREMGenerator(ren).fromScene(new RoomEnvironment(),0.04).texture;
+const cam=new THREE.PerspectiveCamera(30,1,1,5000);cam.position.set(150,170,620);
+const ctl=new OrbitControls(cam,cv);ctl.target.set(0,95,0);ctl.enableDamping=true;ctl.minDistance=200;ctl.maxDistance=1000;ctl.maxPolarAngle=Math.PI*.52;
+
+const desk=new THREE.Mesh(new THREE.CircleGeometry(900,64),new THREE.MeshStandardMaterial({color:'#3b2f2a',roughness:.85}));
+desk.rotation.x=-Math.PI/2;desk.receiveShadow=true;scene.add(desk);
+const key=new THREE.DirectionalLight('#ffffff',1.6);key.position.set(-220,420,300);key.castShadow=true;key.shadow.mapSize.set(2048,2048);
+Object.assign(key.shadow.camera,{left:-260,right:260,top:300,bottom:-200,near:10,far:1300});key.shadow.radius=5;key.shadow.bias=-0.0004;scene.add(key);
+scene.add(new THREE.HemisphereLight('#b4befe','#1e1e2e',.35));
+
+// Farben (mattes PLA): Gehäuse + Rückdeckel, Sockel
+const MAT={case:new THREE.MeshStandardMaterial({color:'#45475a',roughness:.62}),stand:new THREE.MeshStandardMaterial({color:'#313244',roughness:.62}),
+ dark:new THREE.MeshStandardMaterial({color:'#0b0b10',roughness:.35}),pcb:new THREE.MeshStandardMaterial({color:'#2f6b4f',roughness:.55}),
+ metal:new THREE.MeshStandardMaterial({color:'#b8bccc',roughness:.3,metalness:.8})};
+MAT.back=MAT.case;
+const COLS=[['Mocha',['#45475a','#313244']],['Creme',['#e9e2d0','#8c7a5b']],['Terrakotta',['#b8604a','#f2e6d8']],['Salbei',['#7d927a','#f4efe4']],['Schwarz & Gold',['#26262e','#c9a96e']],['Lavendel',['#b4befe','#45475a']]];
+
+// Zifferblatt-Textur
+const dialC=document.createElement('canvas');dialC.width=dialC.height=1024;const dctx=dialC.getContext('2d');
+const tex=new THREE.CanvasTexture(dialC);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=8;
+
+const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer};
+const cv3=(x,y,z)=>new THREE.Vector3(x,z,-y);   // CAD (Z oben, Front -Y) -> three (Y oben, Front +Z)
+function geo(p){const q=new Int16Array(b64(p.p)),pos=new Float32Array(q.length);
+ for(let i=0;i<q.length;i+=3){pos[i]=q[i]/50;pos[i+1]=q[i+2]/50;pos[i+2]=-q[i+1]/50}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+ g.setIndex(new THREE.BufferAttribute(p.w==4?new Uint32Array(b64(p.i)):new Uint16Array(b64(p.i)),1));
+ return toCreasedNormals(g,THREE.MathUtils.degToRad(32))}
+const cache={};let grp=null,parts=[],explode=0,explodeT=0,lift=0,curKey=null;
+function build(k){
+ if(grp)scene.remove(grp);curKey=k;const d=M[k];
+ if(!cache[k])cache[k]=d.parts.map(p=>({tag:p.tag,g:geo(p),ex:cv3(...p.ex)}));
+ grp=new THREE.Group();scene.add(grp);parts=[];
+ const clock=new THREE.Group();grp.add(clock);
+ cache[k].forEach(p=>{const m=new THREE.Mesh(p.g,MAT[p.tag]);m.castShadow=m.receiveShadow=true;m.userData.ex=p.ex;
+  (p.tag=='stand'?grp:clock).add(m);parts.push(m)});
+ const s=d.screen,c=cv3(...s.c),n=cv3(...s.n).normalize();
+ const scr=new THREE.Mesh(new THREE.CircleGeometry(s.r,160),new THREE.MeshBasicMaterial({map:tex,toneMapped:false}));
+ scr.position.copy(c).addScaledVector(n,.15);scr.lookAt(scr.position.clone().add(n));scr.userData.ex=n.clone().multiplyScalar(18);clock.add(scr);parts.push(scr);
+ const gl=new THREE.Mesh(new THREE.CircleGeometry(s.g-.5,128),new THREE.MeshPhysicalMaterial({color:'#fff',roughness:.04,transparent:true,opacity:.07,clearcoat:1,envMapIntensity:1.5}));
+ gl.position.copy(c).addScaledVector(n,.35);gl.lookAt(gl.position.clone().add(n));gl.userData.ex=scr.userData.ex;clock.add(gl);parts.push(gl);
+ parts.forEach(m=>m.userData.p0=m.position.clone());grp.userData.clock=clock;
+ const bb=new THREE.Box3().setFromObject(grp);lift=bb.max.y*.25;const dx=innerWidth>900?-0.22*bb.max.y*innerWidth/innerHeight:0;cam.position.add(new THREE.Vector3(dx,bb.max.y*.5,0).sub(ctl.target));ctl.target.set(dx,bb.max.y*.5,0);
+ document.getElementById('dims').innerHTML='Entwurf '+d.name+' · '+d.txt+'<br>Display Waveshare 5″ rund, 1080 × 1080 · am Display mit 4 × M4 ('+d.screw+' mm) auf den VESA-Säulen des Rückdeckels · Raspberry Pi 5 innen';
+ document.querySelectorAll('#designs button').forEach(b=>b.classList.toggle('on',b.dataset.k==k));renderShop()}
+function applyExplode(){parts.forEach(m=>{m.position.copy(m.userData.p0).addScaledVector(m.userData.ex,explode)});if(grp)grp.userData.clock.position.y=lift*explode}
+
+const de=document.getElementById('designs');
+Object.keys(M).forEach(k=>{const b=document.createElement('button');b.dataset.k=k;b.textContent=M[k].name;b.onclick=()=>{build(k);applyExplode()};de.appendChild(b)});
+const colsEl=document.getElementById('cols');
+COLS.forEach(([n,[a,b]],i)=>{const d=document.createElement('button');d.className='dot'+(i?'':' on');d.title=n;d.style.background=`linear-gradient(135deg,${a} 50%,${b} 50%)`;
+ d.onclick=()=>{MAT.case.color.set(a);MAT.stand.color.set(b);colsEl.querySelectorAll('.dot').forEach(x=>x.classList.remove('on'));d.classList.add('on')};colsEl.appendChild(d)});
+document.getElementById('explode').onclick=e=>{explodeT=explodeT?0:1;e.target.classList.toggle('on',!!explodeT)};
+let spin=false;document.getElementById('spin').onclick=e=>{spin=!spin;e.target.classList.toggle('on',spin);ctl.autoRotate=spin;ctl.autoRotateSpeed=1.2};
+
+// ---------- Einkaufsliste ----------
+const BB='https://www.berrybase.de/search?search=',SL='https://www.schraubenluchs.de/',JK='https://www.3djake.de/ruthex';
+const GRAMM={a_klassik:230,b_kiesel:220,c_block:160,d_buegel:175};
+function shopItems(k){const d=M[k],L=[
+ ['Elektronik','Waveshare 5″ HDMI Round Touch Display (1080 × 1080, IPS, 10-Punkt-Touch)','Das Herzstück. HDMI- und USB-Kabel liegen bei. Bei BerryBase oft auf Lager, alternativ Voelkner (verkauft über BerryBase) oder Eckstein.',147,'BerryBase','https://www.berrybase.de/en/waveshare-5-ips-touchscreen-1080x1080-capacitive-10-point-touch-optical-bonding-round-usb-c'],
+ ['Elektronik','Raspberry Pi 5, 4 GB','Für eine Uhr mit Browser im Vollbild reichen auch 2 GB (günstiger).',117,'BerryBase','https://www.berrybase.de/raspberry-pi-5-4gb-ram'],
+ ['Elektronik','Raspberry Pi 5 Active Cooler','Offizieller Lüfter-Kühlkörper; im Gehäuse zeigt er nach vorn zum Display.',6,'BerryBase',BB+'raspberry+pi+5+active+cooler'],
+ ['Elektronik','Offizielles Raspberry Pi 27-W-Netzteil (USB-C)','Versorgt den Pi; das Display hängt per USB-Kabel am Pi.',13,'BerryBase',BB+'raspberry+pi+27w+netzteil'],
+ ['Elektronik','microSD-Karte 32 GB (A1/A2)','Für Raspberry Pi OS und die Zifferblätter.',8,'BerryBase',BB+'microsd+32gb'],
+ ['Elektronik','Micro-HDMI-auf-HDMI-Adapter, gewinkelt','Der Pi 5 hat Micro-HDMI, das Display eine normale HDMI-Buchse oben; gewinkelt spart Platz im Gehäuse.',6,'BerryBase',BB+'micro+hdmi+adapter+gewinkelt'],
+ ['Befestigung','Gewindeeinsätze M3 (ruthex, 100 Stück)',`${k=='c_block'?4:3} Stück für den Rückdeckel, mit dem Lötkolben einschmelzen.`,9,'3DJake',JK],
+ ['Befestigung','Senkkopfschrauben M3 × 10 (DIN 7991)',`${k=='c_block'?4:3} Stück, Rückdeckel ans Gehäuse.`,3,'Schraubenluchs',SL],
+ ['Befestigung',`Senkkopfschrauben M4 × ${d.screw} (DIN 7991)`,'4 Stück: durch Rückdeckel und Säulen in die M4-Buchsen hinten am Display. Länge erst nach dem Nachmessen der Buchsenhöhe bestellen.',4,'Schraubenluchs',SL],
+ ['Befestigung','Blechschrauben 2,5 × 8 (oder M2,5 × 8)','4 Stück für den Pi auf den gedruckten Abstandshaltern.',3,'Schraubenluchs',SL],
+ ['Befestigung','Moosgummiband 1 mm, selbstklebend','Ring zwischen Glas und Frontlippe, wird beim Zuschrauben gepresst.',6,'Amazon','https://www.amazon.de/s?k=moosgummi+band+1mm+selbstklebend']];
+ if(k=='d_buegel'){L.push(['Befestigung','Gewindeeinsätze M4 (ruthex, 50 Stück)','2 Stück für die Lagerböcke bei 3 und 9 Uhr.',10,'3DJake',JK]);
+  L.push(['Befestigung','Rändelschrauben M4 × 25 + 2 Nylon-Unterlegscheiben','Die Drehachse im Bügel; von Hand festziehen, um die Neigung zu halten.',5,'Schraubenluchs',SL])}
+ L.push(['Druck',`Druckteile „${d.name}“ (${d.parts.filter(p=>p.tag=='case'||p.tag=='back'||p.tag=='stand').length} Teile, ca. ${GRAMM[k]} g PLA)`,'Selbst drucken: 1 kg PLA (z. B. 3DJake-Hausmarke) reicht für mehrere Uhren. Ohne eigenen Drucker: STLs bei einem Druckdienst hochladen, z. B. Hubs (Sofortangebot) oder JLC3DP (günstig, Versand aus China).',20,'3DJake / Hubs','https://www.hubs.com/de/3d-druck/']);
+ L.push(['Werkzeug','Lötkolben mit Einschmelzspitze für Gewindeeinsätze','Nur falls nicht vorhanden; ruthex bietet passende Spitzen an.',0,'3DJake',JK]);
+ return L}
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function renderShop(){if(!curKey)return;const L=shopItems(curKey);let h=`<h2>Einkaufsliste · ${esc(M[curKey].name)}</h2><p>Preise sind ungefähre Richtwerte (Dezember 2026, inkl. MwSt., ohne Versand) – vor dem Kauf im Shop prüfen.</p>`,g='',sum=0;
+ L.forEach(([grp,n,t,p,sh,u])=>{if(grp!=g){g=grp;h+=`<h3>${esc(grp)}</h3>`}sum+=p;h+=`<div class="it"><b>${esc(n)}</b><span class="pr">${p?'ca. '+p+' €':'–'}</span><small>${esc(t)} · <a href="${esc(u)}" target="_blank" rel="noopener">${esc(sh)}</a></small></div>`});
+ h+=`<div class="sum"><span>Summe ungefähr</span><span>ca. ${sum} €</span></div>`;document.getElementById('shopc').innerHTML=h}
+function shopText(k){const d=M[k];return `Tischuhr – Entwurf ${d.name}\r\n${d.txt}\r\n\r\nEINKAUFSLISTE (Richtpreise Dez. 2026)\r\n`+shopItems(k).map(([g,n,t,p,sh,u])=>`- ${n}${p?'  (ca. '+p+' €)':''}\r\n  ${t}\r\n  ${sh}: ${u}`).join('\r\n')+
+ `\r\n\r\nDRUCKEN\r\n- Gehäuse mit der Front nach unten, Rückdeckel mit der Außenseite nach unten: die Dateien liegen schon so.\r\n- PLA, 0,2 mm Schicht, 3 Wände, 15–20 % Infill, ohne Stützen.\r\n- Vor dem Druck: Höhe der M4-Buchsen hinten am Display nachmessen (angenommen 3 mm).\r\n`}
+const shopEl=document.getElementById('shop');
+document.getElementById('shopb').onclick=()=>shopEl.classList.toggle('open');document.getElementById('shopx').onclick=()=>shopEl.classList.remove('open');renderShop();
+
+// ---------- Druckdateien als ZIP ----------
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=u=>{let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0};
+function zip(files){const enc=new TextEncoder(),parts=[],cd=[];let off=0;
+ files.forEach(([name,data])=>{const nb=enc.encode(name),crc=crc32(data),h=new DataView(new ArrayBuffer(30));
+  h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint32(14,crc,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,nb.length,true);
+  const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint32(16,crc,true);c.setUint32(20,data.length,true);c.setUint32(24,data.length,true);c.setUint16(28,nb.length,true);c.setUint32(42,off,true);
+  parts.push(h.buffer,nb,data);cd.push(c.buffer,nb);off+=30+nb.length+data.length});
+ const cdl=cd.reduce((a,b)=>a+(b.byteLength),0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cdl,true);e.setUint32(16,off,true);
+ return new Blob([...parts,...cd,e.buffer],{type:'application/zip'})}
+function stl(p){const q=new Int16Array(b64(p.p)),ix=p.w==4?new Uint32Array(b64(p.i)):new Uint16Array(b64(p.i)),n=ix.length/3,buf=new ArrayBuffer(84+50*n),dv=new DataView(buf);
+ const hdr=new TextEncoder().encode('Tischuhr '+p.n);new Uint8Array(buf,0,80).set(hdr.slice(0,80));dv.setUint32(80,n,true);
+ for(let t=0;t<n;t++){const o=84+50*t,v=[0,1,2].map(j=>{const a=ix[3*t+j]*3;return [q[a]/50,q[a+1]/50,q[a+2]/50]});
+  const ux=v[1][0]-v[0][0],uy=v[1][1]-v[0][1],uz=v[1][2]-v[0][2],wx=v[2][0]-v[0][0],wy=v[2][1]-v[0][1],wz=v[2][2]-v[0][2];let nx=uy*wz-uz*wy,ny=uz*wx-ux*wz,nz=ux*wy-uy*wx;const l=Math.hypot(nx,ny,nz)||1;
+  dv.setFloat32(o,nx/l,true);dv.setFloat32(o+4,ny/l,true);dv.setFloat32(o+8,nz/l,true);v.forEach((w,j)=>w.forEach((c,i)=>dv.setFloat32(o+12+12*j+4*i,c,true)))}
+ return new Uint8Array(buf)}
+let dataP=null;const loadData=()=>dataP||(dataP=new Promise((res,rej)=>{if(window.DRUCKTEILE)return res();const sc=document.createElement('script');sc.src='druckteile.js';sc.onload=res;sc.onerror=()=>rej(new Error('druckteile.js fehlt'));document.head.appendChild(sc)}));
+const dlP=window.claude&&window.claude.use?window.claude.use('downloads').catch(()=>null):Promise.resolve(null);
+const msg=t=>document.getElementById('dlmsg').textContent=t;
+async function buildZip(keys){await loadData();const enc=new TextEncoder(),F=[];
+ keys.forEach(k=>{const pre=keys.length>1?k+'/':'';DRUCKTEILE[k].forEach(p=>F.push([pre+p.n+'.stl',stl(p)]));F.push([pre+'LIESMICH.txt',enc.encode(shopText(k))])});
+ return zip(F)}
+window.__buildZip=buildZip;
+async function offerZip(keys,name){try{msg('Packe Druckdateien …');
+  const blob=await buildZip(keys),dl=await dlP;
+  if(dl){await dl.save({filename:name,data:blob});msg('Gespeichert: '+name)}
+  else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();msg('Download gestartet: '+name)}}
+ catch(e){msg(e&&e.code=='declined'?'Download abgebrochen.':'Download nicht möglich'+(e&&e.message?': '+e.message:''))}}
+document.getElementById('zip1').onclick=()=>offerZip([curKey],'tischuhr_'+curKey+'.zip');
+document.getElementById('zipall').onclick=()=>offerZip(Object.keys(M),'tischuhr_alle_entwuerfe.zip');
+build(Object.keys(M)[0]);document.getElementById('load').remove();
+
+// Zifferblätter aus der Sammlung
+const src=document.getElementById('src');let W=null,FAV=[],fi=0,bgC=null,cur=-1;
+const faceEl=document.getElementById('face');
+function setFace(k){if(!W)return;fi=(k+FAV.length)%FAV.length;cur=FAV[fi];const d=W.D[cur];bgC=document.createElement('canvas');bgC.width=bgC.height=1024;const g=bgC.getContext('2d');g.setTransform(1024/400,0,0,1024/400,512,512);g.save();g.beginPath();g.arc(0,0,W.R+10,0,Math.PI*2);g.clip();d.bg(g,d.pal);g.restore();faceEl.textContent='N° '+String(cur+1).padStart(2,'0')+' · '+d.name+'  ('+(fi+1)+' / '+FAV.length+' Favoriten)'}
+const initSrc=()=>{if(W)return;const w=src.contentWindow;try{w.requestAnimationFrame=()=>0;W={D:w.eval('D'),R:w.eval('R'),tnow:w.eval('tnow')};FAV=w.eval('FAV').slice();const start=FAV.indexOf(196);setFace(start<0?0:start)}catch(e){W=null;faceEl.textContent='Zifferblätter nicht geladen: '+e.message}};
+src.addEventListener('load',initSrc);src.src=location.hostname=='localhost'?'../zifferblaetter/index.html':'zifferblaetter.html';
+document.getElementById('prev').onclick=()=>setFace(fi-1);document.getElementById('next').onclick=()=>setFace(fi+1);
+function drawDial(){if(!W||cur<0)return;const d=W.D[cur],g=dctx;g.setTransform(1,0,0,1,0,0);g.fillStyle='#000';g.fillRect(0,0,1024,1024);g.drawImage(bgC,0,0);g.setTransform(1024/400,0,0,1024/400,512,512);g.save();g.beginPath();g.arc(0,0,W.R+10,0,Math.PI*2);g.clip();try{d.fg(g,d.pal,W.tnow())}catch(e){}g.restore();tex.needsUpdate=true}
+
+function resize(){const w=innerWidth,h=innerHeight;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+let last=0,lt=0;ren.setAnimationLoop(ts=>{const dt=Math.min(.05,(ts-lt)/1000||0);lt=ts;
+ if(explode!=explodeT){explode+=Math.sign(explodeT-explode)*dt*1.6;explode=Math.min(1,Math.max(0,explode));applyExplode()}
+ if(ts-last>38){last=ts;drawDial()}ctl.update();ren.render(scene,cam)});
+window.__v={cam,ctl,build,setFace,set ex(v){explode=explodeT=v;applyExplode()}};window.__shot=()=>{drawDial();ctl.update();ren.render(scene,cam);return 'ok'};
+</script></body></html>
