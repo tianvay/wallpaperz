@@ -70,8 +70,8 @@ function drawMoon(c,x,y,r,p){c.save();c.beginPath();c.arc(x,y,r,0,TAU);c.clip();
 // ---------- static layer ----------
 const DIAL=[200,170,2160,1100,270],FAN={cx:1280,cy:880,R:600,a0:Math.PI+.3,a1:TAU-.3},WF={x:1280,y:1165,r:150,a0:Math.PI+.55,a1:TAU-.55};
 const HOURW=[520,700,300,230],MONW=[1990,862,206],YEARW=[2146,862,94],DATEW=[[1962,700],[2118,700]],DW=150,DH=230;
-const bg=document.createElement('canvas');bg.width=W;bg.height=H;
-(function(){const g=bg.getContext('2d');
+const bg=document.createElement('canvas');
+function buildBg(){bg.width=W;bg.height=H;const g=bg.getContext('2d');
  let gr=g.createRadialGradient(W/2,H/2,200,W/2,H/2,1500);gr.addColorStop(0,C.mantle);gr.addColorStop(1,C.crust);g.fillStyle=gr;g.fillRect(0,0,W,H);
  // crown: tube, fluted cylinder seen from above, polished collars, set cabochon
  const cyl=(y0,y1)=>{const q=g.createLinearGradient(0,y0,0,y1);q.addColorStop(0,C.s1);q.addColorStop(.14,C.sub0);q.addColorStop(.3,C.text);
@@ -151,7 +151,8 @@ const bg=document.createElement('canvas');bg.width=W;bg.height=H;
  for(let i=0;i<7;i++){const a=WF.a0+(WF.a1-WF.a0)*i/6;g.lineWidth=4;g.strokeStyle=C.text;
   g.beginPath();g.moveTo(WF.x+Math.cos(a)*WF.r,WF.y+Math.sin(a)*WF.r);g.lineTo(WF.x+Math.cos(a)*(WF.r-16),WF.y+Math.sin(a)*(WF.r-16));g.stroke();
   txt(g,WD[i],WF.x+Math.cos(a)*(WF.r+34),WF.y+Math.sin(a)*(WF.r+34),'600 22px Georgia',i>4?C.peach:C.sub1)}
-})();
+}
+buildBg();
 
 // ---------- dynamic ----------
 function roll(x,y,w,h,cur,prev,k,fs){ctx.save();ctx.beginPath();ctx.roundRect(x-w/2,y-h/2,w,h,Math.min(14,h/4));ctx.clip();
@@ -196,12 +197,19 @@ function draw(d,t){
  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
  // sapphire crystal: a soft window reflection and a faint anti-reflective edge
  ctx.drawImage(crystal,0,0);ctx.restore()}
-const crystal=document.createElement('canvas');crystal.width=W;crystal.height=H;
-(function(){const g=crystal.getContext('2d'),[dx,dy,dw,dh,dr]=DIAL;
+const crystal=document.createElement('canvas');
+function buildCrystal(){crystal.width=W;crystal.height=H;const g=crystal.getContext('2d'),[dx,dy,dw,dh,dr]=DIAL;
  g.save();g.translate(640,330);g.scale(1.9,1);let q=g.createRadialGradient(0,0,20,0,0,380);q.addColorStop(0,rgba(C.text,.05));q.addColorStop(1,'rgba(0,0,0,0)');
  g.fillStyle=q;g.fillRect(-400,-400,800,800);g.restore();
  q=g.createLinearGradient(0,dy,0,dy+dh);q.addColorStop(0,rgba(C.lavender,.22));q.addColorStop(.3,'rgba(0,0,0,0)');q.addColorStop(.85,'rgba(0,0,0,0)');q.addColorStop(1,rgba(C.mauve,.12));
- g.lineWidth=5;g.strokeStyle=q;g.beginPath();g.roundRect(dx+6,dy+6,dw-12,dh-12,dr-6);g.stroke()})();
+ g.lineWidth=5;g.strokeStyle=q;g.beginPath();g.roundRect(dx+6,dy+6,dw-12,dh-12,dr-6);g.stroke()}
+buildCrystal();
+// The host app hides and suspends the WebView while a fullscreen app runs; Chromium may then drop the pixels of
+// these offscreen canvases, which come back blank (only the live-drawn parts stay). Rebuild them when that happens.
+function rebuild(){buildBg();buildCrystal()}
+for(const c of [cv,bg,crystal])c.addEventListener('contextrestored',rebuild);
+function bgLost(){try{return bg.getContext('2d').isContextLost?.()||bg.getContext('2d').getImageData(1280,300,1,1).data[3]==0}catch(e){return true}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&bgLost())rebuild()});
 let last=0;
 function frame(ts){requestAnimationFrame(frame);if(ts-last<31)return;last=ts;const d=now();draw(d,(performance.now()-R0)/1000)}
 requestAnimationFrame(frame);
