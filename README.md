@@ -16,6 +16,7 @@ C:\_wallpaperz\
   wallpapers\    your wallpaper library
     animated\    2D animated pictures (one folder per wallpaper)
     3d\          real-time 3D scenes (one folder per wallpaper)
+    uhren\       clocks and calendars: wallpapers that show the time, the date or appointments
     imported\    what you add from the tray menu
   config.json    remembers the selected wallpaper and options
 ```
@@ -48,7 +49,7 @@ Wallpaper Engine *scene* wallpapers (`scene.pkg`) are a proprietary format and w
 
 ## Tray menu
 
-- **Wallpapers** – pick a category (Animated, 3D, …), then a wallpaper (double-click the tray icon to cycle to the
+- **Wallpapers** – pick a category (Animated, 3D, Uhren, …), then a wallpaper (double-click the tray icon to cycle to the
   next one in the same category)
 - **Reload** – re-open the current wallpaper (after editing its files)
 - **Pause / Resume** – stops rendering entirely (~0% CPU/GPU)
@@ -91,10 +92,15 @@ Folders whose name starts with `_` (like `wallpapers\_todos`) are work folders a
 - `build.py` holds one function per scene (masks, coordinates, effects). Run `python -I build.py beach` to rebuild one
   scene, or with no argument to rebuild all of them. Debug overlays of the masks go to `tools\_out\`.
 - `dials\` holds the sources of the wallpapers that grew out of the smartwatch dials (Pixel Carte, Course du Soleil,
-  Planétarium, Wortuhr, Calendrier). `python -I tools\dials\assemble.py` writes them to `wallpapers\animated\mocha-<name>\index.html` and
+  Planétarium, Wortuhr, Calendrier). `python -I tools\dials\assemble.py` writes them to `wallpapers\uhren\mocha-<name>\index.html` and
   embeds the world land mask; `sh tools/dials/shot.sh <name> out.png "?t=2026-06-21T20:00"` takes a 2560x1440 headless
   Edge screenshot. These pages take home from `?loc=lat,lon` (set in the tray under *Location…*), else the main city of the
   Windows time zone.
+- `desk\` builds the desktop clock wallpapers (Abfahrt, Kreidetafel, Terminal, Zeithimmel, Diorama, Bücherregal) from the drafts in
+  `wallpapers\_entwuerfe\desktop` (`core.js` plus one section of `keep.js` each), so edit the drafts and run
+  `python -I tools\desk\build.py [name]`. Each page gets the iCal parser of Calendrier (appointments from *Calendars…*,
+  calendar names from `X-WR-CALNAME`) and the same home rule; `?demo=1` shows the sample appointments of the drafts.
+  Previews: `sh tools/dials/shot.sh <name> out.png "?demo=1"`, scaled to 640x360.
 - `bake\` bakes light for 3D scenes with Blender (Cycles). This is used by Mocha Odyssey Baked: sun shadows for 16
   hours of the day, sky visibility and night light from lamps and windows. Steps:
   1. Start `bake\serve.py` (or the `bake-server` launch entry) and open

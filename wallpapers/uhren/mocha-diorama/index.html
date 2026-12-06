@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>Mocha Diorama</title>
+<style>html,body{margin:0;height:100%;background:#11111b;overflow:hidden}canvas{position:fixed;display:block}</style>
+</head><body><canvas id="c"></canvas>
+<script>
+// Mocha Diorama – built by tools/desk/build.py from wallpapers/_entwuerfe/desktop (edit there, then rebuild).
+// Ein kleines Zimmer als Puppenhaus-Schnitt. Das Fenster geht nach Süden und zeigt den echten Himmel: die Sonne, wo sie gerade steht, die Dämmerung, nachts den Mond in seiner Phase und die Sterne. Das Licht fällt als Fleck auf den Boden und wandert mit, nach Sonnenuntergang geht die Bogenlampe über dem Lesesessel an. An der Wand hängen Abreißkalender und Uhr, auf dem Bildschirm steht der nächste Termin.
+// Zeigt: Uhrzeit (Wanduhr und digital) · Datum · nächster Termin · echter Himmel im Südfenster: Sonne, Mond mit Phase, Sterne · Sonnenstand als Lichtfleck · Tageslicht
+// Termine: Tray > Calendars… (geheime iCal-Adressen). Test: ?t=2026-12-08T09:40 oder ?speed=600 ; ?loc=48.16,10.80 ; ?demo=1 ; #view=x,y,w,h
+// Gemeinsame Bausteine der Desktop-Uhr-Entwürfe: Paletten, Testuhr, Heimatort, Sonne/Mond, Feiertage, Beispieltermine.
+// Test: ?t=2026-12-06T14:37 oder ?speed=600 ; ?loc=48.16,10.80 ; ?lang=fr
+'use strict';
+const W=2560,H=1440,TAU=Math.PI*2,D2R=Math.PI/180;
+const PAL={
+ mocha:{rosewater:'#f5e0dc',flamingo:'#f2cdcd',pink:'#f5c2e7',mauve:'#cba6f7',red:'#f38ba8',maroon:'#eba0ac',peach:'#fab387',
+  yellow:'#f9e2af',green:'#a6e3a1',teal:'#94e2d5',sky:'#89dceb',sapphire:'#74c7ec',blue:'#89b4fa',lavender:'#b4befe',text:'#cdd6f4',
+  sub1:'#bac2de',sub0:'#a6adc8',ov2:'#9399b2',ov1:'#7f849c',ov0:'#6c7086',s2:'#585b70',s1:'#45475a',s0:'#313244',base:'#1e1e2e',mantle:'#181825',crust:'#11111b'},
+ frappe:{rosewater:'#f2d5cf',flamingo:'#eebebe',pink:'#f4b8e4',mauve:'#ca9ee6',red:'#e78284',maroon:'#ea999c',peach:'#ef9f76',
+  yellow:'#e5c890',green:'#a6d189',teal:'#81c8be',sky:'#99d1db',sapphire:'#85c1dc',blue:'#8caaee',lavender:'#babbf1',text:'#c6d0f5',
+  sub1:'#b5bfe2',sub0:'#a5adce',ov2:'#949cbb',ov1:'#838ba7',ov0:'#737994',s2:'#626880',s1:'#51576d',s0:'#414559',base:'#303446',mantle:'#292c3c',crust:'#232634'}};
+const qs=new URLSearchParams(location.search);
+const SPEED=+qs.get('speed')||1,T0=qs.get('t')?new Date(qs.get('t')).getTime():Date.now(),R0=performance.now();
+// the system clock, so the time stays right after sleep; ?t / ?speed run a test clock from performance.now()
+const TEST=qs.has('t')||SPEED!=1,nowMs=()=>TEST?T0+(performance.now()-R0)*SPEED:Date.now();
+// home: ?loc=lat,lon (the app passes the setting from Tray > Location), else the main city of the time zone
+const TZL={'Europe/Berlin':[52.52,13.40],'Europe/Vienna':[48.21,16.37],'Europe/Zurich':[47.38,8.54],'Europe/Paris':[48.86,2.35],'Europe/London':[51.51,-.13],
+ 'Europe/Madrid':[40.42,-3.70],'Europe/Lisbon':[38.72,-9.14],'Europe/Rome':[41.90,12.50],'Europe/Amsterdam':[52.37,4.90],'Europe/Brussels':[50.85,4.35],
+ 'Europe/Copenhagen':[55.68,12.57],'Europe/Stockholm':[59.33,18.07],'Europe/Oslo':[59.91,10.75],'Europe/Helsinki':[60.17,24.94],'Europe/Warsaw':[52.23,21.01],
+ 'Europe/Prague':[50.08,14.44],'Europe/Budapest':[47.50,19.04],'Europe/Athens':[37.98,23.73],'Europe/Istanbul':[41.01,28.98],'Europe/Moscow':[55.76,37.62],
+ 'Europe/Kiev':[50.45,30.52],'Europe/Kyiv':[50.45,30.52],'Europe/Dublin':[53.35,-6.26],'Atlantic/Reykjavik':[64.15,-21.94],'America/New_York':[40.71,-74.01],
+ 'America/Chicago':[41.88,-87.63],'America/Denver':[39.74,-104.99],'America/Phoenix':[33.45,-112.07],'America/Los_Angeles':[34.05,-118.24],'America/Toronto':[43.65,-79.38],
+ 'America/Vancouver':[49.28,-123.12],'America/Mexico_City':[19.43,-99.13],'America/Sao_Paulo':[-23.55,-46.63],'America/Argentina/Buenos_Aires':[-34.60,-58.38],
+ 'America/Bogota':[4.71,-74.07],'America/Lima':[-12.05,-77.04],'America/Santiago':[-33.45,-70.67],'America/Anchorage':[61.22,-149.90],'Pacific/Honolulu':[21.31,-157.86],
+ 'Africa/Cairo':[30.04,31.24],'Africa/Lagos':[6.52,3.38],'Africa/Nairobi':[-1.29,36.82],'Africa/Johannesburg':[-26.20,28.05],'Africa/Casablanca':[33.57,-7.59],
+ 'Asia/Dubai':[25.20,55.27],'Asia/Kolkata':[28.61,77.21],'Asia/Calcutta':[28.61,77.21],'Asia/Shanghai':[31.23,121.47],'Asia/Hong_Kong':[22.32,114.17],
+ 'Asia/Singapore':[1.35,103.82],'Asia/Tokyo':[35.68,139.69],'Asia/Seoul':[37.57,126.98],'Asia/Bangkok':[13.76,100.50],'Asia/Jakarta':[-6.21,106.85],
+ 'Asia/Jerusalem':[31.77,35.21],'Asia/Tehran':[35.69,51.39],'Asia/Karachi':[24.86,67.01],'Australia/Sydney':[-33.87,151.21],'Australia/Melbourne':[-37.81,144.96],
+ 'Australia/Brisbane':[-27.47,153.03],'Australia/Perth':[-31.95,115.86],'Pacific/Auckland':[-36.85,174.76]};
+const LOC=(()=>{const q=(qs.get('loc')||'').split(',').map(Number);if(q.length==2&&q.every(isFinite))return q;const z=Intl.DateTimeFormat().resolvedOptions().timeZone;return TZL[z]||[45,-new Date().getTimezoneOffset()/4]})();
+const LOCALE=qs.get('lang')||'de';
+const SANS='"Segoe UI Variable Display","Segoe UI",sans-serif',TXT='"Segoe UI",sans-serif',SERIF='Georgia,"Times New Roman",serif',MONO='"Cascadia Mono",Consolas,monospace';
+
+// ---------- colour and text ----------
+const hex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const rgba=(h,a)=>{const A=hex(h);return `rgba(${A[0]},${A[1]},${A[2]},${a})`};
+const mix=(a,b,t)=>{const A=hex(a),B=hex(b);return '#'+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,'0')).join('')};
+const F=(w,s,f=SANS)=>`${w} ${s}px ${f}`;
+function T(g,s,x,y,font,col,al='left',bl='alphabetic'){g.font=font;g.fillStyle=col;g.textAlign=al;g.textBaseline=bl;g.fillText(s,x,y)}
+function spaced(g,s,x,y,font,col,sp,al='left'){g.font=font;g.fillStyle=col;g.textBaseline='alphabetic';g.textAlign='left';
+ let w=0;for(const c of s)w+=g.measureText(c).width+sp;w-=sp;let cx=al=='center'?x-w/2:al=='right'?x-w:x;
+ for(const c of s){g.fillText(c,cx,y);cx+=g.measureText(c).width+sp}}
+const off=(w=W,h=H)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+function cached(st,name,key,build){if(st[name+'_k']!==key){st[name]=build();st[name+'_k']=key}return st[name]}
+function rrect(g,x,y,w,h,r){g.beginPath();g.roundRect(x,y,w,h,r)}
+function bgRadial(g,P,cx=W/2,cy=H/2,a=P.base,b=P.crust){const q=g.createRadialGradient(cx,cy,80,cx,cy,1700);q.addColorStop(0,a);q.addColorStop(1,b);g.fillStyle=q;g.fillRect(0,0,W,H)}
+function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const nf=(v,d=0)=>v.toLocaleString(LOCALE,{minimumFractionDigits:d,maximumFractionDigits:d});
+
+// ---------- dates ----------
+const fmtHM=new Intl.DateTimeFormat(LOCALE,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const fmtHMutc=new Intl.DateTimeFormat(LOCALE,{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'UTC'});
+const fmtHMSutc=new Intl.DateTimeFormat(LOCALE,{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZone:'UTC'});
+const fmtDate=new Intl.DateTimeFormat(LOCALE,{weekday:'long',day:'numeric',month:'long'});
+const fmtDateY=new Intl.DateTimeFormat(LOCALE,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const fmtWd=new Intl.DateTimeFormat(LOCALE,{weekday:'short'}),fmtWdL=new Intl.DateTimeFormat(LOCALE,{weekday:'long'});
+const fmtDM=new Intl.DateTimeFormat(LOCALE,{day:'numeric',month:'short'}),fmtMon=new Intl.DateTimeFormat(LOCALE,{month:'short'});
+const fmtMonL=new Intl.DateTimeFormat(LOCALE,{month:'long'}),fmtWdDM=new Intl.DateTimeFormat(LOCALE,{weekday:'short',day:'numeric',month:'short'});
+const hm=ms=>ms==null?'–':fmtHM.format(new Date(ms));
+const dayStart=ms=>{const d=new Date(ms);return new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime()};
+const nextDay=day=>{const d=new Date(day);return new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getTime()};
+const dayFrac=ms=>{const a=dayStart(ms);return (ms-a)/(nextDay(a)-a)};
+const dkey=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+const doy=ms=>{const d=new Date(ms);return Math.round((dayStart(ms)-new Date(d.getFullYear(),0,1).getTime())/864e5)+1};
+const yearDays=y=>(y%4==0&&y%100!=0)||y%400==0?366:365;
+function isoWeek(ms){const d=new Date(ms),t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));const wd=t.getUTCDay()||7;
+ t.setUTCDate(t.getUTCDate()+4-wd);const y0=Date.UTC(t.getUTCFullYear(),0,1);return Math.ceil(((t-y0)/864e5+1)/7)}
+function dur(ms){const m=Math.round(ms/6e4);if(m<60)return m+' min';const h=Math.floor(m/60),mm=m%60;
+ if(h<48)return h+' h'+(mm?' '+mm+' min':'');return Math.round(ms/864e5)+' Tage'}
+function inDays(ms,now){const n=Math.round((dayStart(ms)-dayStart(now))/864e5);return n==0?'heute':n==1?'morgen':'in '+n+' Tagen'}
+const roman=n=>{let s='';for(const [v,r] of [[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']])while(n>=v){s+=r;n-=v}return s};
+
+// ---------- sun and moon (low precision, a minute or so) ----------
+const DJ=ms=>ms/864e5-10957.5;
+const wrapPi=a=>{a=(a+Math.PI)%TAU;if(a<0)a+=TAU;return a-Math.PI};
+function sunEq(ms){const d=DJ(ms),g=(357.529+.98560028*d)*D2R,q=280.459+.98564736*d;
+ const L=(q+1.915*Math.sin(g)+.020*Math.sin(2*g))*D2R,e=(23.439-3.6e-7*d)*D2R;
+ const ra=Math.atan2(Math.cos(e)*Math.sin(L),Math.cos(L)),dec=Math.asin(Math.sin(e)*Math.sin(L));
+ return {ra,dec,lon:((L%TAU)+TAU)%TAU,eqt:wrapPi(q*D2R-ra)/D2R*4,dist:1.00014-.01671*Math.cos(g)-.00014*Math.cos(2*g)}}
+const lst=(ms,lon=LOC[1])=>(280.46061837+360.98564736629*DJ(ms))*D2R+lon*D2R;
+function altaz(ra,dec,ms){const Hh=lst(ms)-ra,la=LOC[0]*D2R;
+ const alt=Math.asin(Math.sin(la)*Math.sin(dec)+Math.cos(la)*Math.cos(dec)*Math.cos(Hh));
+ const az=Math.atan2(Math.sin(Hh),Math.cos(Hh)*Math.sin(la)-Math.tan(dec)*Math.cos(la))+Math.PI;return {alt,az:az%TAU}}
+const sunAA=ms=>{const s=sunEq(ms);return altaz(s.ra,s.dec,ms)};
+function moonEq(ms){const d=DJ(ms),L=(218.316+13.176396*d)*D2R,M=(134.963+13.064993*d)*D2R,Fm=(93.272+13.229350*d)*D2R;
+ const D=(297.850+12.190749*d)*D2R;
+ const lon=L+(6.289*Math.sin(M)+1.274*Math.sin(2*D-M)+.658*Math.sin(2*D)+.214*Math.sin(2*M)-.186*Math.sin((357.529+.98560028*d)*D2R))*D2R;
+ const lat=5.128*D2R*Math.sin(Fm),e=23.439*D2R;
+ const ra=Math.atan2(Math.sin(lon)*Math.cos(e)-Math.tan(lat)*Math.sin(e),Math.cos(lon)),dec=Math.asin(Math.sin(lat)*Math.cos(e)+Math.cos(lat)*Math.sin(e)*Math.sin(lon));
+ return {ra,dec,lon:((lon%TAU)+TAU)%TAU,dist:385001-20905*Math.cos(M)}}
+const moonAA=ms=>{const m=moonEq(ms);return altaz(m.ra,m.dec,ms)};
+const elong=ms=>((moonEq(ms).lon-sunEq(ms).lon)%TAU+TAU)%TAU;
+function moonInfo(ms){const e=elong(ms);return {e,illum:(1-Math.cos(e))/2,age:e/TAU*29.530588853}}
+function nextPhase(ms,target,dir=1){const f=x=>wrapPi(elong(x)-target);let t=ms,a=f(t);
+ for(let i=0;i<140;i++){const t2=t+dir*6*36e5,b=f(t2);const up=dir>0?(a<0&&b>=0):(a>=0&&b<0);
+  if(up&&Math.abs(b-a)<Math.PI){let lo=Math.min(t,t2),hi=Math.max(t,t2);for(let k=0;k<30;k++){const m=(lo+hi)/2;if(f(m)<0)lo=m;else hi=m}return hi}t=t2;a=b}return null}
+function phaseName(e){const f=e/TAU;return f<.03||f>.97?'Neumond':f<.22?'Zunehmende Sichel':f<.28?'Erstes Viertel':f<.47?'Zunehmender Mond':
+ f<.53?'Vollmond':f<.72?'Abnehmender Mond':f<.78?'Letztes Viertel':'Abnehmende Sichel'}
+const SC={};
+// rise, set and twilights of one local day, analytic from the transit (c = civil, n = nautical, a = astronomical)
+function sunTimes(day){const k=day+'|'+LOC;if(SC[k])return SC[k];
+ let t=day+12*36e5;for(let i=0;i<3;i++){const s=sunEq(t);t-=wrapPi(lst(t)-s.ra)/TAU*864e5}
+ const s=sunEq(t),la=LOC[0]*D2R,r={transit:t,dec:s.dec,eqt:s.eqt};
+ for(const [n,h] of [['',-.833],['c',-6],['n',-12],['a',-18]]){
+  const c=(Math.sin(h*D2R)-Math.sin(la)*Math.sin(s.dec))/(Math.cos(la)*Math.cos(s.dec));
+  if(c<-1||c>1){r[n+'rise']=r[n+'set']=null;r[n+'polar']=c<-1?'day':'night'}
+  else{const H0=Math.acos(c)/TAU*864e5;r[n+'rise']=t-H0;r[n+'set']=t+H0}}
+ r.len=r.rise!=null?r.set-r.rise:(r.polar=='day'?864e5:0);return SC[k]=r}
+function moonTimes(day){const k='m'+day;if(SC[k])return SC[k];const h0=.125*D2R,end=nextDay(day);let rise=null,set=null,t0=day,a0=moonAA(day).alt-h0;
+ for(let t=day+6e5;t<=end;t+=6e5){const a=moonAA(t).alt-h0;if(a0<0&&a>=0&&rise==null)rise=t-6e5*a/(a-a0);if(a0>=0&&a<0&&set==null)set=t-6e5*a/(a-a0);a0=a}
+ return SC[k]={rise,set}}
+// next solstice or equinox after ms
+function nextSeason(ms){const s0=sunEq(ms).lon,k=Math.floor(s0/(Math.PI/2))+1,tgt=(k%4)*Math.PI/2;
+ const f=x=>wrapPi(sunEq(x).lon-tgt);let lo=ms,hi=ms;while(f(hi)<0)hi+=864e5;for(let i=0;i<40;i++){const m=(lo+hi)/2;if(f(m)<0)lo=m;else hi=m}
+ return {t:hi,i:k%4,name:['Frühlingsanfang','Sommersonnenwende','Herbstanfang','Wintersonnenwende'][k%4],season:['Winter','Frühling','Sommer','Herbst'][k%4]}}
+function prevSeason(ms){let t=ms-100*864e5,s=nextSeason(t);while(true){const n=nextSeason(s.t+36e5);if(n.t>ms)return s;s=n}}
+const DIRS=['N','NNO','NO','ONO','O','OSO','SO','SSO','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+const dirName=az=>DIRS[Math.round(az/D2R/22.5)%16];
+// sky colour for a sun altitude in degrees
+function skyCol(P,alt){const S=[[-90,P.crust],[-18,P.crust],[-12,mix(P.crust,P.blue,.2)],[-6,mix(P.base,P.mauve,.42)],[-1,mix(P.peach,P.red,.35)],
+ [4,mix(P.peach,P.rosewater,.5)],[12,mix(P.lavender,P.rosewater,.45)],[25,mix(P.sky,P.lavender,.45)],[90,mix(P.sky,P.blue,.25)]];
+ for(let i=1;i<S.length;i++)if(alt<=S[i][0]){const [a,c]=S[i-1],[b,d]=S[i];return mix(c,d,(alt-a)/(b-a))}return P.sky}
+
+// ---------- holidays (Bavaria) and special days ----------
+function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),
+ h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),n=h+l-7*m+114;return new Date(y,Math.floor(n/31)-1,n%31+1)}
+const HC={};
+function holidays(y){if(HC[y])return HC[y];const H={},E=easter(y),add=(m,d,n,free)=>{H[dkey(new Date(y,m,d).getTime())]={n,free}};
+ const ae=(o,n,free)=>add(E.getMonth(),E.getDate()+o,n,free);
+ add(0,1,'Neujahr',1);add(0,6,'Heilige Drei Könige',1);ae(-2,'Karfreitag',1);ae(0,'Ostersonntag',0);ae(1,'Ostermontag',1);add(4,1,'Tag der Arbeit',1);
+ ae(39,'Christi Himmelfahrt',1);ae(49,'Pfingstsonntag',0);ae(50,'Pfingstmontag',1);ae(60,'Fronleichnam',1);add(7,15,'Mariä Himmelfahrt',1);
+ add(9,3,'Tag der Deutschen Einheit',1);add(10,1,'Allerheiligen',1);add(11,6,'Nikolaus',0);add(11,24,'Heiligabend',0);add(11,25,'1. Weihnachtstag',1);
+ add(11,26,'2. Weihnachtstag',1);add(11,31,'Silvester',0);
+ const x=new Date(y,11,24);const a4=24-x.getDay();for(let i=0;i<4;i++){const k=dkey(new Date(y,11,a4-7*i).getTime());const n=(4-i)+'. Advent';H[k]=H[k]?{n:H[k].n+' · '+n,free:H[k].free}:{n,free:0}}
+ return HC[y]=H}
+const holiday=ms=>holidays(new Date(ms).getFullYear())[dkey(ms)];
+function nextHolidays(ms,n=3,freeOnly=false){const out=[];let d=nextDay(dayStart(ms));for(let i=0;i<400&&out.length<n;i++){const h=holiday(d);if(h&&(!freeOnly||h.free))out.push({t:d,...h});d=nextDay(d)}return out}
+
+// ---------- calendars: sample events (the real ones come from Tray > Calendars…) ----------
+const CALS=[{n:'Arbeit',c:'blue'},{n:'Privat',c:'mauve'},{n:'Familie',c:'peach'},{n:'Sport',c:'green'}];
+let NOCAL=false;   // true in a finished wallpaper when no calendar is configured
+const TITLES=[['Team-Runde','Sprint-Review','Kundentermin','1:1 mit Lea','Planung Q1','Workshop','Architektur-Sync','Budgetrunde'],
+ ['Zahnarzt','Friseur','Kino','Essen mit Tom','Werkstatt','Bücherei','Konzert'],['Elternabend','Oma besuchen','Kindergeburtstag','Familienessen','Adventskaffee'],
+ ['Laufen','Yoga','Schwimmen','Klettern']];
+const EVC={};
+function demoEventsOn(day){const k=dkey(day);if(EVC[k])return EVC[k];const d=new Date(day),r=mulberry(d.getFullYear()*1000+d.getMonth()*40+d.getDate()),wd=d.getDay(),out=[];
+ const pick=a=>a[Math.floor(r()*a.length)];
+ const mk=(h,min,cal)=>{const s=new Date(d.getFullYear(),d.getMonth(),d.getDate(),Math.floor(h),Math.round(h%1*60)).getTime();out.push({s,e:s+min*6e4,cal,title:pick(TITLES[cal])})};
+ if(wd>=1&&wd<=5&&!(holiday(day)||{}).free){let h=8.5+Math.floor(r()*4)*.25;const n=2+Math.floor(r()*2);
+  for(let i=0;i<n&&h<17;i++){const m=pick([30,45,60,90]);mk(h,m,0);h+=m/60+.75+Math.floor(r()*8)*.25}
+  if(r()<.6)mk(18+Math.floor(r()*5)*.25,pick([60,90]),r()<.5?3:1)}
+ else{let h=10+Math.floor(r()*4)*.5;const n=1+Math.floor(r()*2);for(let i=0;i<n;i++){const m=pick([60,90,120]);mk(h,m,pick([1,2,3]));h+=m/60+2+r()*2}}
+ return EVC[k]=out.sort((a,b)=>a.s-b.s)}
+
+// ---------- a small moon disc for any elongation ----------
+function moonPoly(g,x,y,r,e){const s=e<Math.PI?1:-1,k=Math.cos(e);g.beginPath();
+ for(let i=0;i<=40;i++){const yy=-r+2*r*i/40,w=Math.sqrt(Math.max(0,r*r-yy*yy));g.lineTo(x+s*w,y+yy)}
+ for(let i=40;i>=0;i--){const yy=-r+2*r*i/40,w=Math.sqrt(Math.max(0,r*r-yy*yy));g.lineTo(x+s*k*w,y+yy)}g.closePath()}
+function miniMoon(g,x,y,r,e,lit,dark){g.beginPath();g.arc(x,y,r,0,TAU);g.fillStyle=dark;g.fill();moonPoly(g,x,y,r,e);g.fillStyle=lit;g.fill()}
+
+// ---------- bright stars: name, RA in hours, Dec in degrees, magnitude ----------
+const STARS=Object.fromEntries([['Polaris',2.53,89.26,2.0],['Dubhe',11.06,61.75,1.8],['Merak',11.03,56.38,2.3],['Phecda',11.90,53.69,2.4],['Megrez',12.26,57.03,3.3],
+ ['Alioth',12.90,55.96,1.8],['Mizar',13.40,54.93,2.2],['Alkaid',13.79,49.31,1.9],['Kochab',14.85,74.16,2.1],['Pherkad',15.35,71.83,3.0],['Yildun',17.54,86.59,4.4],
+ ['EpsUMi',16.77,82.04,4.2],['ZetaUMi',15.73,77.79,4.3],['Caph',0.15,59.15,2.3],['Schedar',0.68,56.54,2.2],['GamCas',0.95,60.72,2.2],['Ruchbah',1.43,60.24,2.7],['Segin',1.91,63.67,3.4],
+ ['Deneb',20.69,45.28,1.25],['Sadr',20.37,40.26,2.2],['Gienah',20.77,33.97,2.5],['DelCyg',19.75,45.13,2.9],['Albireo',19.51,27.96,3.1],
+ ['Wega',18.62,38.78,0.0],['Sheliak',18.83,33.36,3.5],['Sulafat',18.98,32.69,3.3],['Altair',19.85,8.87,0.8],['Tarazed',19.77,10.61,2.7],['Alshain',19.92,6.41,3.7],
+ ['Markab',23.08,15.21,2.5],['Scheat',23.06,28.08,2.4],['Algenib',0.22,15.18,2.8],['Alpheratz',0.14,29.09,2.1],['Mirach',1.16,35.62,2.1],['Almach',2.07,42.33,2.1],
+ ['Mirfak',3.41,49.86,1.8],['Algol',3.14,40.96,2.1],['DelPer',3.72,47.79,3.0],['EpsPer',3.96,40.01,2.9],
+ ['Kapella',5.28,46.00,0.1],['Menkalinan',6.00,44.95,1.9],['ThetaAur',6.00,37.21,2.6],['Elnath',5.44,28.61,1.65],['Hassaleh',4.95,33.17,2.7],
+ ['Aldebaran',4.60,16.51,0.85],['Plejaden',3.79,24.11,1.6],['ZetaTau',5.63,21.14,3.0],['Ain',4.48,19.18,3.5],['GamTau',4.33,15.63,3.6],
+ ['Beteigeuze',5.92,7.41,0.5],['Rigel',5.24,-8.20,0.1],['Bellatrix',5.42,6.35,1.6],['Mintaka',5.53,-0.30,2.2],['Alnilam',5.60,-1.20,1.7],['Alnitak',5.68,-1.94,1.8],['Saiph',5.80,-9.67,2.1],['Meissa',5.59,9.93,3.4],
+ ['Sirius',6.75,-16.72,-1.46],['Mirzam',6.38,-17.96,2.0],['Adhara',6.98,-28.97,1.5],['Wezen',7.14,-26.39,1.8],['Aludra',7.40,-29.30,2.4],['Prokyon',7.66,5.22,0.4],['Gomeisa',7.45,8.29,2.9],
+ ['Kastor',7.58,31.89,1.6],['Pollux',7.76,28.03,1.15],['Alhena',6.63,16.40,1.9],['Mebsuta',6.73,25.13,3.0],['Tejat',6.38,22.51,2.9],['Wasat',7.34,21.98,3.5],
+ ['Regulus',10.14,11.97,1.35],['Algieba',10.33,19.84,2.0],['Denebola',11.82,14.57,2.1],['Zosma',11.24,20.52,2.6],['Chertan',11.24,15.43,3.3],['Adhafera',10.28,23.42,3.4],['Rasalas',9.88,26.01,3.9],['EtaLeo',10.12,16.76,3.5],
+ ['Arktur',14.26,19.18,-0.05],['Izar',14.75,27.07,2.4],['Muphrid',13.91,18.40,2.7],['Seginus',14.53,38.31,3.0],['Nekkar',15.03,40.39,3.5],['DelBoo',15.26,33.31,3.5],
+ ['Spica',13.42,-11.16,1.0],['Gemma',15.58,26.71,2.2],['Antares',16.49,-26.43,1.0],['Fomalhaut',22.96,-29.62,1.2],['Diphda',0.73,-17.99,2.0],['Menkar',3.04,4.09,2.5],
+ ['Hamal',2.12,23.46,2.0],['Sheratan',1.91,20.81,2.6],['Rasalhague',17.58,12.56,2.1],['Eltanin',17.94,51.49,2.2],['Rastaban',17.51,52.30,2.8],['Thuban',14.07,64.38,3.7]]
+ .map(([n,ra,dec,m])=>[n,{n,ra:ra*15*D2R,dec:dec*D2R,m}]));
+const NAMED=['Polaris','Dubhe','Wega','Deneb','Altair','Kapella','Aldebaran','Beteigeuze','Rigel','Sirius','Prokyon','Kastor','Pollux','Regulus','Arktur','Spica','Antares','Fomalhaut','Mirfak','Algol','Plejaden','Denebola','Gemma','Hamal'];
+const FIG=[['Großer Wagen',[['Dubhe','Merak'],['Merak','Phecda'],['Phecda','Megrez'],['Megrez','Dubhe'],['Megrez','Alioth'],['Alioth','Mizar'],['Mizar','Alkaid']]],
+ ['Kleiner Wagen',[['Polaris','Yildun'],['Yildun','EpsUMi'],['EpsUMi','ZetaUMi'],['ZetaUMi','Kochab'],['Kochab','Pherkad']]],
+ ['Kassiopeia',[['Caph','Schedar'],['Schedar','GamCas'],['GamCas','Ruchbah'],['Ruchbah','Segin']]],['Schwan',[['Deneb','Sadr'],['Sadr','Albireo'],['DelCyg','Sadr'],['Sadr','Gienah']]],
+ ['Leier',[['Wega','Sheliak'],['Sheliak','Sulafat'],['Sulafat','Wega']]],['Adler',[['Tarazed','Altair'],['Altair','Alshain']]],
+ ['Pegasus',[['Markab','Scheat'],['Scheat','Alpheratz'],['Alpheratz','Algenib'],['Algenib','Markab']]],['Andromeda',[['Alpheratz','Mirach'],['Mirach','Almach']]],
+ ['Perseus',[['Algol','Mirfak'],['Mirfak','DelPer'],['Mirfak','EpsPer']]],['Fuhrmann',[['Kapella','Menkalinan'],['Menkalinan','ThetaAur'],['ThetaAur','Elnath'],['Elnath','Hassaleh'],['Hassaleh','Kapella']]],
+ ['Stier',[['ZetaTau','Aldebaran'],['Aldebaran','GamTau'],['GamTau','Ain'],['Ain','Elnath']]],
+ ['Orion',[['Beteigeuze','Alnitak'],['Alnitak','Saiph'],['Bellatrix','Mintaka'],['Mintaka','Rigel'],['Mintaka','Alnilam'],['Alnilam','Alnitak'],['Beteigeuze','Meissa'],['Meissa','Bellatrix']]],
+ ['Großer Hund',[['Sirius','Mirzam'],['Sirius','Wezen'],['Wezen','Adhara'],['Wezen','Aludra']]],['Kleiner Hund',[['Prokyon','Gomeisa']]],
+ ['Zwillinge',[['Kastor','Mebsuta'],['Mebsuta','Tejat'],['Pollux','Wasat'],['Wasat','Alhena'],['Kastor','Pollux']]],
+ ['Löwe',[['Regulus','EtaLeo'],['EtaLeo','Algieba'],['Algieba','Adhafera'],['Adhafera','Rasalas'],['Algieba','Zosma'],['Zosma','Denebola'],['Denebola','Chertan'],['Chertan','Regulus'],['Zosma','Chertan']]],
+ ['Bärenhüter',[['Arktur','Izar'],['Izar','DelBoo'],['DelBoo','Nekkar'],['Nekkar','Seginus'],['Seginus','Arktur'],['Arktur','Muphrid']]],['Drache',[['Eltanin','Rastaban']]]];
+const starAA=(s,ms)=>altaz(s.ra,s.dec,ms);
+
+// ---------- more type and drawing helpers ----------
+const HAND='"Segoe Print","Comic Sans MS",cursive',TYPE='"Courier New",Courier,monospace',SCRIPT='"Segoe Script","Segoe Print",cursive';
+function wrapText(g,s,x,y,maxW,lh){const words=s.split(' ');let line='',n=0;for(const w of words){const t=line?line+' '+w:w;if(g.measureText(t).width>maxW&&line){g.fillText(line,x,y+n*lh);n++;line=w}else line=t}if(line)g.fillText(line,x,y+n*lh);return n+1}
+const SEG7={0:'abcdef',1:'bc',2:'abged',3:'abgcd',4:'fgbc',5:'afgcd',6:'afgedc',7:'abc',8:'abcdefg',9:'abfgcd',' ':'','-':'g'};
+// a seven-segment digit in a w x h box; ghost draws the unlit segments faintly
+function seg7(g,x,y,w,h,ch,col,ghost,t=w*.16){const on=SEG7[ch]||'',hh=h/2,s=t/2,P_={a:[[x+s,y],[x+w-s,y]],g:[[x+s,y+hh],[x+w-s,y+hh]],d:[[x+s,y+h],[x+w-s,y+h]],
+ f:[[x,y+s],[x,y+hh-s]],b:[[x+w,y+s],[x+w,y+hh-s]],e:[[x,y+hh+s],[x,y+h-s]],c:[[x+w,y+hh+s],[x+w,y+h-s]]};
+ for(const k of 'abcdefg'){const [[x1,y1],[x2,y2]]=P_[k],hz=y1==y2,lit=on.includes(k);if(!lit&&!ghost)continue;g.beginPath();
+  if(hz){g.moveTo(x1+s*.3,y1);g.lineTo(x1+s,y1-s);g.lineTo(x2-s,y2-s);g.lineTo(x2-s*.3,y2);g.lineTo(x2-s,y2+s);g.lineTo(x1+s,y1+s)}
+  else{g.moveTo(x1,y1+s*.3);g.lineTo(x1+s,y1+s);g.lineTo(x2+s,y2-s);g.lineTo(x2,y2-s*.3);g.lineTo(x2-s,y2-s);g.lineTo(x1-s,y1+s)}
+  g.closePath();g.fillStyle=lit?col:ghost;g.fill()}}
+function shadowed(g,blur,dy,fn){g.save();g.shadowColor='rgba(0,0,0,.5)';g.shadowBlur=blur;g.shadowOffsetY=dy;fn();g.restore()}
+
+const DESIGNS=[];const def=o=>DESIGNS.push(o);
+
+const dim=(y,m)=>new Date(y,m+1,0).getDate();
+const dayKey=d=>d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate();
+// ---------- iCal: parse VEVENTs and expand repeating ones ----------
+function tzOffset(tz,ms){const o={};new Intl.DateTimeFormat('en-US',{timeZone:tz,hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',second:'numeric'})
+ .formatToParts(new Date(ms)).forEach(p=>o[p.type]=+p.value);return Date.UTC(o.year,o.month-1,o.day,o.hour%24,o.minute,o.second)-Math.floor(ms/1000)*1000}
+function zoned(y,mo,d,h,mi,s,tz){const g=Date.UTC(y,mo,d,h,mi,s);try{const o1=tzOffset(tz,g),o2=tzOffset(tz,g-o1);return new Date(g-o2)}catch(e){return new Date(y,mo,d,h,mi,s)}}
+// -> {date, allDay}
+function icsDate(v,params){const m=v.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?/);if(!m)return null;const [,y,mo,d,h,mi,s,z]=m;
+ if(!h||/VALUE=DATE(?!-)/.test(params))return {date:new Date(+y,mo-1,+d),allDay:true};
+ if(z)return {date:new Date(Date.UTC(+y,mo-1,+d,+h,+mi,+s)),allDay:false};
+ const tz=(params.match(/TZID=("?)([^;:"]+)\1/)||[])[2];return {date:tz?zoned(+y,mo-1,+d,+h,+mi,+s,tz):new Date(+y,mo-1,+d,+h,+mi,+s),allDay:false}}
+function durMs(v){const m=v.match(/^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?/);if(!m)return 0;
+ return (m[1]=='-'?-1:1)*((+m[2]||0)*6048e5+(+m[3]||0)*864e5+(+m[4]||0)*36e5+(+m[5]||0)*6e4+(+m[6]||0)*1e3)}
+const unesc=s=>s.replace(/\\n/gi,' ').replace(/\\([,;\\])/g,'$1');
+function parseICS(text,cal){const out=[];let ev=null;
+ for(const line of text.replace(/\r?\n[ \t]/g,'').split(/\r?\n/)){
+  if(line=='BEGIN:VEVENT'){ev={cal,ex:new Set(),summary:''};continue}
+  if(line=='END:VEVENT'){if(ev&&ev.start&&ev.status!='CANCELLED'){const s=ev.start.date;ev.dur=ev.end?ev.end.date-s:ev.durMs!=null?ev.durMs:ev.start.allDay?864e5:0;out.push(ev)}ev=null;continue}
+  if(!ev)continue;const i=line.indexOf(':');if(i<0)continue;const head=line.slice(0,i),val=line.slice(i+1),k=head.split(';')[0].toUpperCase(),params=head.slice(k.length);
+  if(k=='DTSTART')ev.start=icsDate(val,params);else if(k=='DTEND')ev.end=icsDate(val,params);else if(k=='DURATION')ev.durMs=durMs(val);
+  else if(k=='SUMMARY')ev.summary=unesc(val);else if(k=='UID')ev.uid=val;else if(k=='STATUS')ev.status=val.toUpperCase();
+  else if(k=='RRULE')ev.rrule=Object.fromEntries(val.split(';').map(p=>p.split('=')));
+  else if(k=='EXDATE')val.split(',').forEach(v=>{const d=icsDate(v,params);if(d)ev.ex.add(d.allDay?dayKey(d.date):d.date.getTime())});
+  else if(k=='RECURRENCE-ID'){const d=icsDate(val,params);if(d)ev.rid=d.allDay?dayKey(d.date):d.date.getTime()}}
+ return out}
+const WDN={MO:1,TU:2,WE:3,TH:4,FR:5,SA:6,SU:0};
+function nthWeekday(y,m,wd,n){if(n>0){const f=new Date(y,m,1),d=1+((wd-f.getDay()+7)%7)+(n-1)*7;return d<=dim(y,m)?d:null}
+ const l=dim(y,m),ld=new Date(y,m,l).getDay(),d=l-((ld-wd+7)%7)+(n+1)*7;return d>=1?d:null}
+// instances overlapping [from,to): {start,end,allDay,summary,cal}
+function expand(evs,from,to){const res=[],over=new Set();
+ for(const e of evs)if(e.rid!=null&&e.uid)over.add(e.uid+'|'+e.rid);
+ const push=(e,s)=>{const key=e.start.allDay?dayKey(s):s.getTime();if(e.ex.has(key))return;if(e.rrule&&e.uid&&over.has(e.uid+'|'+key))return;
+  const en=new Date(s.getTime()+e.dur);if(en>from&&s<to||+s==+en&&s>=from&&s<to)res.push({start:s,end:en,allDay:e.start.allDay,summary:e.summary,cal:e.cal})};
+ for(const e of evs){const s0=e.start.date;
+  if(!e.rrule||e.rid!=null){push(e,s0);continue}
+  const r=e.rrule,fq=r.FREQ,iv=+(r.INTERVAL||1),count=r.COUNT?+r.COUNT:Infinity,until=r.UNTIL?icsDate(r.UNTIL,'').date:null,end=until&&until<to?until:to;
+  const byday=r.BYDAY?r.BYDAY.split(',').map(x=>{const m=x.match(/^([+-]?\d+)?([A-Z]{2})$/);return m?[m[1]?+m[1]:0,WDN[m[2]]]:null}).filter(Boolean):null;
+  const bymd=r.BYMONTHDAY?r.BYMONTHDAY.split(',').map(Number):null;
+  const at=(y,m,d)=>new Date(y,m,d,s0.getHours(),s0.getMinutes(),s0.getSeconds());
+  let n=0,guard=0;const take=d=>{if(d<s0)return true;if(until&&d>until)return false;if(n>=count)return false;n++;if(d>=new Date(from.getTime()-e.dur-864e5))push(e,d);return d<=end};
+  if(fq=='DAILY'){for(let k=0;guard++<20000;k+=iv){if(!take(at(s0.getFullYear(),s0.getMonth(),s0.getDate()+k)))break}}
+  else if(fq=='WEEKLY'){const days=byday&&byday.length?byday.map(b=>b[1]):[s0.getDay()],mon=s0.getDate()-((s0.getDay()+6)%7);
+   outer:for(let w=0;guard++<5000;w+=iv)for(const wd of days.slice().sort((a,b)=>((a+6)%7)-((b+6)%7))){if(!take(at(s0.getFullYear(),s0.getMonth(),mon+w*7+((wd+6)%7))))break outer}}
+  else if(fq=='MONTHLY'){outer:for(let k=0;guard++<2400;k+=iv){const y=s0.getFullYear()+Math.floor((s0.getMonth()+k)/12),m=(s0.getMonth()+k)%12;
+    let ds=bymd?bymd.map(d=>d<0?dim(y,m)+d+1:d):byday&&byday.length?byday.map(([o,wd])=>o?nthWeekday(y,m,wd,o):null):[s0.getDate()];
+    for(const d of ds.filter(d=>d&&d<=dim(y,m)).sort((a,b)=>a-b))if(!take(at(y,m,d)))break outer;if(at(y,m,1)>end)break}}
+  else if(fq=='YEARLY'){for(let k=0;guard++<300;k+=iv){const y=s0.getFullYear()+k;if(s0.getMonth()==1&&s0.getDate()==29&&dim(y,1)<29)continue;if(!take(at(y,s0.getMonth(),s0.getDate())))break}}
+  else push(e,s0)}
+ return res.sort((a,b)=>a.start-b.start||b.allDay-a.allDay)}
+
+
+
+// ---------- the real calendars replace the sample appointments ----------
+const DEMO=qs.has('demo'),CAL_COLORS=['blue','mauve','peach','green','yellow','teal','pink','sky'];
+let EVENTS=null;const EVD=new Map();
+function setCalendars(list){EVD.clear();CALS.length=0;
+ if(!list||!list.length){EVENTS=null;NOCAL=true;resetLayers();return}
+ list.forEach((t,i)=>{const m=t.match(/^X-WR-CALNAME:(.*)$/m);CALS.push({n:m&&m[1].trim()?unesc(m[1].trim()):'Kalender '+(i+1),c:CAL_COLORS[i%CAL_COLORS.length]})});
+ EVENTS=list.flatMap((t,i)=>parseICS(t,i));NOCAL=false;resetLayers()}
+// appointments of one local day: {s,e,title,cal,allDay}, kept per day until the calendars change
+function eventsOn(day){if(DEMO)return demoEventsOn(day);if(!EVENTS)return [];const k=dkey(day);let v=EVD.get(k);if(v)return v;
+ v=expand(EVENTS,new Date(dayStart(day)),new Date(nextDay(dayStart(day)))).map(e=>({s:+e.start,e:+e.end,title:e.summary||'(ohne Titel)',cal:e.cal,allDay:e.allDay}));
+ EVD.set(k,v);if(EVD.size>150)EVD.delete(EVD.keys().next().value);return v}
+function eventsBetween(a,b){const out=[],seen=new Set();for(let d=dayStart(a);d<b;d=nextDay(d))for(const e of eventsOn(d)){const id=e.s+'|'+e.cal+'|'+e.title;
+ if(e.e>a&&e.s<b&&!seen.has(id)){seen.add(id);out.push(e)}}return out.sort((x,y)=>x.s-y.s||(y.allDay?1:0)-(x.allDay?1:0))}
+const evCol=(P,e)=>P[(CALS[e.cal]||{c:'blue'}).c];
+if(!DEMO){CALS.length=0;NOCAL=true;
+ if(window.chrome&&chrome.webview){chrome.webview.addEventListener('message',e=>{try{const o=JSON.parse(e.data);if(o&&o.type=='calendar')setCalendars(o.calendars)}catch(err){}});chrome.webview.postMessage('mocha:calendar')}}
+
+// ===== Hilfen für Runde 3 =====
+const nextEvt=(ms,days=4)=>eventsBetween(ms,ms+days*864e5).find(e=>e.e>ms&&!e.allDay);
+const upcoming=(ms,n,days=7)=>eventsBetween(ms,ms+days*864e5).filter(e=>e.e>ms&&!e.allDay).slice(0,n);
+const untilTxt=(e,ms)=>e.s<=ms?'läuft gerade':inDays(e.s,ms)=='heute'?'in '+dur(e.s-ms):inDays(e.s,ms)+' um '+hm(e.s);
+const sunAltAt=t=>sunAA(t).alt/D2R;
+function partOfDay(ms){const d=new Date(ms),h=d.getHours()+d.getMinutes()/60;return h<5?'nacht':h<9?'morgen':h<11.5?'vormittag':h<13.5?'mittag':h<17.5?'nachmittag':h<22?'abend':'nacht'}
+const wdName=ms=>fmtWdL.format(new Date(ms));
+const wdShort=ms=>fmtWd.format(new Date(ms)).replace('.','');
+const evTime=e=>e.allDay?'ganztags':hm(e.s);
+function fitT(g,s,font,max){g.font=font;if(g.measureText(s).width<=max)return s;while(s.length>1&&g.measureText(s+'…').width>max)s=s.slice(0,-1);return s.trimEnd()+'…'}
+function daylightTxt(ms){const s=sunTimes(dayStart(ms));if(!s.rise)return '';if(ms<s.rise)return 'Sonnenaufgang in '+dur(s.rise-ms);if(ms<s.set)return 'noch '+dur(s.set-ms)+' Tageslicht';return 'Sonne seit '+dur(ms-s.set)+' unter'}
+
+// ===== Diorama =====
+def({id:'n09',keep:1,flavor:'mocha',name:'Diorama',fps:6,
+ idea:'Ein kleines Zimmer als Puppenhaus-Schnitt. Das Fenster geht nach Süden und zeigt den echten Himmel: die Sonne, wo sie gerade steht, die Dämmerung, nachts den Mond in seiner Phase und die Sterne. Das Licht fällt als Fleck auf den Boden und wandert mit, nach Sonnenuntergang geht die Bogenlampe über dem Lesesessel an. An der Wand hängen Abreißkalender und Uhr, auf dem Bildschirm steht der nächste Termin.',
+ shows:'Uhrzeit (Wanduhr und digital) · Datum · nächster Termin · echter Himmel im Südfenster: Sonne, Mond mit Phase, Sterne · Sonnenstand als Lichtfleck · Tageslicht',
+ draw(g,ms,P,st,tt){const d=new Date(ms),S=74,C=Math.cos(Math.PI/6)*S,Sn=.5*S,CX=1280,CY=570,iso=(x,y,z)=>[CX+(x-y)*C,CY+(x+y)*Sn-z*S];
+  const so=sunAA(ms),sa=so.alt/D2R,sky=skyCol(P,sa),dark=Math.max(0,Math.min(1,(-sa+1)/7)),lamp=Math.max(0,Math.min(1,(-sa+2)/5));
+  bgRadial(g,P,W/2,H/2,mix(P.base,P.s0,.2),P.crust);
+  const poly=(pts,fill)=>{g.beginPath();pts.forEach((p,i)=>{const q=iso(...p);i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])});g.closePath();g.fillStyle=fill;g.fill()};
+  const plane=(o,ux,uz,fn)=>{const O=iso(...o),A=iso(o[0]+ux[0],o[1]+ux[1],o[2]+ux[2]),B=iso(o[0]+uz[0],o[1]+uz[1],o[2]+uz[2]);g.save();g.transform((A[0]-O[0])/100,(A[1]-O[1])/100,(B[0]-O[0])/100,(B[1]-O[1])/100,O[0],O[1]);fn();g.restore()};
+  const shade=c=>mix(c,P.crust,dark*.55),LX=5.25,LY=6.45;
+  // floor: boards, sunlight from the window, rug, the reading lamp's pool of light
+  poly([[0,0,0],[10,0,0],[10,10,0],[0,10,0]],shade(mix(P.peach,P.base,.62)));
+  g.save();poly([[0,0,0],[10,0,0],[10,10,0],[0,10,0]],'rgba(0,0,0,0)');g.clip();g.strokeStyle=rgba(P.crust,.25);g.lineWidth=2;for(let i=1;i<10;i++){const a=iso(i,0,0),b=iso(i,10,0);g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke()}
+  if(sa>0){const A=so.az,h=so.alt,rx=Math.cos(A)*Math.cos(h),ry=-Math.sin(A)*Math.cos(h),rz=Math.sin(h);if(rx<-.02){const pts=[[3,2.4],[7,2.4],[7,5.6],[3,5.6]].map(([y,z])=>[-rx*z/rz,y-ry*z/rz,0]);
+    g.globalAlpha=Math.min(1,sa/6)*.8;poly(pts,mix(P.yellow,P.peach,.3));g.globalAlpha=1}}
+  {const rc=iso(5,6.5,0);g.beginPath();g.ellipse(rc[0],rc[1],300,150,0,0,TAU);g.fillStyle=shade(mix(P.mauve,P.base,.6));g.fill();g.beginPath();g.ellipse(rc[0],rc[1],262,128,0,0,TAU);g.strokeStyle=shade(mix(P.mauve,P.base,.45));g.lineWidth=5;g.stroke()}
+  if(lamp>0){const L=iso(LX,LY,0),q=g.createRadialGradient(L[0],L[1],10,L[0],L[1],620);q.addColorStop(0,rgba(P.yellow,.32*lamp));q.addColorStop(1,rgba(P.yellow,0));g.fillStyle=q;g.fillRect(0,0,W,H)}
+  g.restore();
+  poly([[0,0,0],[0,10,0],[0,10,7],[0,0,7]],shade(mix(P.s1,P.mauve,.12)));poly([[0,0,0],[10,0,0],[10,0,7],[0,0,7]],shade(mix(P.s0,P.mauve,.1)));
+  poly([[0,10,0],[0,10,7],[-.3,10.3,7],[-.3,10.3,0]],P.crust);poly([[10,0,0],[10,0,7],[10.3,-.3,7],[10.3,-.3,0]],P.crust);poly([[-.3,-.3,7],[10.3,-.3,7],[10,0,7],[0,0,7],[0,10,7],[-.3,10.3,7]],P.mantle);
+  // the window faces south and shows the real sky: x across = azimuth 240°…120° (west on the left), up = altitude
+  plane([0,7,5.6],[0,-4,0],[0,0,-3.2],()=>{g.beginPath();g.rect(0,0,100,100);g.clip();const u=az=>(240-az/D2R)/1.2,v=alt=>86-alt/D2R*1.75;
+   let q=g.createLinearGradient(0,0,0,86);q.addColorStop(0,mix(sky,P.crust,.45+.2*dark));q.addColorStop(1,mix(mix(sky,P.rosewater,sa>-8&&sa<8?.15:0),P.s0,.55*dark));g.fillStyle=q;g.fillRect(0,0,100,100);
+   const su=u(so.az),sv=v(so.alt);if(sa>-10&&su>-80&&su<180){q=g.createRadialGradient(su,sv,2,su,sv,70);q.addColorStop(0,rgba(sa>6?P.rosewater:P.peach,.55*Math.min(1,(sa+10)/10)));q.addColorStop(1,rgba(P.peach,0));g.fillStyle=q;g.fillRect(0,0,100,100)}
+   if(dark>.15){const rs=mulberry(17);for(let i=0;i<70;i++){const x=rs()*100,y=rs()*80,a=rs();g.fillStyle=rgba(P.text,dark*(.15+a*.3));g.fillRect(x,y,.7,.55)}for(const s of Object.values(STARS)){const a=starAA(s,ms);if(a.alt<.02)continue;const x=u(a.az),y=v(a.alt);if(x<0||x>100||y<0||y>84)continue;g.fillStyle=rgba(P.text,dark*Math.max(.25,Math.min(1,(4.5-s.mag)/3)));g.beginPath();g.ellipse(x,y,s.mag<1.5?1.3:.9,(s.mag<1.5?1.3:.9)*1.25,0,0,TAU);g.fill()}}
+   const mo=moonAA(ms),mu=u(mo.az),mv=v(mo.alt);if(mo.alt>-.03&&mu>-8&&mu<108){const mi=moonInfo(ms);g.save();g.translate(mu,mv);g.scale(1,1.25);q=g.createRadialGradient(0,0,4,0,0,16);q.addColorStop(0,rgba(P.lavender,.25*mi.illum+.05));q.addColorStop(1,rgba(P.lavender,0));g.fillStyle=q;g.fillRect(-20,-20,40,40);miniMoon(g,0,0,4.6,mi.e,P.text,mix(sky,P.crust,.35));g.restore()}
+   if(sa>-1&&su>-8&&su<108){g.save();g.translate(su,sv);g.scale(1,1.25);g.beginPath();g.arc(0,0,5.2,0,TAU);g.fillStyle=mix(P.yellow,P.rosewater,sa>8?.6:.1);g.fill();g.restore()}
+   // hills and a village below the horizon
+   const r=mulberry(9),hill=mix(mix(P.crust,P.s0,.35),sky,.18*(1-dark));g.fillStyle=hill;g.beginPath();g.moveTo(0,100);for(let x=0;x<=100;x+=4)g.lineTo(x,84-Math.sin(x/13)*2.2-Math.sin(x/5+1)*.8);g.lineTo(100,100);g.fill();
+   for(let i=0;i<9;i++){const x=4+i*11.5+r()*6,w=3.2+r()*2.6,h=1.8+r()*1.8,y=89+r()*3;if(r()<.35)continue;g.fillStyle=mix(hill,P.crust,.35);g.fillRect(x,y-h,w,h+12);g.beginPath();g.moveTo(x-.8,y-h);g.lineTo(x+w/2,y-h-w*.45);g.lineTo(x+w+.8,y-h);g.fill();
+    if(lamp>.2&&r()<.75){g.fillStyle=rgba(P.yellow,.85*lamp);g.fillRect(x+.8,y-h+.7,1,1.1)}}});
+  g.strokeStyle=shade(mix(P.peach,P.crust,.5));g.lineWidth=12;for(const s of [[[0,3,2.4],[0,7,2.4],[0,7,5.6],[0,3,5.6],[0,3,2.4]],[[0,5,2.4],[0,5,5.6]],[[0,3,4],[0,7,4]]]){g.beginPath();s.forEach((p,i)=>{const q=iso(...p);i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1])});g.stroke()}
+  poly([[0,2.6,2.2],[0,7.4,2.2],[.5,7.4,2.2],[.5,2.6,2.2]],shade(mix(P.peach,P.crust,.4)));poly([[0,0,0],[0,10,0],[0,10,.28],[0,0,.28]],shade(mix(P.s0,P.crust,.35)));poly([[0,0,0],[10,0,0],[10,0,.28],[0,0,.28]],shade(mix(P.s0,P.crust,.45)));
+  for(const [y0,y1] of [[2.15,2.85],[7.15,7.85]]){poly([[.06,y0,6.3],[.06,y1,6.3],[.06,y1+.15,1.5],[.06,y0-.1,1.5]],shade(mix(P.mauve,P.base,.45)));for(let k=1;k<4;k++){const yy=y0+(y1-y0)*k/4,a=iso(.06,yy,6.2),b2=iso(.06,yy+(k-2)*.05,1.6);g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b2[0],b2[1]);g.strokeStyle=shade(mix(P.mauve,P.crust,.45));g.lineWidth=3;g.stroke()}}
+  {const a=iso(0,2.15,6.4),b2=iso(0,7.85,6.4);g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b2[0],b2[1]);g.strokeStyle=shade(P.crust);g.lineWidth=6;g.stroke()}
+  plane([0,.7,5.2],[0,1.2,0],[0,0,-1.5],()=>{g.fillStyle=shade(mix(P.peach,P.crust,.45));g.fillRect(-6,-6,112,112);g.fillStyle=shade(mix(P.sky,P.base,.5));g.fillRect(0,0,100,100);g.fillStyle=shade(mix(P.yellow,P.base,.2));g.beginPath();g.arc(70,30,10,0,TAU);g.fill();g.fillStyle=shade(mix(P.green,P.base,.45));g.beginPath();g.moveTo(0,100);g.lineTo(0,70);g.lineTo(30,42);g.lineTo(55,68);g.lineTo(75,52);g.lineTo(100,74);g.lineTo(100,100);g.fill()});
+  plane([1.6,0,5.9],[2.4,0,0],[0,0,-2.8],()=>{g.fillStyle=mix(P.text,P.base,.1);g.fillRect(0,0,100,100);g.fillStyle=P.red;g.fillRect(0,0,100,18);
+   T(g,fmtMonL.format(d),50,13,F(700,9,TXT),P.crust,'center');T(g,String(d.getDate()),50,66,F(700,44,SERIF),P.crust,'center');T(g,wdName(ms),50,88,F(500,10,TXT),rgba(P.crust,.7),'center')});
+  plane([5.2,0,6.2],[1.8,0,0],[0,0,-1.8],()=>{g.beginPath();g.arc(50,50,48,0,TAU);g.fillStyle=mix(P.text,P.base,.15);g.fill();g.lineWidth=4;g.strokeStyle=P.crust;g.stroke();
+   for(let i=0;i<12;i++){const a=i/12*TAU;g.fillStyle=P.crust;g.fillRect(50+Math.sin(a)*40-1.5,50-Math.cos(a)*40-1.5,3,3)}const hh=(d.getHours()%12+d.getMinutes()/60)/12*TAU,mm=(d.getMinutes()+d.getSeconds()/60)/60*TAU;
+   g.lineCap='round';g.strokeStyle=P.crust;g.lineWidth=5;g.beginPath();g.moveTo(50,50);g.lineTo(50+Math.sin(hh)*24,50-Math.cos(hh)*24);g.stroke();g.lineWidth=3;g.beginPath();g.moveTo(50,50);g.lineTo(50+Math.sin(mm)*36,50-Math.cos(mm)*36);g.stroke()});
+  const box=(x0,y0,z0,x1,y1,z1,c)=>{poly([[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]],shade(mix(c,P.crust,.2)));poly([[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[x1,y0,z1]],shade(mix(c,P.crust,.4)));poly([[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]],shade(c))};
+  // desk with monitor and mug
+  box(4.4,.2,2.3,9.4,2.6,2.6,mix(P.peach,P.base,.4));box(4.6,2.2,0,4.9,2.5,2.3,mix(P.peach,P.base,.5));box(9,2.2,0,9.3,2.5,2.3,mix(P.peach,P.base,.5));
+  box(6,.9,2.6,8.4,1.05,2.75,P.s1);box(7.1,.9,2.75,7.3,1.05,3.1,P.s1);
+  box(4.85,1.35,2.6,5.2,1.7,2.95,mix(P.blue,P.base,.35));{const m=iso(5.02,1.52,3.0);g.strokeStyle=rgba(P.text,.12);g.lineWidth=3;for(let k=0;k<2;k++){g.beginPath();for(let i=0;i<=12;i++){const u=i/12;g.lineTo(m[0]-8+k*16+Math.sin(u*5+tt*1.5+k*2)*6,m[1]-u*42)}g.stroke()}}
+  plane([5.7,1,4.75],[3,0,0],[0,0,-1.65],()=>{g.fillStyle=P.crust;g.fillRect(-2,-2,104,104);g.fillStyle=mix(P.base,P.blue,.15);g.fillRect(2,2,96,96);const e=nextEvt(ms);
+   T(g,'NÄCHSTER TERMIN',8,18,F(700,6.5,TXT),P.ov1);if(e){T(g,e.title,8,48,F(600,13,TXT),P.text);T(g,untilTxt(e,ms),8,66,F(500,8,TXT),evCol(P,e))}else T(g,'nichts mehr',8,48,F(500,12,TXT),P.sub0);
+   T(g,fmtHM.format(d),92,92,F(600,9,TXT),P.ov2,'right')});
+  {const cw=mix(P.mauve,P.base,.5);for(const [lx,ly] of [[6.5,3],[7.4,3],[6.5,3.85],[7.4,3.85]])box(lx,ly,0,lx+.12,ly+.12,1.4,mix(cw,P.crust,.3));box(6.4,2.9,1.4,7.6,4.05,1.62,cw);box(6.4,3.9,1.62,7.6,4.05,3.4,cw)}
+  // bookshelf: one book per coming appointment, in the calendar's colour
+  {const wood=mix(P.peach,P.crust,.45);box(0,8,0,.9,8.1,3.4,wood);const bc=upcoming(ms,14,10).map(e=>evCol(P,e));let k=0;for(const z of [0,1.12,2.24]){box(0,8.1,z,.9,9.7,z+.1,wood);let y=8.16;const rr=mulberry(z*10+3);while(y<9.6){const w=.1+rr()*.08,h=.62+rr()*.32,c=k<bc.length?bc[k]:mix(P.ov0,P.base,.3);k++;box(.12,y,z+.1,.78,y+w,z+.1+h,mix(c,P.base,.35));y+=w+.015}}box(0,8.1,3.3,.9,9.7,3.4,wood);box(0,9.7,0,.9,9.8,3.4,wood)}
+  // reading corner: arc lamp behind the armchair, side table
+  const metal=mix(P.s2,P.crust,.25),b0=iso(3.6,5.0,0),b1=iso(3.6,5.0,4.9),c1=iso(3.9,5.4,6.8),e1=iso(LX,LY,5.45),sh=iso(LX,LY,4.75);
+  g.fillStyle=P.crust;g.beginPath();g.ellipse(b0[0],b0[1],40,20,0,0,TAU);g.fill();g.fillStyle=metal;g.beginPath();g.ellipse(b0[0],b0[1]-6,36,17,0,0,TAU);g.fill();
+  g.strokeStyle=metal;g.lineCap='round';g.lineWidth=7;g.beginPath();g.moveTo(b0[0],b0[1]-8);g.lineTo(b1[0],b1[1]);g.quadraticCurveTo(c1[0],c1[1],e1[0],e1[1]);g.lineTo(sh[0],sh[1]-20);g.stroke();
+  {const up=mix(P.teal,P.base,.58),leg=mix(P.peach,P.crust,.5);for(const [lx,ly] of [[4.5,5.7],[5.95,5.7],[4.5,7.1],[5.95,7.1]])box(lx,ly,0,lx+.14,ly+.14,.35,leg);
+   box(4.4,5.6,.35,4.8,7.35,2.9,up);box(4.4,5.6,.35,6.25,5.95,1.75,up);box(4.8,5.95,.35,6.15,7.0,1.05,up);box(4.8,5.95,1.05,6.1,7.0,1.32,mix(up,P.text,.1));box(4.4,7.0,.35,6.25,7.35,1.75,up)}
+  {const tw=mix(P.peach,P.crust,.4);box(4.75,7.75,0,4.85,7.85,1.5,tw);box(4.5,7.5,1.5,5.2,8.2,1.6,tw);box(4.65,7.65,1.6,5.0,8.0,1.72,mix(P.red,P.base,.45));box(4.68,7.68,1.72,4.98,7.98,1.8,mix(P.yellow,P.base,.5))}
+  box(8.9,3.1,0,9.7,3.9,.9,mix(P.peach,P.crust,.3));{const pp=iso(9.3,3.5,1.2);g.fillStyle=shade(mix(P.green,P.base,.3));for(let k=0;k<7;k++){g.beginPath();g.ellipse(pp[0]+Math.cos(k)*30,pp[1]-30-k*12,22,44,k*.6-1.5,0,TAU);g.fill()}}
+  if(lamp>0){g.save();g.globalCompositeOperation='lighter';const fl=iso(LX,LY,1.3),q=g.createLinearGradient(0,sh[1],0,fl[1]);q.addColorStop(0,rgba(P.yellow,.16*lamp));q.addColorStop(1,rgba(P.yellow,0));
+   g.fillStyle=q;g.beginPath();g.moveTo(sh[0]-46,sh[1]+6);g.lineTo(sh[0]+46,sh[1]+6);g.lineTo(fl[0]+200,fl[1]);g.lineTo(fl[0]-200,fl[1]);g.closePath();g.fill();g.restore()}
+  {g.fillStyle=metal;g.beginPath();g.ellipse(sh[0],sh[1],58,50,0,Math.PI,0);g.fill();const q=g.createLinearGradient(sh[0]-58,0,sh[0]+58,0);q.addColorStop(0,'rgba(255,255,255,0)');q.addColorStop(.3,'rgba(255,255,255,.10)');q.addColorStop(1,'rgba(0,0,0,.2)');g.fillStyle=q;g.beginPath();g.ellipse(sh[0],sh[1],58,50,0,Math.PI,0);g.fill();
+   g.beginPath();g.ellipse(sh[0],sh[1],58,14,0,0,TAU);g.fillStyle=lamp>0?mix(mix(P.s1,P.crust,.3),'#fff4d6',lamp*.9):mix(P.s1,P.crust,.3);g.fill();
+   if(lamp>0){const q=g.createRadialGradient(sh[0],sh[1]+4,4,sh[0],sh[1]+4,160);q.addColorStop(0,rgba(P.yellow,.35*lamp));q.addColorStop(1,rgba(P.yellow,0));g.fillStyle=q;g.fillRect(sh[0]-160,sh[1]-156,320,320)}}
+  T(g,fmtHM.format(d),150,1300,F(200,110),P.text);T(g,fmtDate.format(d),156,1350,F(400,28,TXT),P.sub1);{const e=nextEvt(ms);if(e)T(g,e.title+' · '+untilTxt(e,ms),156,1394,F(500,26,TXT),evCol(P,e))}T(g,daylightTxt(ms),2410,1350,F(400,26,TXT),P.yellow,'right')}});
+
+
+// ---------- runner ----------
+const D=DESIGNS[0],PM=PAL.mocha,cv=document.getElementById('c'),ctx=cv.getContext('2d');cv.width=W;cv.height=H;
+function fit(){const v=(location.hash.match(/view=([\d.,]+)/)||[])[1],r=v?v.split(',').map(Number):[0,0,W,H];
+ const s=Math.min(innerWidth/r[2],innerHeight/r[3]);cv.style.width=W*s+'px';cv.style.height=H*s+'px';
+ cv.style.left=(innerWidth-r[2]*s)/2-r[0]*s+'px';cv.style.top=(innerHeight-r[3]*s)/2-r[1]*s+'px'}
+addEventListener('resize',fit);addEventListener('hashchange',fit);fit();
+// per-wallpaper state; cached layers are rebuilt after the app suspended the WebView (Chromium may drop their pixels)
+const st={};
+function resetLayers(){for(const k of Object.keys(st))if(k!='cells')delete st[k];if(typeof flapSprites=='object')for(const k in flapSprites)delete flapSprites[k]}
+cv.addEventListener('contextrestored',resetLayers);document.addEventListener('visibilitychange',()=>{if(!document.hidden)resetLayers()});
+let last=-1e9;
+function frame(ts){requestAnimationFrame(frame);if(ts-last<1000/D.fps-4)return;last=ts;
+ ctx.setTransform(1,0,0,1,0,0);ctx.save();try{D.draw(ctx,nowMs(),PM,st,ts/1000)}catch(err){console.error(err)}
+ ctx.restore();ctx.globalAlpha=1;ctx.filter='none';ctx.shadowBlur=0;ctx.globalCompositeOperation='source-over'}
+requestAnimationFrame(frame);
+</script></body></html>
