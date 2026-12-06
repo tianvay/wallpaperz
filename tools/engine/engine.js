@@ -15,7 +15,7 @@
   const P = { rosewater:'#f5e0dc', flamingo:'#f2cdcd', pink:'#f5c2e7', mauve:'#cba6f7', red:'#f38ba8',
     maroon:'#eba0ac', peach:'#fab387', yellow:'#f9e2af', green:'#a6e3a1', teal:'#94e2d5', sky:'#89dceb',
     sapphire:'#74c7ec', blue:'#89b4fa', lavender:'#b4befe', text:'#cdd6f4', subtext1:'#bac2de',
-    overlay2:'#9399b2', surface0:'#313244', base:'#1e1e2e', mantle:'#181825', crust:'#11111b', white:'#ffffff' };
+    subtext0:'#a6adc8', overlay2:'#9399b2', overlay1:'#7f849c', overlay0:'#6c7086', surface2:'#585b70', surface1:'#45475a', surface0:'#313244', base:'#1e1e2e', mantle:'#181825', crust:'#11111b', white:'#ffffff' };
   const col = c => P[c] || c;
   const rgb = c => { const h = col(c).slice(1); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255); };
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -361,6 +361,194 @@ void main(){
         if (img) { if (img.complete && img.naturalWidth) ctx.drawImage(img, w.x, w.y, w.w, w.h, w.x, w.y, w.w, w.h); }
         else { ctx.fillStyle = w.c; ctx.fillRect(w.x - 0.5, w.y - 0.5, w.w + 1, w.h + 1); }
       } } };
+    },
+    // a house that is "drafted" anew every day: between the hours `start` and `end` rooms from `catalog` are added one
+    // by one, each with its own doors, on a small floor plan (cols x rows cells). A drafted room lights some of the
+    // house's windows. At midnight everything goes dark again. The plan's panel also shows the time, the date, the
+    // day of the year and the week, the room drafted last and the next appointments.
+    // {src (lights-off image), rooms:[[[x,y,w,h],...],...] (window groups), start, end, plan:{x,y,cell,cols,rows},
+    //  catalog:[[name, colour, shape D|I|L|T|X],...], ical (parser script)}
+    // The time comes from the system clock on every draw; test with ?t=2026-12-06T15:00, ?speed=600 and ?demo=1.
+    draft(e) {
+      const qs = new URLSearchParams(location.search), SPEED = +qs.get('speed') || 1;
+      const T0 = qs.has('t') ? +new Date(qs.get('t')) : Date.now(), R0 = performance.now();
+      const TEST = qs.has('t') || SPEED != 1, now = () => TEST ? T0 + (performance.now() - R0) * SPEED : Date.now();
+      const img = Object.assign(new Image(), { src: e.src });
+      const P_ = e.plan || {}, cols = P_.cols || 5, rows = P_.rows || 9, N = cols * rows, cell = P_.cell || 44;
+      const h0 = (e.start ?? 8) * 3600e3, h1 = (e.end ?? 21) * 3600e3, DRAW = 2500;
+      const dayKey = d => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+      // doors are a bit mask: 1 = north, 2 = east, 4 = south, 8 = west; a room may be turned in quarter steps
+      const DIR = [[0, -1], [1, 0], [0, 1], [-1, 0]], opp = k => (k + 2) % 4, turn = m => ((m << 1) & 15) | (m >> 3);
+      const bits = m => (m & 1) + (m >> 1 & 1) + (m >> 2 & 1) + (m >> 3 & 1);
+      const SHAPE = { D: 1, I: 5, L: 3, T: 7, X: 15 };   // dead end, straight, corner, three doors, four doors
+      const id = (c, w) => w * cols + c, entry = id(cols >> 1, rows - 1), last = id(cols >> 1, 0);
+      const step = (a, k) => { const c = a % cols + DIR[k][0], w = (a / cols | 0) + DIR[k][1]; return c >= 0 && c < cols && w >= 0 && w < rows ? id(c, w) : -1; };
+      let day = null;   // the plan of the current date: rebuilt when the date or today's appointments change
+      // The day is a walk through the house, drafted room by room the way a house is drafted from floor plans: every
+      // room is one of the catalogue's rooms with its own doors, turned so that a door meets the room it is drafted
+      // from. Doors may end at a wall, and cells may stay empty. The entrance (bottom centre) and the last room (top
+      // centre) are there from the start with their doors. Each of today's appointments has a room of its own,
+      // dashed until the route arrives there exactly when the appointment begins; the last room is reached at the
+      // end of the day. Where time allows, side rooms are drafted from doors that are still open.
+      function plan(d, todays, sig) {
+        const mid = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+        let s = dayKey(d) * 2654435761 >>> 0;
+        const r = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+        const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = r() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+        const STEP = (h1 - h0) / (N - 2), stock = shuffle((e.catalog || [['Room', 'blue', 'X']]).slice());
+        const doors = { [entry]: 1 | 2 | 8, [last]: 2 | 4 | 8 }, room = { [entry]: ['Entrance Hall', 'blue'], [last]: ['Antechamber', 'blue'] };
+        const order = [entry], at = [-1], done = new Set(order), numOf = {};
+        const pool = shuffle(Array.from({ length: N }, (_, i) => i).filter(a => a !== entry && a !== last && a !== entry - cols));
+        const goals = todays.slice(0, 6).map((v, i) => ({ cell: pool[i], ms: v.start - mid, n: i + 1, key: evKey(v) }));
+        const held = new Set(goals.map(g => g.cell));
+        // 1. the route: from the entrance to each appointment's room in turn and then to the last room. It fixes which
+        //    doors every room on the way must have.
+        const need = {}, legs = []; let pos = entry;
+        const route = (goal, block) => { const prev = { [pos]: null }, q = [pos];
+          for (let i = 0; i < q.length && q[i] !== goal; i++) { const a = q[i];
+            for (const k of shuffle([0, 1, 2, 3])) { const b = step(a, k);
+              if (b < 0 || b in prev || (b === last && goal !== last) || (block && held.has(b) && b !== goal)) continue;
+              if ((a in doors && !(doors[a] >> k & 1)) || (b in doors && !(doors[b] >> opp(k) & 1))) continue;   // the two fixed rooms
+              prev[b] = [a, k]; q.push(b); } }
+          if (!(goal in prev)) return null;
+          const p = []; for (let b = goal; prev[b]; b = prev[b][0]) p.unshift([b, ...prev[b]]); return p; };
+        for (const g of [...goals, { cell: last, ms: 0 }]) {
+          const p = route(g.cell, true) || route(g.cell, false) || [];
+          for (const [b, a, k] of p) { need[a] |= 1 << k; need[b] |= 1 << opp(k); }
+          held.delete(g.cell); legs.push([g, p]); if (p.length) pos = g.cell;
+        }
+        // 2. drafting. A room for a cell: the first one in today's shuffled stock that can be turned to have the doors
+        //    needed, turned so that as few doors as possible end at the outer wall or at a room without a door there.
+        //    While only few doors are open, a side room is never a dead end, so the house keeps growing.
+        const draftRoom = (a, must, spare, least = 1) => {
+          const bad = m => { let n = 0; for (let k = 0; k < 4; k++) if (m >> k & 1) { const b = step(a, k); if (b < 0 || (b in doors && !(doors[b] >> opp(k) & 1))) n++; } return n; };
+          for (const lim of [spare, 4]) for (let i = 0; i < stock.length; i++) { let m = SHAPE[stock[i][2]] || 1, best = 0, score = 99;
+            if (bits(m) > bits(must) + lim || (lim < 4 || spare === 4) && bits(m) < least) continue;
+            for (let q = 0; q < 4; q++, m = turn(m)) if ((m & must) === must) { const sc = bad(m) + r() * 0.5; if (sc < score) { score = sc; best = m; } }
+            if (!best) continue;
+            doors[a] = best; room[a] = stock.splice(i, 1)[0]; return; }
+          doors[a] = must; room[a] = ['Room', 'blue'];
+        };
+        let clock = h0;
+        for (const [g, p] of legs) {
+          const fresh = p.map(x => x[0]).filter(a => !done.has(a)), ms = g.cell === last ? Math.min(Math.max(h1, clock + 30 * 60e3), 864e5 - 60e3) : g.ms;
+          if (g.n) numOf[g.cell] = g.n;
+          if (!fresh.length) continue;
+          const t0 = Math.max(0, Math.min(clock, ms - fresh.length * 120e3)), seq = [];
+          let extra = Math.max(0, Math.round((ms - t0) / STEP) - fresh.length), pi = 0;
+          const add = (a, must, least) => { if (a !== last) draftRoom(a, must, a in need ? 2 : 4, least); seq.push(a); done.add(a); };
+          while (pi < fresh.length - 1 || extra > 0) {
+            if (extra > 0 && r() * (fresh.length - 1 - pi + extra) < extra) {   // a side room behind any door that is still open
+              const opts = []; for (const a of done) for (let k = 0; k < 4; k++) if (doors[a] >> k & 1) { const b = step(a, k);
+                if (b >= 0 && b !== last && !done.has(b) && !(b in need)) opts.push([b, 1 << opp(k)]); }
+              if (!opts.length) { extra = 0; continue; }
+              add(...opts[r() * opts.length | 0], opts.length < 5 ? 2 : 1); extra--;
+            } else if (pi < fresh.length - 1) { add(fresh[pi], need[fresh[pi]]); pi++; } else extra = 0;
+          }
+          add(fresh[fresh.length - 1], need[fresh[fresh.length - 1]]);
+          seq.forEach((a, j) => { order.push(a); at.push(t0 + (ms - t0) * (j + 1) / seq.length); });
+          clock = Math.max(clock, ms);
+        }
+        // each group of windows belongs to one of the day's rooms (never the entrance)
+        const slots = shuffle(e.rooms.map((_, i) => 1 + Math.floor(i * (order.length - 1) / e.rooms.length)));
+        const n = Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(d.getFullYear(), 0, 0)) / 864e5);   // day of the year
+        const u = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); u.setUTCDate(u.getUTCDate() + 4 - (u.getUTCDay() || 7));
+        const week = Math.ceil(((u - Date.UTC(u.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7);                                          // ISO week
+        const evNum = {}; for (const g of goals) evNum[g.key] = g.n;
+        return { key: dayKey(d), sig, mid, order, at, doors, room, goals, numOf, evNum, lit: slots.map(k => at[Math.min(k, at.length - 1)] ?? 0), n, week };
+      }
+      // appointments (optional, {ical: 'ical.js'}): the app hands over the user's iCal calendars on request, see README
+      // "Calendars…". Today's timed appointments each get a numbered room, drafted exactly when they begin.
+      const evKey = v => +v.start + '|' + v.summary;
+      let EV = null, evAt = -1, next = [];
+      const setCal = list => { EV = list && list.length && window.ICAL ? list.flatMap((txt, i) => window.ICAL.parseICS(txt, i)) : null; evAt = -1; };
+      if (e.ical) { const sc_ = document.createElement('script'); sc_.src = e.ical;
+        sc_.onload = () => {
+          if (qs.has('demo')) { const p2 = v => String(v).padStart(2, '0'), b = new Date(T0), D = k => { const x = new Date(b.getFullYear(), b.getMonth(), b.getDate() + k); return '' + x.getFullYear() + p2(x.getMonth() + 1) + p2(x.getDate()); };
+            const ev = (id_, a, z, s) => `BEGIN:VEVENT\nUID:${id_}\nDTSTART:${a}\nDTEND:${z}\nSUMMARY:${s}\nEND:VEVENT\n`;
+            setCal(['BEGIN:VCALENDAR\n' + ev('a', D(0) + 'T100000', D(0) + 'T110000', 'Standup') + ev('b', D(0) + 'T150000', D(0) + 'T163000', 'Kaffee mit Lena') +
+              ev('c', D(0) + 'T193000', D(0) + 'T210000', 'Chorprobe im Gemeindehaus') + ev('d', D(1) + 'T091500', D(1) + 'T100000', 'Zahnarzt') + 'END:VCALENDAR']); }
+          else if (window.chrome && chrome.webview) {
+            chrome.webview.addEventListener('message', m => { try { const o = JSON.parse(m.data); if (o && o.type == 'calendar') setCal(o.calendars); } catch (_) {} });
+            const ask = () => chrome.webview.postMessage('mocha:calendar'); ask(); setInterval(ask, 15 * 60e3); } };
+        document.head.appendChild(sc_); }
+      // refreshed once a minute: today's appointments (a new day or a changed appointment redraws the plan) and the next ones
+      function events(t, d) {
+        if (day && day.key === dayKey(d) && Math.floor(t / 60e3) === evAt) return;
+        evAt = Math.floor(t / 60e3);
+        const mid = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+        const todays = EV ? window.ICAL.expand(EV, new Date(mid), new Date(mid + 864e5)).filter(v => !v.allDay && v.start >= mid) : [];
+        const sig = todays.map(evKey).join('\n');
+        if (!day || day.key !== dayKey(d) || day.sig !== sig) day = plan(d, todays, sig);
+        next = !EV ? [] : window.ICAL.expand(EV, new Date(t), new Date(t + 7 * 864e5)).filter(v => v.end > t || +v.end === +v.start).slice(0, 3)
+          .map(v => ({ ...v, num: day.evNum[evKey(v)], today: dayKey(v.start) === day.key || v.start < day.mid }));
+      }
+      const ease = k => k * k * (3 - 2 * k);
+      return { add: false, draw() {
+        const t = now(), d = new Date(t);
+        events(t, d);
+        const ms = t - day.mid;
+        // windows of rooms that are not drafted yet show the lights-off patch
+        if (img.complete && img.naturalWidth) for (let i = 0; i < e.rooms.length; i++) {
+          const dark = 1 - ease(Math.max(0, Math.min(1, (ms - day.lit[i]) / DRAW)));
+          if (dark <= 0.01) continue;
+          ctx.globalAlpha = dark;
+          for (const [x, y, w, h] of e.rooms[i]) ctx.drawImage(img, x, y, w, h, x, y, w, h);
+        }
+        if (!e.plan) return;
+        // the floor plan
+        const X = P_.x, Y = P_.y, Wd = cols * cell, Hd = rows * cell, line = col('text'), blue = col('blue'), mark = col('rosewater');
+        ctx.globalAlpha = 1; ctx.fillStyle = 'rgba(17,17,27,0.7)'; ctx.strokeStyle = blue; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.rect(X - 18, Y - 128, Wd + 36, Hd + 174 + (next.length ? 10 + next.length * 28 : 0)); ctx.fill(); ctx.globalAlpha = 0.5; ctx.stroke();
+        ctx.fillStyle = blue; ctx.globalAlpha = 0.28;
+        for (let c = 0; c <= cols; c++) for (let w = 0; w <= rows; w++) ctx.fillRect(X + c * cell - 1.5, Y + w * cell - 1.5, 3, 3);
+        const G = 3, S = cell - 2 * G, box = a => [X + (a % cols) * cell + G, Y + (a / cols | 0) * cell + G];
+        const prog = {}; let newest = 0;
+        for (let k = 0; k < day.order.length; k++) { const p = k ? Math.max(0, Math.min(1, (ms - day.at[k]) / DRAW)) : 1;
+          if (p > 0) { prog[day.order[k]] = p; if (day.at[k] >= day.at[newest]) newest = k; } }
+        const badge = (cx, cy, n, solid) => { ctx.beginPath(); ctx.arc(cx, cy, 9, 0, 6.283);
+          if (solid) { ctx.fillStyle = mark; ctx.fill(); ctx.fillStyle = col('crust'); } else { ctx.strokeStyle = mark; ctx.lineWidth = 1.5; ctx.stroke(); ctx.fillStyle = mark; }
+          ctx.font = '700 13px Georgia, serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(n, cx, cy + 1); };
+        // a door: an opening in the room's wall; where the room next door has a door there too, the two are joined
+        const door = (a, k, alpha) => { const [x, y] = box(a), cx = x + S / 2 + DIR[k][0] * S / 2, cy = y + S / 2 + DIR[k][1] * S / 2, h = k % 2 === 0;
+          const b = step(a, k), joined = b >= 0 && (b in prog || b === last) && (day.doors[b] >> opp(k) & 1);
+          ctx.globalAlpha = alpha; ctx.fillStyle = col('crust'); ctx.fillRect(cx - (h ? 5 : 2), cy - (h ? 2 : 5), h ? 10 : 4, h ? 4 : 10);
+          if (joined) { const jx = cx + DIR[k][0] * G, jy = cy + DIR[k][1] * G; ctx.fillStyle = line;
+            ctx.fillRect(jx - (h ? 6.5 : G), jy - (h ? G : 6.5), h ? 1.5 : 2 * G, h ? 2 * G : 1.5); ctx.fillRect(jx + (h ? 5 : -G), jy + (h ? -G : 5), h ? 1.5 : 2 * G, h ? 2 * G : 1.5); } };
+        // what is known from the morning on: the last room with its doors, and where the appointments' rooms will be
+        if (!(last in prog)) { const [x, y] = box(last); ctx.globalAlpha = 0.5; ctx.strokeStyle = line; ctx.lineWidth = 1.5; ctx.strokeRect(x, y, S, S);
+          for (let k = 0; k < 4; k++) if (day.doors[last] >> k & 1) door(last, k, 0.9); }
+        for (const g of day.goals) { if (g.cell in prog) continue; const [x, y] = box(g.cell);
+          ctx.globalAlpha = 0.85; ctx.strokeStyle = mark; ctx.lineWidth = 1.5; ctx.setLineDash([5, 5]); ctx.strokeRect(x + 1, y + 1, S - 2, S - 2); ctx.setLineDash([]);
+          badge(x + S / 2, y + S / 2, g.n, false); }
+        for (const a in prog) { const p = prog[a], [x, y] = box(+a), rm = day.room[a] || ['', 'blue'];
+          ctx.globalAlpha = 0.42 * ease(p); ctx.fillStyle = col(rm[1]); ctx.fillRect(x, y, S, S);
+          ctx.globalAlpha = 0.9; ctx.strokeStyle = line; ctx.lineWidth = 2; ctx.setLineDash([4 * S * p, 4 * S]); ctx.strokeRect(x, y, S, S); ctx.setLineDash([]);
+          if (p > 0.6) for (let k = 0; k < 4; k++) if (day.doors[a] >> k & 1) door(+a, k, (p - 0.6) / 0.4);
+          if (day.numOf[a] && p >= 1) { ctx.globalAlpha = 1; badge(x + S / 2, y + S / 2, day.numOf[a], true); } }
+        const cur = day.order[newest];
+        { const [x, y] = box(cur);   // the room drafted last: where the day stands
+          ctx.globalAlpha = 0.5 + 0.4 * Math.sin(t / 500); ctx.strokeStyle = col('yellow'); ctx.lineWidth = 2; ctx.strokeRect(x - 2.5, y - 2.5, S + 5, S + 5); }
+        ctx.globalAlpha = 0.9; ctx.fillStyle = line; ctx.textBaseline = 'middle';
+        const p2 = v => String(v).padStart(2, '0'), hm = v => p2(v.getHours()) + ':' + p2(v.getMinutes()), de = /^de/i.test(navigator.language);
+        const fit = (s, w) => { if (ctx.measureText(s).width <= w) return s; while (s.length > 1 && ctx.measureText(s + '…').width > w) s = s.slice(0, -1); return s.trimEnd() + '…'; };
+        ctx.textAlign = 'left'; ctx.font = '600 46px Georgia, serif'; ctx.fillText(hm(d), X - 2, Y - 92);
+        ctx.textAlign = 'right'; ctx.font = '600 15px Georgia, serif'; ctx.globalAlpha = 0.7;
+        ctx.fillText('DAY ' + day.n, X + Wd, Y - 102); ctx.fillText((de ? 'KW ' : 'WK ') + day.week, X + Wd, Y - 82);
+        ctx.textAlign = 'left'; ctx.font = 'italic 18px Georgia, serif'; ctx.globalAlpha = 0.85;
+        ctx.fillText(fit(d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }), Wd), X, Y - 48);
+        ctx.globalAlpha = 0.35; ctx.fillRect(X, Y - 26, Wd, 1);
+        // the room drafted last, by name and in its colour
+        { const rm = day.room[cur] || ['', 'blue']; ctx.globalAlpha = 0.9; ctx.fillStyle = col(rm[1]); ctx.fillRect(X, Y + Hd + 18, 11, 11);
+          ctx.fillStyle = line; ctx.font = 'italic 17px Georgia, serif'; ctx.textAlign = 'left'; ctx.fillText(fit(rm[0], Wd - 20), X + 20, Y + Hd + 24); }
+        // the next appointments: a number for the ones that have a room today
+        next.forEach((v, i) => { const y = Y + Hd + 66 + i * 28;
+          ctx.globalAlpha = 0.9; if (v.num) badge(X + 6, y, v.num, v.start <= t); else { ctx.strokeStyle = col('overlay1'); ctx.lineWidth = 1.5; ctx.strokeRect(X + 1.25, y - 4.75, 9.5, 9.5); }
+          const when = (v.today ? '' : v.start.toLocaleDateString(undefined, { weekday: 'short' }).replace('.', '') + ' ') + (v.allDay ? '' : hm(v.start) + ' ');
+          ctx.font = '16px Georgia, serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = line; ctx.globalAlpha = v.start <= t ? 0.6 : 0.9; ctx.fillText(fit(when + v.summary, Wd - 22), X + 22, y); });
+        if (next.length) { ctx.globalAlpha = 0.35; ctx.fillStyle = line; ctx.fillRect(X, Y + Hd + 44, Wd, 1); }
+      } };
     },
     // a blinking plane crossing the sky  {y, speed, dir (1 = to the right, -1 = to the left), x0, x1}
     plane(e) {

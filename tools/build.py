@@ -1227,11 +1227,107 @@ def sanctum():
                  sizes=[3, 6], ax=[10, 30], ay=[10, 30], alpha=0.4)]))
 
 
+# The rooms Mocha Manor drafts from, as an homage to Blue Prince: names and kinds from the game's wiki
+# (blueprince.wiki.gg/wiki/Rooms), each kind in a Mocha colour. The letter is the door layout:
+# D dead end, I straight through, L corner, T three doors, X four doors.
+MANOR_ROOMS = dict(
+    blue='Spare Room:I Rotunda:L Parlor:L Billiard Room:L Gallery:I Closet:D Walk-In Closet:D Attic:D Storeroom:D Nook:L Garage:D '
+         'Music Room:L Locker Room:I Den:T Wine Cellar:D Trophy Room:L Ballroom:I Pantry:L Rumpus Room:I Vault:D Office:L '
+         'Drawing Room:T Study:D Library:L Chamber of Mirrors:D The Pool:T Drafting Studio:L Sauna:D Coat Check:D Mail Room:D '
+         'Freezer:D Dining Room:T Observatory:L Conference Room:T Aquarium:T Clock Tower:D Planetarium:D',
+    overlay1='Utility Closet:D Boiler Room:T Pump Room:L Security:T Workshop:I Laboratory:L',                       # mechanical
+    mauve="Bedroom:L Boudoir:L Guest Bedroom:D Nursery:D Servant's Quarters:D Bunk Room:D Her Ladyship's Chamber:D Master Bedroom:D",
+    peach='Hallway:T West Wing Hall:T East Wing Hall:T Corridor:I Passageway:X Secret Passage:D Foyer:I Great Hall:X Vestibule:X Tunnel:I',
+    green='Terrace:D Patio:L Courtyard:T Cloister:X Veranda:I Greenhouse:D Morning Room:L Secret Garden:T Solarium:D Conservatory:L',
+    yellow='Commissary:L Kitchen:L Locksmith:D Showroom:I Laundry Room:D Bookshop:L The Armory:L Gift Shop:T',     # shops
+    red="Lavatory:D Chapel:T Maid's Chamber:L Archives:X Gymnasium:T Darkroom:T Weight Room:X Furnace:D")
+
+
+def manor_catalog():
+    import re
+    return [[m[1], colour, m[2]] for colour, rooms in MANOR_ROOMS.items() for m in re.finditer(r"([A-Z][A-Za-z' -]*?):([DILTX])", rooms)]
+
+
+def manor():
+    # source: made with ChatGPT, then upscaled with `python upscale.py manor.png manor_2560.png`
+    # A rambling manor at dusk whose rooms are "drafted" anew every day (engine effect `draft`).
+    src = TODO / 'manor_2560.png'
+    a, L = load(src)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    # the open dusk sky: clear blue-violet, reaching the top edge
+    sky_ = (b > r + 30) & (b > g + 20) & (L > 55) & (YY < 760)
+    lab, _ = nd.label(nd.binary_opening(sky_, iterations=2))
+    sky = np.isin(lab, np.unique(lab[:6][lab[:6] > 0]))
+    clear = nd.binary_erosion(sky, iterations=12)
+    # the old trees' crowns left and right sway a little
+    crowns = ~nd.binary_dilation(sky, iterations=2) & (L < 95) & (rect(0, 0, 640, 560) | rect(2060, 0, 2560, 600))
+    crowns &= ~rect(350, 290, 640, 560) & ~rect(2060, 290, 2260, 600)      # not the lanterns and chimneys standing before them
+    crowns = soft(nd.binary_opening(crowns, iterations=3), 4)
+    # lit window panes (warm); the porch with its lamp is the entrance and always stays lit
+    warm = nd.binary_opening((r > b + 50) & (r > 120) & (g > 70), iterations=1) & ~rect(1250, 625, 1462, 835) & (YY < 900)
+    panes = nd.binary_closing(warm, iterations=5)
+    lab, n = nd.label(panes)
+    panes = np.isin(lab, 1 + np.nonzero(nd.sum(panes, lab, range(1, n + 1)) >= 30)[0])
+    # plus the paler warm rims and reflections right around them, so no orange edge stays behind when a room is dark
+    panes |= (r > b + 20) & (r > 80) & nd.binary_dilation(panes, iterations=10) & ~rect(1250, 625, 1462, 835)
+    lab, _ = nd.label(panes)
+    group, _ = nd.label(nd.binary_dilation(panes, iterations=14))    # panes close together are one room
+    rooms = {}
+    for i, s in enumerate(nd.find_objects(lab)):
+        k = int(group[s][lab[s] == i + 1][0])
+        rooms.setdefault(k, []).append([max(s[1].start - 5, 0), max(s[0].start - 5, 0), s[1].stop - s[1].start + 10, s[0].stop - s[0].start + 10])
+    rooms = list(rooms.values())
+    print('manor:', len(rooms), 'rooms with windows')
+    lanterns = [(428, 495), (2146, 495)]
+
+    def post(bg, scene):
+        # lights off: the panes turn to dark glass that still shows their bars and a little of what stands behind
+        Lb = (bg @ [0.299, 0.587, 0.114]) / 255
+        off = np.array([18, 20, 34]) + (Lb ** 1.3)[..., None] * np.array([46, 54, 88])
+        alpha = soft(nd.binary_dilation(panes, iterations=3), 1.2)
+        rgba = np.dstack([off * (alpha > 0)[..., None], alpha * 255]).clip(0, 255).astype(np.uint8)
+        scene['effects'].insert(0, dict(type='draft', src='windows_off.png', rooms=rooms, start=8, end=21, ical='ical.js',
+                                        catalog=manor_catalog(), plan=dict(x=2314, y=830, cell=40, cols=5, rows=9)))
+        # the iCal parser of Mocha Calendrier, as a small script the effect loads for the appointments
+        cal = (Path(__file__).parent / 'dials' / 'calendrier.html').read_text(encoding='utf-8')
+        helpers = '\n'.join(l for l in cal.splitlines() if l.startswith(('const dim=', 'const dayKey=')))
+        body = cal[cal.index('// ---------- iCal'):cal.index('let EVENTS=null')]
+        (ROOT / 'wallpapers' / 'animated' / 'mocha-manor' / 'ical.js').write_text(
+            '(function(){\n' + helpers + '\n' + body + 'window.ICAL={parseICS,expand};\n})();\n', encoding='utf-8')
+        return {'windows_off.png': Image.fromarray(rgba), 'sky.png': sky_layer(sky, 760)}
+
+    return dict(
+        title='Mocha Manor', src=src, recolor=V_VIVID, blend=0.3, post=post,
+        mask=dict(g=crowns * 0.14),
+        scene=dict(skyMask=dict(src='sky.png', y=0), amp=dict(sky=1), skyFlow=dict(speed=0.7), effects=[
+            dict(type='stars', layer='sky', points=[[x, y, 2] for x, y in sample(clear & (YY < 520), 120, 7)], color='lavender', scale=0.6,
+                 alpha=0.8, spMin=0.3),
+            dict(type='clouds', layer='sky', count=5, y0=60, y1=330, speed=0.5, size=1.6, colors=['surface2', 'overlay0'], alpha=0.35),
+            dict(type='shootingStar', layer='sky', x0=700, x1=1900, y0=30, y1=200, every=[40, 110], color='lavender'),
+            dict(type='flyby', layer='sky', every=[25, 60], y0=60, y1=380, speed=170, size=1.3, color='crust', alpha=0.9),
+            dict(type='smoke', x=847, y=110, color='overlay2', rise=12, drift=5, rate=2, alpha=0.1, size=1.4, wobble=6),
+            dict(type='smoke', x=1343, y=170, color='overlay2', rise=11, drift=5, rate=2, alpha=0.09, size=1.3, wobble=6),
+            dict(type='smoke', x=1925, y=212, color='overlay2', rise=12, drift=5, rate=2, alpha=0.1, size=1.3, wobble=6),
+            # the gate lanterns and the porch lamp
+            dict(type='glows', items=[dict(x=x, y=y, r=34, color='yellow', speed=1.1 + i * 0.3, flicker=0.35, alpha=0.95) for i, (x, y) in enumerate(lanterns)] +
+                                     [dict(x=x, y=y, r=190, color='peach', speed=0.8 + i * 0.2, flicker=0.2, alpha=0.3) for i, (x, y) in enumerate(lanterns)] +
+                                     [dict(x=1348, y=652, r=60, color='peach', speed=1.0, flicker=0.3, alpha=0.4)]),
+            dict(type='leaves', x0=20, x1=560, y0=250, y1=520, fall=620, count=4, every=[4, 14], speed=30, size=7,
+                 colors=['overlay1', 'overlay2', 'lavender'], alpha=0.7),
+            dict(type='leaves', x0=2080, x1=2540, y0=250, y1=560, fall=620, count=4, every=[4, 14], speed=30, size=7, drift=-8,
+                 colors=['overlay1', 'overlay2', 'lavender'], alpha=0.7),
+            # fireflies over the lawns
+            dict(type='motes', x0=700, x1=1080, y0=830, y1=900, count=5, colors=['yellow', 'peach'], core=True, coreR=1.6,
+                 sizes=[6, 11], ax=[20, 50], ay=[10, 25], alpha=0.5),
+            dict(type='motes', x0=1540, x1=1900, y0=830, y1=900, count=5, colors=['yellow', 'peach'], core=True, coreR=1.6,
+                 sizes=[6, 11], ax=[20, 50], ay=[10, 25], alpha=0.5)]))
+
+
 def rnd_speed(i):   # a fixed spread of speeds so neighbouring lights never pulse in step
     return round(0.6 + (i * 0.37) % 0.8, 2)
 
 
-SCENES = dict(sanctum=sanctum, market=market, bookshop=bookshop, canal=canal, forge=forge, tearoom=tearoom, airship=airship, city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
+SCENES = dict(manor=manor, sanctum=sanctum, market=market, bookshop=bookshop, canal=canal, forge=forge, tearoom=tearoom, airship=airship, city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
               attic=attic, temple=temple, greenhouse=greenhouse, mushrooms=mushrooms, **{'citadel-night': lambda: citadel(night=True)})
 
 INDEX = """<!doctype html>
