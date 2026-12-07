@@ -1323,11 +1323,217 @@ def manor():
                  sizes=[6, 11], ax=[20, 50], ay=[10, 25], alpha=0.5)]))
 
 
+def planes_land():
+    """Mocha Planes: the five floating islands, the central one and the cliff in front (traced on the picture)."""
+    PLAINS = poly([(0, 450), (30, 415), (80, 345), (100, 395), (115, 300), (240, 300), (330, 330), (350, 300), (400, 272), (450, 300),
+                   (460, 390), (490, 360), (510, 390), (560, 410), (700, 440), (790, 465), (815, 490), (790, 530), (740, 570), (700, 600),
+                   (640, 640), (560, 680), (500, 720), (440, 780), (380, 820), (330, 800), (260, 760), (200, 720), (120, 680), (50, 640), (0, 610)])
+    BLUE = poly([(495, 255), (530, 235), (560, 180), (590, 165), (620, 195), (660, 110), (700, 90), (760, 60), (800, 90), (840, 120),
+                 (870, 110), (900, 140), (940, 150), (990, 170), (1030, 180), (1060, 200), (1100, 240), (1140, 260), (1160, 280), (1150, 320),
+                 (1120, 360), (1090, 420), (1040, 450), (1030, 625), (960, 630), (950, 570), (910, 590), (880, 575), (840, 548), (800, 522),
+                 (760, 492), (720, 462), (680, 432), (640, 412), (600, 382), (560, 352), (520, 302), (495, 268)])
+    FOREST = poly([(1375, 345), (1420, 315), (1450, 290), (1480, 240), (1520, 215), (1560, 165), (1600, 110), (1650, 70), (1700, 55),
+                   (1750, 50), (1800, 70), (1840, 80), (1890, 140), (1940, 135), (2000, 130), (2060, 150), (2100, 175), (2130, 210),
+                   (2150, 250), (2170, 300), (2210, 335), (2230, 345), (2200, 400), (2170, 430), (2140, 460), (2100, 500), (2050, 540),
+                   (2000, 560), (1950, 580), (1920, 630), (1880, 640), (1840, 680), (1800, 710), (1770, 740), (1740, 700), (1700, 650),
+                   (1670, 620), (1630, 570), (1600, 560), (1560, 540), (1520, 520), (1480, 480), (1450, 460), (1420, 440), (1390, 400)])
+    CENTER = poly([(960, 640), (1000, 600), (1060, 595), (1110, 560), (1120, 530), (1140, 527), (1160, 560), (1195, 560), (1205, 500),
+                   (1240, 500), (1250, 570), (1285, 560), (1320, 500), (1350, 500), (1360, 570), (1400, 560), (1420, 535), (1440, 535),
+                   (1450, 580), (1520, 600), (1600, 630), (1595, 680), (1560, 720), (1500, 760), (1440, 800), (1400, 850), (1350, 880),
+                   (1310, 920), (1280, 925), (1240, 880), (1200, 840), (1130, 800), (1080, 750), (1020, 700), (975, 670)])
+    SWAMP_P = [(70, 960), (110, 920), (150, 880), (170, 840), (200, 820), (260, 810), (300, 800), (330, 820), (380, 840), (450, 830),
+               (480, 800), (510, 780), (560, 790), (600, 760), (640, 750), (680, 720), (720, 730), (770, 740), (840, 800), (880, 830),
+               (920, 840), (960, 880), (1010, 920), (1050, 950), (1040, 1000), (1010, 1060), (980, 1100), (940, 1140), (880, 1180),
+               (840, 1210), (780, 1240), (700, 1220), (560, 1190), (480, 1180), (400, 1150), (300, 1120), (220, 1080), (150, 1040), (90, 1000)]
+    SWAMP = poly(SWAMP_P)
+    VOLCANO = poly([(1660, 850), (1720, 810), (1790, 780), (1900, 770), (1960, 740), (2010, 720), (2060, 680), (2100, 660), (2130, 610),
+                    (2170, 590), (2200, 560), (2251, 490), (2290, 560), (2340, 580), (2370, 570), (2420, 620), (2460, 640), (2500, 680),
+                    (2530, 690), (2560, 720), (2560, 860), (2530, 920), (2490, 990), (2460, 1040), (2400, 1080), (2370, 1100), (2300, 1150),
+                    (2250, 1200), (2200, 1250), (2100, 1250), (2060, 1200), (2020, 1160), (1980, 1120), (1930, 1080), (1880, 1040),
+                    (1820, 990), (1760, 950), (1720, 920), (1680, 880)])
+    CLIFF = poly([(130, H), (170, 1380), (200, 1330), (280, 1300), (350, 1290), (450, 1280), (520, 1240), (620, 1200), (720, 1190),
+                  (850, 1205), (1000, 1185), (1180, 1180), (1260, 1160), (1330, 1150), (1400, 1170), (1530, 1190), (1640, 1210), (1700, 1250),
+                  (1800, 1270), (1900, 1310), (1980, 1300), (2070, 1330), (2140, 1370), (2200, 1410), (2230, H)])
+    return dict(PLAINS=PLAINS, BLUE=BLUE, FOREST=FOREST, CENTER=CENTER, SWAMP=SWAMP, SWAMP_P=SWAMP_P, VOLCANO=VOLCANO, CLIFF=CLIFF)
+
+
+def planes_sky(a, land, P):
+    """The open sky of Mocha Planes: the traced outlines, refined per pixel where trees stand against the sky
+    (the forest's crowns, the pines on the blue island), so stars and the dragon show through every gap."""
+    coarse = ~nd.binary_dilation(land, iterations=6)
+    sm = nd.gaussian_filter(a, (1.0, 1.0, 0))
+    # the sky's colour, estimated from the surely-open sky in 160 px wide column blocks, row by row
+    bw, nb = 160, W // 160 + 1
+    grid = np.full((H, nb, 3), np.nan)
+    for y in range(0, H, 4):
+        for j in range(nb):
+            m = coarse[y, j * bw:(j + 1) * bw]
+            if m.sum() > 20: grid[y, j] = np.median(sm[y, j * bw:(j + 1) * bw][m], 0)
+    ref = np.zeros((H, W, 3))
+    for c in range(3):
+        g = grid[:, :, c]
+        for j in range(nb):
+            v = g[:, j]; ok = ~np.isnan(v)
+            g[:, j] = np.interp(np.arange(H), np.nonzero(ok)[0], v[ok]) if ok.sum() > 5 else np.nan
+        for y in range(H):
+            v = g[y]; ok = ~np.isnan(v)
+            g[y] = np.interp(np.arange(nb), np.nonzero(ok)[0], v[ok])
+        ref[..., c] = np.asarray(Image.fromarray(nd.gaussian_filter(g, (20, 1)).astype(np.float32)).resize((W, H), Image.BILINEAR))
+    skyish = np.sqrt(((sm - ref) ** 2).sum(-1)) < 26
+    peak = poly([(600, 250), (640, 140), (700, 90), (760, 50), (800, 85), (850, 125), (890, 150), (900, 250)])   # bluish rock, not sky
+    zones = (rect(1380, 20, 2250, 330) | (rect(500, 100, 1160, 250) & ~peak)) & ~(nd.binary_erosion(land, iterations=25) & (YY > 300))
+    sky = coarse.copy()
+    sky[zones] = skyish[zones]
+    sky = nd.binary_opening(sky, iterations=1)
+    # stray cloud flecks the colour test left as "land": keep only land pieces that reach into the traced outlines' core
+    lab, n = nd.label(~sky)
+    core = nd.binary_erosion(land, iterations=12)
+    keep = np.zeros(n + 1, bool); keep[np.unique(lab[core])] = True; keep[0] = False
+    return ~keep[lab]
+
+
+def planes():
+    # source: ChatGPT (1672x941, the fifth standing stone added in a second pass), upscaled with upscale.py
+    src = TODO / 'planes_2560.png'
+    a, L = load(src)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    P = planes_land()
+    PLAINS, BLUE, FOREST, CENTER, SWAMP, SWAMP_P, VOLCANO, CLIFF = (P[k] for k in ('PLAINS', 'BLUE', 'FOREST', 'CENTER', 'SWAMP', 'SWAMP_P', 'VOLCANO', 'CLIFF'))
+    land = PLAINS | BLUE | FOREST | CENTER | SWAMP | VOLCANO | CLIFF
+    sky = planes_sky(a, land, P)
+    clear = nd.binary_erosion(sky, iterations=30)
+    # the waterfall: bright, pale water pouring off the blue island (and the lake it spills from)
+    fall = rect(955, 300, 1040, 640) & (L > 120) & (b > r)
+    fall = nd.binary_closing(fall, iterations=3)
+    # lava: bright, strongly orange cracks on the volcano island
+    lava = VOLCANO & (r > 170) & (r > g + 60) & (r > b + 80)
+    lava = nd.binary_opening(lava, iterations=1) & ~rect(2180, 470, 2330, 580)   # the summit's sunlit face is not lava
+    GEMS = dict(white=(1141, 573), blue=(1225, 540), black=(1342, 543), red=(1287, 610), green=(1428, 578))
+    gem = np.zeros((H, W), bool)
+    for x, y in GEMS.values(): gem |= (XX - x) ** 2 / 15 ** 2 + (YY - y) ** 2 / 22 ** 2 < 1
+    # keep the five colours of the land clear after the Mocha recolor: blend more of the source back in there
+    leaf = FOREST & (g > r + 2) & (g > b - 4)
+    gold = PLAINS & (r > b + 40) & (g > b + 30)
+    blend = np.full((H, W), 0.25)
+    blend = np.maximum(blend, soft(leaf, 2) * 0.7)
+    blend = np.maximum(blend, soft(VOLCANO, 4) * 0.5)   # red-brown rock, not Mocha pink
+    blend = np.maximum(blend, soft(gold, 2) * 0.55)
+    blend = np.maximum(blend, soft(nd.binary_dilation(lava, iterations=3), 3) * 0.75)
+    blend = np.maximum(blend, soft(gem, 1.5) * 0.9)
+    blend = np.maximum(blend, soft(fall | (BLUE & rect(760, 250, 1110, 305) & (b > r + 20)), 2) * 0.45)
+    # where the drifting cloud sea lies (open sky low in the picture) and the swamp's pools
+    sea = sky & (YY > 640)
+    lake = BLUE & rect(740, 248, 1110, 305) & (b > r + 20) & (b > g) & (L > 70)
+
+    def post(bg, scene):
+        return {'sky.png': sky_layer(sky, H)}
+
+    # each colour's magic moves in its own way along its own curling path into its stone:
+    # white glitters calm and steady, blue flows in waves of drops, black coils slowly as smoke,
+    # red rushes in crackling bursts of sparks, green winds as a double helix of leaves and spores
+    G = GEMS
+    mana = [
+        dict(kind='glitter', colors=['rosewater', 'text', 'yellow', 'white'], count=120, speed=11, size=7, alpha=0.8, ribbon=8,
+             rhythm=dict(type='pulse', k=5, w=1.2), spread=6,
+             pts=[(700, 468), (790, 420), (870, 380), (945, 392), (955, 440), (905, 452), (888, 410), (950, 372), (1040, 395), (1100, 455),
+                  (1128, 515), (G['white'][0], G['white'][1] - 2)]),
+        dict(kind='droplet', colors=['blue', 'sapphire', 'sky', 'blue'], count=110, speed=7, size=7, alpha=0.85, ribbon=7,
+             wave=dict(amp=14, waves=4, speed=3), spread=3,
+             pts=[(1045, 288), (1095, 300), (1140, 338), (1125, 380), (1160, 405), (1205, 392), (1238, 425), (1232, 480), (G['blue'][0], G['blue'][1] - 2)]),
+        dict(kind='smoke', colors=['mauve', 'lavender', 'mauve', 'pink'], dark='crust', count=130, speed=16, size=10, alpha=1, ribbon=9,
+             rhythm=dict(type='pulse', k=3, w=0.6), spread=7, helix=dict(amp=10, turns=7),
+             pts=[(870, 845), (905, 760), (935, 690), (985, 650), (1040, 662), (1048, 712), (1000, 722), (985, 680), (1030, 610), (1100, 540),
+                  (1180, 470), (1270, 440), (1335, 470), (G['black'][0], G['black'][1] - 2)]),
+        dict(kind='ember', colors=['red', 'peach', 'yellow', 'red'], count=190, speed=5, size=8, alpha=1, ribbon=9,
+             rhythm=dict(type='packets', k=5), jitter=5, spread=5,
+             pts=[(1790, 790), (1710, 770), (1650, 725), (1612, 668), (1565, 690), (1590, 735), (1530, 748), (1450, 712), (1380, 668), (1325, 632),
+                  (G['red'][0], G['red'][1])]),
+        dict(kind='leaf', colors=['green', 'teal', 'green', 'yellow'], count=110, speed=10, size=8, alpha=0.85, ribbon=7,
+             helix=dict(amp=13, turns=5), spread=2,
+             pts=[(1700, 390), (1640, 402), (1585, 440), (1562, 500), (1600, 528), (1622, 490), (1580, 462), (1520, 488), (1468, 530), (G['green'][0], G['green'][1] - 2)])]
+    for i, m in enumerate(mana): m.update(ph=i * 1.25)
+    gemc = dict(white='rosewater', blue='blue', black='mauve', red='red', green='green')
+    # the summoning circle: a pentagram on the ground between the stones' feet; the stones are cut out and drawn over it
+    BASES = dict(white=(1133, 628), blue=(1220, 590), black=(1344, 593), green=(1428, 635), red=(1287, 658))
+    STONES = [poly([(1112, 547), (1125, 535), (1140, 526), (1152, 535), (1158, 548), (1162, 631), (1104, 628), (1106, 580)]),
+              poly([(1197, 517), (1210, 505), (1224, 498), (1238, 508), (1242, 518), (1246, 592), (1194, 592)]),
+              poly([(1325, 520), (1334, 508), (1342, 501), (1358, 510), (1366, 521), (1368, 595), (1320, 595)]),
+              poly([(1265, 575), (1276, 566), (1287, 559), (1302, 568), (1312, 580), (1316, 660), (1259, 660)]),
+              poly([(1412, 545), (1421, 537), (1430, 531), (1446, 540), (1456, 555), (1456, 637), (1399, 637)])]
+    stones = np.zeros((H, W), bool)
+    for m in STONES: stones |= m
+    NX, NY = 1282, 470           # the nexus: above the middle of the stone ring
+
+    return dict(
+        title='Mocha Planes', src=src, recolor=V_VIVID, blend=blend, post=post, fg=(soft(stones, 0.8), 490, 670),
+        mask=dict(r=soft(fall, 1.5), g=soft(sea, 8) * 0.35, b=soft(lava, 1.5) * 0.8,
+                  a=soft(sea, 20) * band(1000, 1440, 150) * 0.35),
+        scene=dict(skyMask=dict(src='sky.png', y=0), amp=dict(water=1.2, sky=1, lights=1.6, fog=0.6), fall=1.2, lightCell=8,
+                   skyFlow=dict(speed=0.5, scale=1.4, shade=0.25), fog=dict(color='lavender', speed=0.4), effects=[
+            # the sky: stars, a shooting star now and then, a planeswalker's spark
+            dict(type='stars', layer='sky', points=[[x, y, 2] for x, y in sample(clear & (YY < 560), 140, 7)], color='lavender', scale=0.6,
+                 alpha=0.8, spMin=0.3),
+            dict(type='shootingStar', layer='sky', x0=1100, x1=2400, y0=30, y1=250, every=[30, 80], color='lavender'),
+            dict(type='spark', x0=1150, x1=1480, y0=70, y1=300, every=[40, 90], colors=['mauve', 'lavender', 'yellow'], r=110),
+            dict(type='spark', x0=2300, x1=2520, y0=80, y1=420, every=[50, 110], colors=['mauve', 'peach', 'teal'], r=100),
+            dict(type='spark', x0=40, x1=420, y0=60, y1=230, every=[50, 110], colors=['lavender', 'rosewater', 'sky'], r=100),
+            # plains: golden light shafts, pollen drifting on the wind, doves circling the temple, the dome catching the light
+            dict(type='rays', items=[dict(x0=170, w0=70, x1=230, w1=170, y0=0, y1=480, color='yellow', alpha=0.12, speed=0.2, sway=18),
+                                     dict(x0=420, w0=60, x1=470, w1=150, y0=0, y1=470, color='rosewater', alpha=0.1, speed=0.25, sway=18),
+                                     dict(x0=650, w0=40, x1=700, w1=110, y0=60, y1=480, color='yellow', alpha=0.08, speed=0.3, sway=14)]),
+            dict(type='motes', x0=20, x1=800, y0=330, y1=500, count=34, colors=['yellow', 'peach', 'rosewater'], sizes=[3, 7], ax=[40, 110],
+                 ay=[10, 30], alpha=0.6, core=True, coreR=1.2),
+            dict(type='leaves', x0=60, x1=700, y0=380, y1=470, fall=120, count=6, every=[2, 7], speed=10, sway=30, drift=40, size=4,
+                 colors=['yellow', 'rosewater', 'peach'], alpha=0.7),
+            dict(type='glows', items=[dict(x=395, y=335, r=70, color='yellow', speed=0.4, alpha=0.18),
+                                      dict(x=180, y=330, r=120, color='rosewater', speed=0.3, alpha=0.08)]),
+            dict(type='flare', every=[18, 35], rise=0.6, hold=0.4, fall=1.2, core='white', items=[dict(x=397, y=262, r=40, color='yellow', alpha=0.7)]),
+            dict(type='doves', x=330, y=255, rx=[90, 240], ry=[20, 55], count=6, color='rosewater', glow='yellow', alpha=0.9, size=1.1),
+            # the blue island: the lake glitters, spray drifts off the falls and a faint rainbow stands in it, wisps over the water
+            dict(type='glints', points=sample(lake, 300, 9), colors=['sky', 'sapphire', 'white'], count=30, size=14, alpha=0.7),
+            dict(type='rainbow', x=995, y=700, r=100, width=24, a0=205, a1=335, alpha=0.22, speed=0.12),
+            dict(type='haze', x0=900, x1=1090, y0=590, y1=650, count=5, w=110, h=40, color='lavender', alpha=0.22, speed=4),
+            dict(type='motes', x0=760, x1=1100, y0=225, y1=290, count=12, colors=['sky', 'blue', 'sapphire'], sizes=[6, 11], ax=[30, 80], ay=[4, 10],
+                 alpha=0.5, core=True, coreR=1.4),
+            # the waterfall's spray where it falls into the void
+            dict(type='waterfall', falls=[], mist=dict(x0=955, x1=1040, y=625, count=8, color='lavender')),
+            # swamp: mist drifting over the pools, will-o'-wisps among the dead trees
+            dict(type='haze', x0=100, x1=950, y0=860, y1=980, count=7, w=280, h=55, color='lavender', alpha=0.24, speed=5, clip=SWAMP_P),
+            dict(type='motes', x0=180, x1=950, y0=820, y1=960, count=9, colors=['teal', 'green', 'mauve'], core=True, coreR=2.5, sizes=[12, 20],
+                 ax=[30, 70], ay=[10, 25], alpha=0.8),
+            # forest: fireflies and green mist drifting between the trunks
+            dict(type='haze', x0=1420, x1=2150, y0=240, y1=340, count=8, w=230, h=45, color='green', alpha=0.2, speed=4,
+                 clip=[(1390, 345), (1480, 250), (1650, 190), (1900, 180), (2120, 230), (2225, 345), (2150, 390), (1450, 390)]),
+            dict(type='haze', x0=1500, x1=2100, y0=170, y1=280, count=5, w=180, h=40, color='teal', alpha=0.12, speed=3,
+                 clip=[(1390, 345), (1480, 250), (1650, 190), (1900, 180), (2120, 230), (2225, 345), (2150, 390), (1450, 390)]),
+            dict(type='motes', x0=1450, x1=2180, y0=180, y1=470, count=22, colors=['yellow', 'green', 'yellow'], core=True, coreR=1.6,
+                 sizes=[6, 11], ax=[20, 60], ay=[10, 30], alpha=0.55),
+            # volcano: a thick smoke plume, eruptions now and then, sparks off the cracks, lava dripping off the island
+            dict(type='smoke', x=2251, y=495, color='surface2', rise=22, drift=-9, rate=4, alpha=0.4, size=3.6, wobble=9, spread=10, life=[6, 10]),
+            dict(type='smoke', x=2251, y=495, color='overlay1', rise=16, drift=-6, rate=2, alpha=0.25, size=2.2, wobble=6, spread=6),
+            dict(type='eruption', x=2251, y=498, every=[9, 20], count=80, speed=[160, 360], spread=0.7, gravity=150, size=8, fountain=4,
+                 colors=['yellow', 'peach', 'red', 'peach'], ash='surface1'),
+            dict(type='embers', x=2251, y=505, spread=22, rate=14, rise=110, size=9),
+            dict(type='embers', x=2150, y=760, spread=160, rate=3, rise=60, size=5, life=[1.5, 3]),
+            dict(type='drips', points=[(1846, 936), (2090, 1002), (2137, 954), (2196, 1023)], every=[1.5, 5], fall=420, gravity=110, size=5,
+                 colors=['peach', 'yellow', 'red']),
+            dict(type='glows', items=[dict(x=x, y=y, r=60, color='peach', speed=rnd_speed(i), alpha=0.12)
+                                      for i, (x, y) in enumerate(sample(nd.binary_erosion(lava, iterations=1), 30, 4))]),
+            # the summoning circle on the ground (under the cut-out stones), the five kinds of magic, the gems, the nexus
+            dict(type='sigil', pts=[BASES[k] for k in ('white', 'blue', 'black', 'green', 'red')],
+                 colors=['rosewater', 'blue', 'mauve', 'green', 'red'], cx=1282, cy=623, rx=172, ry=42, every=[45, 75], up=(NX, NY), alpha=0.8),
+            dict(type='mana', items=mana),
+            dict(type='glows', items=[dict(x=x, y=y, r=48 if k != 'black' else 75, color=gemc[k], speed=0.5 + i * 0.07, ph=i * 1.25, alpha=0.9 if k != 'black' else 0.3, surge=1.2)
+                                      for i, (k, (x, y)) in enumerate(GEMS.items())]),
+            dict(type='vortex', x=NX, y=NY, rx=120, ry=30, count=110, speed=0.12, size=8, alpha=0.8, rise=50, core='lavender', coreR=80, coreA=0.5,
+                 colors=['rosewater', 'blue', 'mauve', 'red', 'green'])]))
+
+
 def rnd_speed(i):   # a fixed spread of speeds so neighbouring lights never pulse in step
     return round(0.6 + (i * 0.37) % 0.8, 2)
 
 
-SCENES = dict(manor=manor, sanctum=sanctum, market=market, bookshop=bookshop, canal=canal, forge=forge, tearoom=tearoom, airship=airship, city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
+SCENES = dict(planes=planes, manor=manor, sanctum=sanctum, market=market, bookshop=bookshop, canal=canal, forge=forge, tearoom=tearoom, airship=airship, city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
               attic=attic, temple=temple, greenhouse=greenhouse, mushrooms=mushrooms, **{'citadel-night': lambda: citadel(night=True)})
 
 INDEX = """<!doctype html>

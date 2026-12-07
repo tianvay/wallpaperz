@@ -21,6 +21,7 @@
   const rnd = (a, b) => a + Math.random() * (b - a);
   const pick = a => a[(Math.random() * a.length) | 0];
   const cfg = { fps: 30, paused: false, speed: 1 };
+  let surge = 0;   // set by a sigil while its convergence flares (0..1); streams and the vortex brighten with it
 
   const glc = document.getElementById('gl'), fx = document.getElementById('fx');
   let ctx = fx.getContext('2d');      // effects draw through ctx; the sky layer swaps it for its own canvas
@@ -240,6 +241,7 @@ void main(){
           if (T > g.st + 0.9) g.st = T + rnd(6, 18);
           if (T > g.st) k *= [1, 0.2, 0.9, 0.1, 1, 0.4, 1][Math.floor((T - g.st) / 0.13) % 7];
         }
+        if (g.surge) k *= 1 + surge * g.surge;   // lights that flare with a sigil's convergence
         drawGlow(g.color || 'yellow', g.x, g.y, g.r * (g.blink ? 1 : (0.9 + 0.1 * k)), k * (g.alpha ?? 0.6));
       } } };
     },
@@ -880,6 +882,308 @@ void main(){
           ctx.restore(); }
         if (e.clip) ctx.restore(); } };
     },
+    // magic flowing along curves: motes drift from one end of a cubic curve to the other, swelling and ebbing in waves
+    // {items:[{pts:[[x,y]x4], colors, count, speed (s per trip), width (sideways spread), size, alpha, dark (a dark mote
+    //  drawn over its glow, e.g. for black mana), ph}]}
+    streams(e) {
+      const bz = (p, t) => { const u = 1 - t; return [0, 1].map(i => u * u * u * p[0][i] + 3 * u * u * t * p[1][i] + 3 * u * t * t * p[2][i] + t * t * t * p[3][i]); };
+      const ss = e.items.map(s => { const n = s.count || 40, ph = s.ph ?? rnd(0, 6.3);
+        return { ...s, ph, ms: Array.from({ length: n }, () => ({ t: Math.random(), o: rnd(-1, 1), w: rnd(0.6, 1.4), q: rnd(0, 6.3), c: pick(s.colors || ['mauve']), s: rnd(0.6, 1.3) })) }; });
+      return { add: true, draw(T, dt) { for (const s of ss) {
+        const dur = s.speed || 9, wd = s.width || 10, sz = s.size || 7, p = s.pts;
+        if (s.ribbon) {   // a faint band of light along the whole path, under the motes, breathing slowly
+          ctx.strokeStyle = col(s.colors[0]); ctx.lineCap = 'round';
+          for (const [lw, al] of [[s.ribbon * 2.4, 0.06], [s.ribbon, 0.12], [s.ribbon * 0.3, 0.2]]) {
+            ctx.lineWidth = lw; ctx.globalAlpha = al * (s.alpha ?? 0.6) * (0.7 + 0.3 * Math.sin(T * 0.8 + s.ph));
+            ctx.beginPath(); ctx.moveTo(p[0][0], p[0][1]); ctx.bezierCurveTo(p[1][0], p[1][1], p[2][0], p[2][1], p[3][0], p[3][1]); ctx.stroke(); } }
+        for (const m of s.ms) { m.t += dt / dur * m.w; if (m.t > 1) { m.t -= 1; m.o = rnd(-1, 1); }
+          const [x0, y0] = bz(s.pts, m.t), [x1, y1] = bz(s.pts, Math.min(1, m.t + 0.01)), L = Math.hypot(x1 - x0, y1 - y0) || 1;
+          const off = (m.o + 0.35 * Math.sin(T * 1.3 + m.q)) * wd * Math.sin(m.t * Math.PI);
+          const x = x0 - (y1 - y0) / L * off, y = y0 + (x1 - x0) / L * off;
+          const surge = 0.55 + 0.45 * Math.sin(m.t * 9 - T * 2.2 + s.ph);   // bright pulses travelling down the stream
+          const a = Math.min(1, m.t * 8, (1 - m.t) * 5) * surge * (s.alpha ?? 0.6);
+          drawGlow(m.c, x, y, sz * m.s * (0.8 + 0.4 * surge), a);
+          if (s.dark) { ctx.globalCompositeOperation = 'source-over'; drawGlow(s.dark, x, y, sz * m.s * 0.45, a * 0.9); ctx.globalCompositeOperation = 'lighter'; }
+          else drawGlow('white', x, y, sz * m.s * 0.22, a * 0.8); }
+      } } };
+    },
+    // magic of one kind travelling along a hand-drawn path with curls (a Catmull-Rom spline through pts)
+    // {items:[{pts:[[x,y],...], kind, colors, count, speed (s per trip), size, alpha, helix:{amp,turns}, wave:{amp,waves,speed},
+    //  jitter, rhythm:{type:'steady'|'pulse'|'packets', k (waves along the path), w (speed)}, ribbon}]}
+    // kinds: glitter (motes with four-pointed twinkles), droplet (drops stretched along the flow, trailing bubbles),
+    //        smoke (dark swelling puffs with a violet rim), ember (sparks with streaks, flickering), leaf (tumbling leaves and spores)
+    mana(e) {
+      const path = it => {   // sample the spline densely and measure it, so motes move at an even pace
+        const p = it.pts, out = [];
+        for (let i = 0; i < p.length - 1; i++) {
+          const p0 = p[Math.max(0, i - 1)], p1 = p[i], p2 = p[i + 1], p3 = p[Math.min(p.length - 1, i + 2)];
+          for (let j = 0; j < 24; j++) { const t = j / 24, t2 = t * t, t3 = t2 * t;
+            out.push([0, 1].map(k => 0.5 * (2 * p1[k] + (-p0[k] + p2[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2 + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t3))); } }
+        out.push(p[p.length - 1]);
+        const len = [0]; for (let i = 1; i < out.length; i++) len.push(len[i - 1] + Math.hypot(out[i][0] - out[i - 1][0], out[i][1] - out[i - 1][1]));
+        const L = len[len.length - 1];
+        return { L, at(u) { const d = Math.min(1, Math.max(0, u)) * L; let lo = 0, hi = len.length - 1;
+          while (hi - lo > 1) { const m = (lo + hi) >> 1; if (len[m] < d) lo = m; else hi = m; }
+          const a = out[lo], b = out[hi], f = (d - len[lo]) / ((len[hi] - len[lo]) || 1), tx = b[0] - a[0], ty = b[1] - a[1], tl = Math.hypot(tx, ty) || 1;
+          return [a[0] + tx * f, a[1] + ty * f, tx / tl, ty / tl]; } };
+      };
+      const its = e.items.map(it => { const P = path(it), n = it.count || 60;
+        return { ...it, P, ph: it.ph ?? rnd(0, 6.3), ms: Array.from({ length: n }, (_, i) => ({ u: i / n + rnd(0, 1 / n), o: rnd(-1, 1), v: rnd(0.85, 1.15), q: rnd(0, 6.3),
+          strand: i % 2 ? 1 : -1, c: pick(it.colors), s: rnd(0.6, 1.3), rot: rnd(0, 6.3), vr: rnd(-3, 3), drift: [rnd(-1, 1), rnd(-1, 0.3)] })) }; });
+      const star = (x, y, r, a, c) => { if (a <= 0.01) return; ctx.globalAlpha = Math.min(1, a); ctx.strokeStyle = col(c); ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(x - r, y); ctx.lineTo(x + r, y); ctx.moveTo(x, y - r); ctx.lineTo(x, y + r); ctx.stroke(); };
+      return { add: true, draw(T, dt) { for (const it of its) {
+        const dur = it.speed || 9, sz = it.size || 7, A = (it.alpha ?? 0.7) * (1 + surge * 0.8), rh = it.rhythm || {}, P = it.P;
+        if (it.ribbon) {   // the faint trail of the path itself, so the curls read even between motes
+          ctx.strokeStyle = col(it.colors[0]); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+          ctx.beginPath(); for (let u = 0; u <= 1.0001; u += 0.01) { const [x, y] = P.at(u); u ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+          for (const [lw, al] of [[it.ribbon * 2.2, 0.05], [it.ribbon, 0.09], [it.ribbon * 0.25, 0.16]]) {
+            ctx.lineWidth = lw; ctx.globalAlpha = al * A * (0.7 + 0.3 * Math.sin(T * 0.8 + it.ph)); ctx.stroke(); } }
+        for (const m of it.ms) {
+          m.u += dt / dur * m.v * (1 + surge * 0.6); if (m.u > 1) { m.u -= 1; m.o = rnd(-1, 1); m.c = pick(it.colors); }
+          let [x, y, tx, ty] = P.at(m.u); const nx = -ty, ny = tx, env = Math.min(1, m.u * 10, (1 - m.u) * 6);
+          let off = m.o * (it.spread || 4);
+          if (it.helix) off += m.strand * Math.sin(m.u * it.helix.turns * 6.283 - T * 2 + it.ph) * it.helix.amp * env;
+          if (it.wave) off += Math.sin(m.u * it.wave.waves * 6.283 - T * (it.wave.speed || 2) + it.ph) * it.wave.amp * env;
+          if (it.jitter) off += (Math.sin(T * 23 + m.q) + Math.sin(T * 37 + m.q * 2)) * it.jitter * 0.5;
+          x += nx * off; y += ny * off;
+          let r = 1;   // the rhythm: how bright this stretch of the stream is right now
+          if (rh.type === 'pulse') r = 0.35 + 0.65 * Math.max(0, Math.sin(m.u * (rh.k || 6) - T * (rh.w || 2) + it.ph));
+          else if (rh.type === 'packets') r = 0.18 + 0.82 * Math.pow(Math.max(0, Math.sin((m.u - T / dur) * (rh.k || 4) * Math.PI + it.ph)), 3);
+          const a = env * r * A;
+          if (a < 0.01) continue;
+          const kind = it.kind, s = sz * m.s;
+          if (kind === 'glitter') {
+            drawGlow(m.c, x, y, s * 1.3, a * 0.6); drawGlow('white', x, y, s * 0.25, a);
+            const tw = Math.pow(Math.max(0, Math.sin(T * 3 + m.q * 5)), 12);   // now and then a mote flashes into a four-pointed star
+            star(x, y, s * (0.8 + 1.6 * tw), a * tw, 'white');
+          } else if (kind === 'droplet') {
+            ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(ty, tx)); ctx.globalAlpha = Math.min(1, a * 0.8);
+            ctx.drawImage(glow(m.c), -s * 2.2, -s * 0.8, s * 4.4, s * 1.6); ctx.restore();
+            drawGlow('white', x + tx * s * 0.6, y + ty * s * 0.6, s * 0.3, a * 0.8);
+            if (m.s > 1.15) drawGlow(m.c, x - tx * s * 3 + nx * Math.sin(T * 4 + m.q) * 4, y - ty * s * 3 + ny * Math.sin(T * 4 + m.q) * 4, s * 0.4, a * 0.5);   // a bubble trailing behind
+          } else if (kind === 'smoke') {
+            const age = (m.u * 7 + m.q) % 1, grow = 0.6 + age * 1.6;   // puffs swell and drift a little off the path as they go
+            const sx = x + m.drift[0] * age * 14, sy = y + m.drift[1] * age * 14;
+            const pf = Math.sin(age * Math.PI);
+            drawGlow(m.c, sx, sy, s * 2.2 * grow, a * 0.7 * pf);   // a violet halo, then the dark core of the puff over it
+            ctx.globalCompositeOperation = 'source-over'; drawGlow(it.dark || 'crust', sx, sy, s * 1.0 * grow, a * 0.75 * pf);
+            ctx.globalCompositeOperation = 'lighter';
+            if (m.s > 1.0) { drawGlow('mauve', x, y, s * 0.6, a * 0.8); drawGlow('white', x, y, s * 0.15, a * 0.7); }   // violet sparks inside the smoke
+          } else if (kind === 'ember') {
+            const fl = 0.6 + 0.4 * Math.sin(T * 31 + m.q * 7), vx = tx * (P.L / dur) * m.v, vy = ty * (P.L / dur) * m.v;
+            ctx.globalAlpha = Math.min(1, a * fl); ctx.strokeStyle = col(m.c); ctx.lineWidth = s * 0.28; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - vx * 0.05, y - vy * 0.05); ctx.stroke();   // a short streak behind the spark
+            drawGlow(m.c, x, y, s * 1.1, a * fl * 0.7); drawGlow('yellow', x, y, s * 0.3, a * fl);
+          } else if (kind === 'leaf') {
+            if (m.s > 0.95) {   // a small leaf tumbling along
+              m.rot += m.vr * dt; const fp = Math.cos(T * 2.5 + m.q);
+              ctx.save(); ctx.translate(x, y); ctx.rotate(m.rot); ctx.globalAlpha = Math.min(1, a * 0.9); ctx.fillStyle = col(m.c);
+              ctx.beginPath(); ctx.ellipse(0, 0, s * 0.7, Math.max(0.12, Math.abs(fp)) * s * 0.32, 0, 0, 6.283); ctx.fill(); ctx.restore();
+              drawGlow(m.c, x, y, s * 1.2, a * 0.35);
+            } else { drawGlow(m.c, x, y, s * 0.9, a * 0.6); drawGlow('white', x, y, s * 0.18, a * 0.7); }   // spores
+          } else { drawGlow(m.c, x, y, s, a); drawGlow('white', x, y, s * 0.22, a * 0.8); }
+        }
+      } } };
+    },
+    // a summoning circle on the ground, drawn between given points in perspective: a pentagram through the five
+    // points (each line blending the colours of its two ends), an ellipse with turning runes, pulses running round
+    // the star, sparks rising from the lines; every `every` seconds the five come together: it flares, a column of
+    // light rises to `up`, and the shared surge brightens the streams and the vortex
+    // {pts:[[x,y]x5], colors:[x5], cx, cy, rx, ry, every:[min,max], up:[x,y], alpha}
+    sigil(e) {
+      const P = e.pts, C = e.colors, order = [0, 2, 4, 1, 3], ev = e.every || [40, 70];
+      let next = rnd(12, 25), at = -99;
+      const sparks = [];
+      const runes = Array.from({ length: 24 }, (_, i) => ({ a: i / 24 * 6.283, g: Array.from({ length: 3 }, () => [rnd(-1, 1), rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)]) }));
+      const seg = (a, b, w, al, c1, c2) => { const g = ctx.createLinearGradient(a[0], a[1], b[0], b[1]); g.addColorStop(0, col(c1)); g.addColorStop(1, col(c2));
+        ctx.strokeStyle = g; ctx.lineWidth = w; ctx.globalAlpha = Math.min(1, al); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); };
+      return { add: true, layer: 'back', draw(T, dt) {
+        if (T > next) { at = T; next = T + rnd(ev[0], ev[1]); }
+        const d = T - at, fl = d < 0 ? 0 : d < 1 ? d : d < 4 ? 1 : d < 7 ? 1 - (d - 4) / 3 : 0, F = fl * fl * (3 - 2 * fl);
+        surge = F;
+        const base = (e.alpha ?? 0.5) * (0.75 + 0.25 * Math.sin(T * 0.6)), A = base + F * 0.6;
+        ctx.lineCap = 'round';
+        // the outer ring and a thinner inner one, in turning colours
+        for (const [k, w, al] of [[1, 4, 0.5], [1, 12, 0.12], [0.88, 2, 0.4]]) {
+          const g = ctx.createLinearGradient(e.cx - e.rx, 0, e.cx + e.rx, 0);
+          C.forEach((c, i) => g.addColorStop(((i / 5 + T * 0.03) % 1), col(c)));
+          ctx.strokeStyle = g; ctx.lineWidth = w; ctx.globalAlpha = Math.min(1, al * A * 1.6);
+          ctx.beginPath(); ctx.ellipse(e.cx, e.cy, e.rx * k, e.ry * k, 0, 0, 6.283); ctx.stroke(); }
+        // runes between the two rings, slowly turning
+        ctx.lineWidth = 1.2;
+        for (const r of runes) { const a = r.a + T * 0.05, x = e.cx + Math.cos(a) * e.rx * 0.95, y = e.cy + Math.sin(a) * e.ry * 0.95;
+          ctx.strokeStyle = col(C[Math.floor(((a / 6.283) % 1 + 1) % 1 * 5)]); ctx.globalAlpha = Math.min(1, A * 1.2); ctx.lineWidth = 1.6;
+          ctx.beginPath(); for (const [x0, y0, x1, y1] of r.g) { ctx.moveTo(x + x0 * 4, y + y0 * 1.6); ctx.lineTo(x + x1 * 4, y + y1 * 1.6); } ctx.stroke(); }
+        // the star: a wide soft glow, then the line, then a bright core
+        for (let i = 0; i < 5; i++) { const a = P[order[i]], b = P[order[(i + 1) % 5]], c1 = C[order[i]], c2 = C[order[(i + 1) % 5]];
+          seg(a, b, 18, A * 0.16, c1, c2); seg(a, b, 6, A * 0.6, c1, c2); seg(a, b, 2.2, A * 0.9, c1, c2); seg(a, b, 0.9, A * 0.6, 'white', 'white'); }
+        // pulses running round the star, one after another
+        for (let k = 0; k < 3; k++) { const p = ((T * 0.18 + k / 3) % 1) * 5, i = Math.floor(p), f = p - i;
+          const a = P[order[i]], b = P[order[(i + 1) % 5]], x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f;
+          drawGlow(C[order[i]], x, y, 26 + F * 20, 0.7 * A + 0.3); drawGlow('white', x, y, 6, 0.9); }
+        // sparks rising off the lines (more of them while it flares)
+        if (Math.random() < dt * (4 + F * 30)) { const i = Math.random() * 5 | 0, f = Math.random(), a = P[order[i]], b = P[order[(i + 1) % 5]];
+          sparks.push({ x: a[0] + (b[0] - a[0]) * f, y: a[1] + (b[1] - a[1]) * f, c: Math.random() < 0.5 ? C[order[i]] : C[order[(i + 1) % 5]], t: 0, max: rnd(1.5, 3), v: rnd(15, 35) }); }
+        for (let i = sparks.length - 1; i >= 0; i--) { const s = sparks[i]; s.t += dt; if (s.t > s.max) { sparks.splice(i, 1); continue; }
+          s.y -= s.v * dt; const k = s.t / s.max; drawGlow(s.c, s.x + Math.sin(T * 3 + i) * 3, s.y, 6, Math.sin(k * Math.PI) * 0.8); }
+        // the convergence: the ground glows and a column of light rises to the vortex
+        if (F > 0.01) {
+          ctx.globalAlpha = F * 0.35; ctx.drawImage(glow('lavender'), e.cx - e.rx * 1.3, e.cy - e.ry * 1.6, e.rx * 2.6, e.ry * 3.2);
+          const up = e.up || [e.cx, e.cy - 200], g = ctx.createLinearGradient(0, e.cy, 0, up[1] - 40);
+          g.addColorStop(0, col('lavender') + 'cc'); g.addColorStop(0.7, col('rosewater') + '55'); g.addColorStop(1, col('rosewater') + '00');
+          const w = 34 + 10 * Math.sin(T * 5);
+          for (const [k, al] of [[2.2, 0.35], [1, 0.8], [0.35, 1]]) {   // a soft wide column with a brighter heart
+            ctx.fillStyle = g; ctx.globalAlpha = Math.min(1, F * al);
+            ctx.beginPath(); ctx.moveTo(e.cx - w * k, e.cy); ctx.lineTo(e.cx + w * k, e.cy); ctx.lineTo(up[0] + w * k * 0.4, up[1] - 40); ctx.lineTo(up[0] - w * k * 0.4, up[1] - 40); ctx.fill(); }
+        }
+        if (d > 0.8 && d < 3.3) {   // the moment the five meet: a ring of light runs out across the ground and fades
+          const k = (d - 0.8) / 2.5, ez = 1 - Math.pow(1 - k, 3);
+          for (const [lw, al] of [[10, 0.25], [3, 0.8]]) { ctx.lineWidth = lw; ctx.globalAlpha = (1 - k) * al; ctx.strokeStyle = col(C[Math.floor(T * 4) % 5]);
+            ctx.beginPath(); ctx.ellipse(e.cx, e.cy, e.rx * (1 + ez * 1.6), e.ry * (1 + ez * 1.6), 0, 0, 6.283); ctx.stroke(); }
+        }
+      } };
+    },
+    // pale birds circling a place in wide, unhurried loops: a few wing beats, then a long glide
+    // {x, y, rx:[min,max], ry:[min,max], count, color, alpha, size, glow}
+    doves(e) {
+      const rx = e.rx || [80, 200], ry = e.ry || [20, 50];
+      const bs = Array.from({ length: e.count || 5 }, () => ({ a: rnd(0, 6.3), w: rnd(0.25, 0.4) * (Math.random() < 0.7 ? 1 : -1), rx: rnd(rx[0], rx[1]),
+        ry: rnd(ry[0], ry[1]), ph: rnd(0, 6.3), s: rnd(0.8, 1.15) * (e.size || 1), dy: rnd(-20, 20) }));
+      return { add: false, draw(T, dt) {
+        for (const b of bs) { b.a += b.w * dt;
+          const x = e.x + Math.cos(b.a) * b.rx, y = e.y + b.dy + Math.sin(b.a) * b.ry + Math.sin(T * 0.7 + b.ph) * 6;
+          const beat = Math.max(0, Math.sin(T * 0.45 + b.ph)) > 0.55;   // flapping now and then, gliding in between
+          const f = beat ? Math.sin(T * 9 + b.ph) : -0.25 + 0.08 * Math.sin(T * 1.5 + b.ph), s = b.s, span = 9 * s, tip = -f * 6 * s;
+          const dir = Math.sign(-Math.sin(b.a) * b.w) || 1;   // which way it flies along the loop
+          if (e.glow) drawGlow(e.glow, x, y, 10 * s, 0.25);
+          ctx.globalAlpha = e.alpha ?? 0.9; ctx.strokeStyle = ctx.fillStyle = col(e.color || 'rosewater'); ctx.lineWidth = 1.8 * s; ctx.lineCap = 'round';
+          ctx.beginPath();
+          for (const d of [-1, 1]) { ctx.moveTo(x, y); ctx.quadraticCurveTo(x + d * span * 0.45, y - 3 * s + tip * 0.5, x + d * span, y + tip); }
+          ctx.stroke();
+          ctx.beginPath(); ctx.ellipse(x + dir * 1.5 * s, y + 0.8 * s, 3.2 * s, 1.5 * s, 0, 0, 6.283); ctx.fill();   // body, head forward
+        } } };
+    },
+    // a volcano erupting now and then: the crater flares, glowing bombs fly out on arcs and fall, ash billows up;
+    // in between it spits a few sparks  {x, y, every:[min,max], count, speed:[min,max], spread (rad), gravity, size,
+    // colors, ash (colour), plume (px the ash rises)}
+    eruption(e) {
+      const ev = e.every || [10, 25], g = e.gravity || 140, sp = e.speed || [120, 260], bombs = [], ash = [];
+      let next = rnd(3, ev[0]), at = -99;
+      const fire = (n, k) => { for (let i = 0; i < n; i++) { const an = -Math.PI / 2 + rnd(-1, 1) * (e.spread || 0.7), v = rnd(sp[0], sp[1]) * k;
+        bombs.push({ x: e.x + rnd(-6, 6), y: e.y, vx: Math.cos(an) * v, vy: Math.sin(an) * v, t: 0, max: rnd(2.5, 4.5), s: rnd(0.5, 1.3) * (e.size || 6),
+          c: pick(e.colors || ['yellow', 'peach', 'red']), px: e.x, py: e.y }); } };
+      return { add: true, draw(T, dt) {
+        if (T > next) { at = T; next = T + rnd(ev[0], ev[1]); fire(e.count || 40, 1);
+          for (let i = 0; i < 14; i++) ash.push({ x: e.x + rnd(-15, 15), y: e.y - rnd(0, 20), vx: rnd(-14, 6), vy: -rnd(25, 60), r: rnd(14, 26), t: 0, max: rnd(7, 12) }); }
+        if (Math.random() < dt * 2) fire(1, 0.45);   // a spark spat out now and then
+        if (e.fountain && T - at < e.fountain) {   // after the blast a lava fountain keeps playing for a while, weaker and weaker
+          const k = 1 - (T - at) / e.fountain; if (Math.random() < dt * 60 * k) fire(1, 0.55 + 0.45 * k);
+          if (Math.random() < dt * 6 * k) ash.push({ x: e.x + rnd(-10, 10), y: e.y - 10, vx: rnd(-10, 4), vy: -rnd(30, 70), r: rnd(12, 22), t: 0, max: rnd(6, 10) }); }
+        const d = T - at, F = d < 0 ? 0 : d < 0.25 ? d / 0.25 : Math.max(0, 1 - (d - 0.25) / 3.5);
+        if (F > 0) { drawGlow('peach', e.x, e.y, 140 + 80 * F, 0.5 * F); drawGlow('yellow', e.x, e.y, 40 + 30 * F, 0.8 * F);
+          if (d < 0.6) drawGlow('red', e.x, e.y - 40, 420 * (0.4 + d), 0.35 * (1 - d / 0.6)); }   // the flash lights up the sky
+        drawGlow('peach', e.x, e.y + 6, 36, 0.25 + 0.1 * Math.sin(T * 3));   // the crater's own steady glow
+        ctx.globalCompositeOperation = 'source-over';   // ash: dark clouds rising, swelling and drifting with the wind
+        for (let i = ash.length - 1; i >= 0; i--) { const a = ash[i]; a.t += dt; if (a.t > a.max) { ash.splice(i, 1); continue; }
+          const k = a.t / a.max; a.x += (a.vx - 8) * dt; a.y += a.vy * dt * (1 - k * 0.7);
+          drawGlow(e.ash || 'surface1', a.x, a.y, a.r * (1 + k * 3), Math.sin(k * Math.PI) * 0.55); }
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = bombs.length - 1; i >= 0; i--) { const b = bombs[i]; b.t += dt; if (b.t > b.max) { bombs.splice(i, 1); continue; }
+          b.px = b.x; b.py = b.y; b.vy += g * dt; b.x += b.vx * dt; b.y += b.vy * dt;
+          const k = b.t / b.max, a = (1 - k) * (0.6 + 0.4 * Math.sin(T * 25 + i));
+          ctx.globalAlpha = a * 0.7; ctx.strokeStyle = col(b.c); ctx.lineWidth = b.s * 0.6; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx * 0.06, b.y - b.vy * 0.06); ctx.stroke();
+          drawGlow(b.c, b.x, b.y, b.s * 2 * (1 - k * 0.5), a); drawGlow('white', b.x, b.y, b.s * 0.4, a * (1 - k)); }
+      } };
+    },
+    // glowing drops gathering at points and falling into the void, faster and faster, fading as they go
+    // {points:[[x,y]], every:[min,max] (pause between drops per point), fall (px), gravity, size, colors}
+    drips(e) {
+      const ev = e.every || [2, 6], g = e.gravity || 120;
+      const ds = e.points.map(p => ({ x: p[0], y: p[1], t: 0, wait: rnd(0, ev[1]), grow: rnd(0.8, 1.6), c: pick(e.colors || ['peach']) }));
+      return { add: true, draw(T, dt) { for (const d of ds) {
+        if (d.wait > 0) { d.wait -= dt; const k = Math.max(0, 1 - d.wait / d.grow);   // the drop swells at the edge before it lets go
+          drawGlow(d.c, d.x, d.y, (e.size || 5) * (0.5 + k), 0.3 + 0.5 * k); continue; }
+        d.t += dt; const dy = 0.5 * g * d.t * d.t, k = dy / (e.fall || 300);
+        if (k >= 1) { d.t = 0; d.wait = rnd(ev[0], ev[1]); d.grow = Math.min(d.wait, rnd(0.8, 1.6)); d.c = pick(e.colors || ['peach']); continue; }
+        const y = d.y + dy, v = g * d.t, a = 1 - k;
+        ctx.globalAlpha = a * 0.6; ctx.strokeStyle = col(d.c); ctx.lineWidth = (e.size || 5) * 0.5; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(d.x, y); ctx.lineTo(d.x, y - Math.min(40, v * 0.08)); ctx.stroke();
+        drawGlow(d.c, d.x, y, (e.size || 5) * 1.6, a * 0.8); drawGlow('yellow', d.x, y, (e.size || 5) * 0.4, a);
+      } } };
+    },
+    // a faint rainbow arc (in spray or mist), breathing slowly  {x, y (centre), r, width, a0, a1 (angles in degrees), alpha, speed}
+    rainbow(e) {
+      const cols = ['red', 'peach', 'yellow', 'green', 'sapphire', 'mauve'];
+      return { add: true, draw(T) {
+        const k = 0.55 + 0.45 * Math.sin(T * (e.speed || 0.15)), w = e.width || 18;
+        ctx.lineCap = 'round';
+        cols.forEach((c, i) => { ctx.strokeStyle = col(c); ctx.lineWidth = w / cols.length * 1.6; ctx.globalAlpha = (e.alpha ?? 0.18) * k;
+          ctx.beginPath(); ctx.arc(e.x, e.y, e.r - i * w / cols.length, (e.a0 ?? 200) * Math.PI / 180, (e.a1 ?? 340) * Math.PI / 180); ctx.stroke(); });
+      } };
+    },
+    // a slow whirl of motes spiralling in towards a centre, which breathes with a soft glow
+    // {x, y, rx, ry, count, colors, speed (turns per s), size, alpha, core (colour), coreR, rise (px the motes lift while spiralling)}
+    vortex(e) {
+      const ms = Array.from({ length: e.count || 60 }, () => ({ a: rnd(0, 6.3), r: Math.random(), v: rnd(0.7, 1.3), c: pick(e.colors || ['mauve']), s: rnd(0.5, 1.2) }));
+      return { add: true, draw(T, dt) {
+        const k = (0.6 + 0.4 * Math.sin(T * 0.7)) * (1 + surge * 1.5), sp = 1 + surge * 2;
+        if (e.core) { drawGlow(e.core, e.x, e.y, (e.coreR || 60) * (0.9 + 0.2 * k), (e.coreA ?? 0.35) * k); drawGlow('white', e.x, e.y, (e.coreR || 60) * 0.25, 0.3 * k); }
+        for (const m of ms) { m.a += dt * Math.PI * 2 * (e.speed || 0.08) * m.v * sp / (0.35 + m.r); m.r -= dt * 0.05 * m.v * sp;
+          if (m.r < 0.04) { m.r = 1; m.a = rnd(0, 6.3); m.c = pick(e.colors || ['mauve']); }
+          const x = e.x + Math.cos(m.a) * e.rx * m.r, y = e.y + Math.sin(m.a) * e.ry * m.r - (1 - m.r) * (e.rise || 0);
+          const a = Math.min(1, (1 - m.r) * 4) * Math.min(1, m.r * 6) * (e.alpha ?? 0.6) * (1 + surge * 0.6);
+          drawGlow(m.c, x, y, (e.size || 6) * m.s, a); drawGlow('white', x, y, (e.size || 6) * m.s * 0.2, a * 0.7); }
+      } };
+    },
+    // now and then a planeswalker's spark: a point flashes, a ring and a few rays burst from it and fade
+    // {x0,x1,y0,y1, every:[min,max], colors, r (ring size), alpha}
+    spark(e) {
+      const ev = e.every || [25, 60]; let next = rnd(5, ev[1]), cur = null;
+      return { add: true, draw(T, dt) {
+        if (!cur && T > next) cur = { x: rnd(e.x0, e.x1), y: rnd(e.y0, e.y1), t: 0, c: pick(e.colors || ['mauve']), rays: Array.from({ length: 7 }, () => [rnd(0, 6.3), rnd(0.5, 1)]) };
+        if (!cur) return;
+        cur.t += dt; const d = 1.8, k = cur.t / d; if (k >= 1) { cur = null; next = T + rnd(ev[0], ev[1]); return; }
+        const R = e.r || 120, fl = Math.max(0, 1 - k * 4), al = e.alpha ?? 0.8;
+        drawGlow('white', cur.x, cur.y, 14 + 40 * fl, al * (fl + 0.2 * (1 - k)));
+        drawGlow(cur.c, cur.x, cur.y, R * (0.3 + k), al * (1 - k) * 0.5);
+        ctx.strokeStyle = col(cur.c); ctx.lineWidth = 2; ctx.globalAlpha = al * (1 - k) * 0.7;
+        ctx.beginPath(); ctx.arc(cur.x, cur.y, R * k, 0, 6.283); ctx.stroke();
+        for (const [ang, len] of cur.rays) { const r0 = R * k * 0.3, r1 = R * (0.4 + k) * len;
+          ctx.beginPath(); ctx.moveTo(cur.x + Math.cos(ang) * r0, cur.y + Math.sin(ang) * r0); ctx.lineTo(cur.x + Math.cos(ang) * r1, cur.y + Math.sin(ang) * r1); ctx.stroke(); }
+      } };
+    },
+    // a far-off dragon gliding across the sky now and then, with slow wing beats  {every:[min,max], y0, y1, speed, size, color, alpha,
+    //  ghost (alpha of a faint copy with a light rim drawn over the land, so it shows through trees and islands when it
+    //  flies behind them; needs scene.skyMask), rim (its colour)}
+    dragon(e) {
+      const ev = e.every || [60, 140]; let next = rnd(10, ev[0]), d = null;
+      return { add: false, draw(T, dt) {
+        if (!d && T > next) { const dir = Math.random() < 0.5 ? 1 : -1; d = { dir, x: dir > 0 ? -150 : IW + 150, y: rnd(e.y0, e.y1), ph: rnd(0, 6.3), s: rnd(0.8, 1.2) * (e.size || 1) }; }
+        if (!d) return;
+        d.x += d.dir * (e.speed || 60) * dt;
+        if (d.x < -200 || d.x > IW + 200) { d = null; next = T + rnd(ev[0], ev[1]); return; }
+        shape(T, e.alpha ?? 0.85);
+      }, also: e.ghost ? { add: false, layer: 'land', draw(T) { if (d) shape(T, e.ghost, e.rim || 'lavender'); } } : null };
+      function shape(T, alpha, rim) {
+        const fill = () => { ctx.globalAlpha = alpha; ctx.fill();   // a ghost gets a faint light rim, so it reads even over dark trees
+          if (rim) { ctx.strokeStyle = col(rim); ctx.lineWidth = 1.3; ctx.lineJoin = 'round'; ctx.globalAlpha = Math.min(1, alpha * 1.8); ctx.stroke(); } };
+        const k = d.s, s = k * d.dir, y = d.y + Math.sin(T * 0.5 + d.ph) * 18, f = Math.sin(T * 1.5 + d.ph);
+        const P = (px, py) => [d.x + px * s, y + py * k], M = (px, py) => ctx.moveTo(...P(px, py)), Ln = (px, py) => ctx.lineTo(...P(px, py)),
+          Q = (cx, cy, px, py) => ctx.quadraticCurveTo(...P(cx, cy), ...P(px, py));
+        ctx.fillStyle = col(e.color || 'crust'); ctx.globalAlpha = alpha;
+        const tw = Math.sin(T * 1.5 + d.ph - 1) * 5;   // the tail sways a beat behind the wings
+        ctx.beginPath();   // head, neck, body and a long tail ending in a spade
+        M(44, -7); Ln(36, -10); Q(30, -9, 24, -6); Q(12, -6, 0, -4); Q(-20, -3, -40, 1 + tw * 0.4); Q(-58, 4 + tw, -72, 3 + tw);
+        Ln(-80, -1 + tw); Ln(-78, 5 + tw); Ln(-84, 9 + tw); Ln(-72, 6 + tw); Q(-56, 8 + tw, -40, 5 + tw * 0.4); Q(-18, 5, 0, 4); Q(14, 3, 24, -1); Q(32, -2, 40, -3); Ln(46, -5); fill();
+        for (const [side, sh] of [[1, 0], [0.6, 3]]) {   // the near wing, and the far wing smaller and a little behind
+          const u = -(0.3 + 0.8 * f) * side, w = (px, py) => [px - sh, py * u - 3];
+          ctx.beginPath(); M(...w(12, 0)); Q(...w(10, 30), ...w(-14, 58));      // leading edge out to the swept-back wing tip
+          Q(...w(-16, 44), ...w(-22, 36)); Q(...w(-28, 44), ...w(-36, 44)); Q(...w(-34, 32), ...w(-40, 24)); Q(...w(-46, 26), ...w(-52, 22));
+          Q(...w(-40, 8), ...w(-24, 1)); Ln(-18 - sh, 2); fill(); }
+      }
+    },
     // fireflies / floating motes  {x0,x1,y0,y1,count,colors}
     motes(e) {
       const ax = e.ax || [20, 60], ay = e.ay || [8, 30], sz = e.sizes || [8, 18];
@@ -893,9 +1197,10 @@ void main(){
   };
 
   // layers: 'back' = under the foreground cutout, 'sky' = clipped to scene.skyMask (white = open sky), else front
-  const back = [], front = [], skyFx = [];
+  const back = [], front = [], skyFx = [], landFx = [];   // land = the inverse of the sky mask (in front of islands, trees...)
   for (const e of S.effects || []) { const f = make[e.type] && make[e.type](e);
-    if (f) { const l = e.layer || f.layer; (l === 'sky' ? skyFx : l === 'back' ? back : front).push(f); } }
+    const put = (g, l) => (l === 'sky' ? skyFx : l === 'land' ? landFx : l === 'back' ? back : front).push(g);
+    if (f) { put(f, e.layer || f.layer); if (f.also) put(f.also, f.also.layer); } }   // also = a second part on another layer
   let fg = null, skyMsk = null;
   const skyCv = document.createElement('canvas'), skyCtx = skyCv.getContext('2d');
 
@@ -915,13 +1220,15 @@ void main(){
     for (const f of back) { ctx.globalCompositeOperation = f.add ? 'lighter' : 'source-over'; f.draw(T, dt); }
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
     if (fg && back.length) ctx.drawImage(fg, 0, S.foreground.y || 0);
-    if (skyMsk && skyFx.length) {   // stars, bats... drawn on their own canvas, then cut to the open sky
+    // stars, bats... drawn on their own canvas, then cut to the open sky ('sky'), or to everything but it ('land')
+    for (const [list, op] of [[skyFx, 'destination-in'], [landFx, 'destination-out']]) {
+      if (!skyMsk || !list.length) continue;
       const main = ctx, y0 = S.skyMask.y || 0;
       if (skyCv.width !== skyMsk.naturalWidth) { skyCv.width = skyMsk.naturalWidth; skyCv.height = skyMsk.naturalHeight; }
       ctx = skyCtx; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.clearRect(0, 0, skyCv.width, skyCv.height);
       ctx.setTransform(1, 0, 0, 1, 0, -y0);
-      for (const f of skyFx) { ctx.globalCompositeOperation = f.add ? 'lighter' : 'source-over'; f.draw(T, dt); }
-      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'destination-in'; ctx.drawImage(skyMsk, 0, 0);
+      for (const f of list) { ctx.globalCompositeOperation = f.add ? 'lighter' : 'source-over'; f.draw(T, dt); }
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = op; ctx.drawImage(skyMsk, 0, 0);
       ctx = main; ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.drawImage(skyCv, 0, y0);
     }
     for (const f of front) { ctx.globalCompositeOperation = f.add ? 'lighter' : 'source-over'; f.draw(T, dt); }
