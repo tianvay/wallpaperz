@@ -907,9 +907,22 @@ void main(){
           else drawGlow('white', x, y, sz * m.s * 0.22, a * 0.8); }
       } } };
     },
-    // magic of one kind travelling along a hand-drawn path with curls (a Catmull-Rom spline through pts)
-    // {items:[{pts:[[x,y],...], kind, colors, count, speed (s per trip), size, alpha, helix:{amp,turns}, wave:{amp,waves,speed},
-    //  jitter, rhythm:{type:'steady'|'pulse'|'packets', k (waves along the path), w (speed)}, ribbon}]}
+    // magic of one kind travelling along a hand-drawn path with curls (a Catmull-Rom spline through pts); each kind has a
+    // temper of its own, so the five never move alike
+    // {items:[{pts:[[x,y],...], kind, colors, count, speed (s per trip), size, alpha, spread, ph, surge (how much the sigil's surge brightens it),
+    //   helix:{amp,turns,speed}, wave:{amp,waves,speed,gust (how wildly the amplitude swings)}, jitter,
+    //   rhythm:{type:'steady'|'pulse'|'packets'|'heart', k (waves along the path), w (speed), period (s per heartbeat),
+    //           base (brightness between beats), swell (size gain on a beat)},
+    //   tempo:{amp, k, w (the pace swells and slackens along the path, so motes bunch and thin out), gust (the whole
+    //          stream rushing and stalling), wild (each mote's pace wanders at random)},
+    //   ribbon (width of the faint trail), trail: 'plain' | 'torrent' (frothing strands) | 'shadow' (a dark band throbbing
+    //          with the heartbeat) | 'flicker' (heat shimmer) | 'vine' (a vine growing along, sprouting leaves) | 'halo',
+    //   shed:{rate (per s), life:[a,b], speed:[a,b], g (px/s², negative rises), drag, size, colors, along (share of the
+    //          stream's pace they keep)}: particles thrown off the stream, drawn in the stream's look,
+    //   flares:{every:[a,b], count, size}: sudden flare-ups at a random spot, throwing out a burst,
+    //   tendrils:{count, len, width}: dark feelers that unfurl from the stream, reach out and draw back,
+    //   feeders:{pts:[[x,y]], every:[a,b], max, size, colors}: wandering lights (will-o'-wisps) that hover at one of pts
+    //          for a while, then drift into the start of the stream, taking on its colour}]}
     // kinds: glitter (motes with four-pointed twinkles), droplet (drops stretched along the flow, trailing bubbles),
     //        smoke (dark swelling puffs with a violet rim), ember (sparks with streaks, flickering), leaf (tumbling leaves and spores)
     mana(e) {
@@ -927,51 +940,179 @@ void main(){
           const a = out[lo], b = out[hi], f = (d - len[lo]) / ((len[hi] - len[lo]) || 1), tx = b[0] - a[0], ty = b[1] - a[1], tl = Math.hypot(tx, ty) || 1;
           return [a[0] + tx * f, a[1] + ty * f, tx / tl, ty / tl]; } };
       };
+      const n1 = x => (Math.sin(x) + Math.sin(x * 1.73 + 1.3) + Math.sin(x * 2.91 + 4.1)) / 3;   // smooth wobble in -1..1
+      const heart = p => { p = ((p % 1) + 1) % 1;   // lub-dub: a strong beat, a weaker one right after, then quiet
+        return Math.exp(-Math.pow(p / 0.035, 2)) + Math.exp(-Math.pow((p - 1) / 0.035, 2)) + 0.6 * Math.exp(-Math.pow((p - 0.13) / 0.04, 2)); };
+      const ease = k => k * k * (3 - 2 * k);
+      const sgn = () => Math.random() < 0.5 ? -1 : 1;
+      const newTendril = (it, t) => ({ u: rnd(0.12, 0.88), side: sgn(), t: t || 0, life: rnd(6, 11), curl: rnd(1.5, 3) * sgn(), len: rnd(0.6, 1) * (it.tendrils.len || 60) });
       const its = e.items.map(it => { const P = path(it), n = it.count || 60;
-        return { ...it, P, ph: it.ph ?? rnd(0, 6.3), ms: Array.from({ length: n }, (_, i) => ({ u: i / n + rnd(0, 1 / n), o: rnd(-1, 1), v: rnd(0.85, 1.15), q: rnd(0, 6.3),
-          strand: i % 2 ? 1 : -1, c: pick(it.colors), s: rnd(0.6, 1.3), rot: rnd(0, 6.3), vr: rnd(-3, 3), drift: [rnd(-1, 1), rnd(-1, 0.3)] })) }; });
+        const o = { ...it, P, ph: it.ph ?? rnd(0, 6.3), free: [], acc: 0, fl: { next: rnd(3, 10), cur: null },
+          ms: Array.from({ length: n }, (_, i) => ({ u: i / n + rnd(0, 1 / n), o: rnd(-1, 1), v: rnd(0.85, 1.15), w: 1, q: rnd(0, 6.3),
+            strand: i % 2 ? 1 : -1, c: pick(it.colors), s: rnd(0.6, 1.3), rot: rnd(0, 6.3), vr: rnd(-3, 3), drift: [rnd(-1, 1), rnd(-1, 0.3)] })) };
+        o.fd = []; o.fnext = rnd(2, 6);
+        o.tds = it.tendrils ? Array.from({ length: it.tendrils.count || 4 }, () => newTendril(o, rnd(0, 9))) : [];
+        return o; });
       const star = (x, y, r, a, c) => { if (a <= 0.01) return; ctx.globalAlpha = Math.min(1, a); ctx.strokeStyle = col(c); ctx.lineWidth = 1.2;
         ctx.beginPath(); ctx.moveTo(x - r, y); ctx.lineTo(x + r, y); ctx.moveTo(x, y - r); ctx.lineTo(x, y + r); ctx.stroke(); };
+      const line = (P, u0, u1, off) => { ctx.beginPath(); for (let u = u0; u <= u1 + 0.0001; u += 0.008) {
+        let [x, y, tx, ty] = P.at(u); const d = off ? off(u) : 0; x -= ty * d; y += tx * d; u > u0 ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } };
+      const glowLine = (colour, widths, A) => { ctx.strokeStyle = col(colour); for (const [lw, al] of widths) { ctx.lineWidth = lw; ctx.globalAlpha = Math.min(1, al * A); ctx.stroke(); } };
+
+      function trail(it, T, A) {
+        const P = it.P, R = it.ribbon; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        const breathe = 0.7 + 0.3 * Math.sin(T * 0.8 + it.ph), soft = [[R * 2.2, 0.05], [R, 0.09], [R * 0.25, 0.16]];
+        switch (it.trail) {
+          case 'torrent':   // several frothing strands tumbling over one another
+            line(P, 0, 1); glowLine(it.colors[0], [[R * 2.6, 0.05]], A);
+            for (let j = 0; j < 3; j++) { line(P, 0, 1, u => n1(u * 11 + T * (2.4 + j * 0.9) + j * 2.1) * R * 1.1 * Math.min(1, u * 8, (1 - u) * 6));
+              glowLine(j ? 'sky' : it.colors[0], [[R * 0.8, 0.1], [R * 0.2, 0.22]], A); }
+            break;
+          case 'shadow': {  // a dark band through the sky with a violet edge that throbs with the heartbeat
+            const rh = it.rhythm || {}, hb = Math.min(1, heart(T / (rh.period || 4)));
+            ctx.globalCompositeOperation = 'source-over';   // soft billowing darkness: dark blobs laid along the path
+            for (let d = 0; d < P.L; d += R * 0.7) { const u = d / P.L, [x, y, tx, ty] = P.at(u), w = n1(u * 17 - T * 0.25 + it.ph), env = Math.min(1, u * 8, (1 - u) * 5);
+              drawGlow(it.dark || 'crust', x - ty * w * R * 0.6, y + tx * w * R * 0.6, R * (2 + 0.8 * n1(u * 9 + T * 0.4)), 0.16 * env * A); }
+            ctx.globalCompositeOperation = 'lighter'; line(P, 0, 1); glowLine(it.colors[0], [[R * 3, 0.03 + 0.05 * hb], [R * 0.3, 0.1 + 0.25 * hb]], A);
+            break; }
+          case 'flicker':   // heat shimmer: the trail glows up and gutters at random
+            line(P, 0, 1); glowLine(it.colors[0], soft.map(([w, a]) => [w, a * (0.8 + 0.7 * n1(T * 6 + it.ph))]), A);
+            break;
+          case 'vine': {    // a vine grows along the path, sprouting leaves, then fades and grows again
+            line(P, 0, 1); glowLine(it.colors[0], soft, A * 0.6 * breathe);
+            const per = it.cycle || 16, ph = ((T + it.ph * 3) % per) / per, g = ph < 0.55 ? ease(ph / 0.55) : 1, fade = ph < 0.8 ? 1 : 1 - (ph - 0.8) / 0.2;
+            if (g < 0.01 || fade <= 0) break;
+            const wig = u => Math.sin(u * 46) * 2.5;
+            line(P, 0, g, wig); glowLine('teal', [[R * 1.6, 0.1 * fade]], A); glowLine(it.colors[0], [[2.6, 0.75 * fade]], A);
+            for (let u = 0.03, i = 0; u < g; u += 0.032, i++) {
+              const lg = Math.min(1, (g - u) / 0.06), [x, y, tx, ty] = P.at(u), sd = i % 2 ? 1 : -1, d = wig(u);
+              const px = x - ty * d, py = y + tx * d, ang = Math.atan2(ty, tx) + sd * 1.0, r = 6 * lg;
+              ctx.save(); ctx.translate(px + Math.cos(ang) * r * 0.8, py + Math.sin(ang) * r * 0.8); ctx.rotate(ang);
+              ctx.globalAlpha = Math.min(1, 0.8 * fade * A); ctx.fillStyle = col(i % 3 ? 'green' : 'teal');
+              ctx.beginPath(); ctx.ellipse(0, 0, r, r * 0.42, 0, 0, 6.283); ctx.fill(); ctx.restore(); }
+            if (ph < 0.6) { const [x, y] = P.at(g); drawGlow('yellow', x, y, 18, 0.8 * A); drawGlow('white', x, y, 5, 0.9); }   // the growing tip
+            break; }
+          case 'halo':      // a calm, steady band of soft light
+            line(P, 0, 1); glowLine(it.colors[0], [[R * 3.2, 0.05], [R * 1.4, 0.08], [R * 0.4, 0.14], [1.2, 0.3]], A * (0.85 + 0.15 * Math.sin(T * 0.5 + it.ph)));
+            break;
+          default: line(P, 0, 1); glowLine(it.colors[0], soft, A * breathe);
+        }
+      }
+
+      function tendrils(it, T, dt, A) {   // dark feelers unfurling from the stream, reaching out and drawing back
+        const W = it.tendrils.width || 3, N = 16;
+        for (let j = 0; j < it.tds.length; j++) { let td = it.tds[j]; td.t += dt; td.u += dt * 0.004;
+          if (td.t > td.life || td.u > 0.92) td = it.tds[j] = newTendril(it);
+          const k = td.t / td.life, ext = k < 0.4 ? ease(k / 0.4) : k < 0.7 ? 1 : 1 - ease((k - 0.7) / 0.3);
+          if (ext < 0.02) continue;
+          const [x0, y0, tx, ty] = it.P.at(td.u), a0 = Math.atan2(tx * td.side, -ty * td.side), seg = td.len * ext / N, pts = [[x0, y0]];
+          for (let i = 1; i <= N; i++) { const f = i / N, a = a0 + td.curl * f * f + 0.35 * Math.sin(T * 0.7 + td.u * 20 + f * 4);
+            const [px, py] = pts[i - 1]; pts.push([px + Math.cos(a) * seg, py + Math.sin(a) * seg]); }
+          ctx.lineCap = 'round';
+          for (const pass of [0, 1]) {   // a faint violet glow around it, then the dark body, tapering to the tip
+            ctx.globalCompositeOperation = pass ? 'source-over' : 'lighter';
+            ctx.strokeStyle = col(pass ? (it.dark || 'crust') : it.colors[0]);
+            for (let i = 1; i <= N; i++) { const f = i / N; ctx.lineWidth = (W * (1 - f) + 0.6) * (pass ? 1 : 3.5);
+              ctx.globalAlpha = Math.min(1, (pass ? 0.55 * (1 - f * 0.6) : 0.14) * ext * A);
+              ctx.beginPath(); ctx.moveTo(pts[i - 1][0], pts[i - 1][1]); ctx.lineTo(pts[i][0], pts[i][1]); ctx.stroke(); } }
+          ctx.globalCompositeOperation = 'lighter';
+          const [ex, ey] = pts[N]; drawGlow(it.colors[0], ex, ey, 9, 0.5 * ext * A); }
+      }
+
+      function feeders(it, T, dt, A) {   // wandering lights that hover a while, then are drawn into the stream
+        const f = it.feeders, fd = it.fd;
+        if (T > it.fnext && fd.length < (f.max || 3)) { const [px, py] = pick(f.pts);
+          fd.push({ x0: px + rnd(-20, 20), y0: py + rnd(-10, 10), t: 0, hover: rnd(3, 7), travel: rnd(4, 7), c: pick(f.colors || ['teal']), q: rnd(0, 6.3), s: rnd(0.8, 1.2) });
+          it.fnext = T + rnd(...(f.every || [4, 9])); }
+        for (let i = fd.length - 1; i >= 0; i--) { const w = fd[i]; w.t += dt;
+          const hx = w.x0 + Math.sin(w.t * 0.7 + w.q) * 16, hy = w.y0 + Math.sin(w.t * 1.1 + w.q * 2) * 8;
+          let x = hx, y = hy, k = 0;
+          if (w.t > w.hover) { k = (w.t - w.hover) / w.travel; if (k >= 1) { fd.splice(i, 1); continue; }
+            const e = ease(k), [tx, ty] = it.P.at(0.03), cx = (hx + tx) / 2, cy = Math.min(hy, ty) - 70;   // a soft arc up into the stream
+            x = (1 - e) * (1 - e) * hx + 2 * (1 - e) * e * cx + e * e * tx; y = (1 - e) * (1 - e) * hy + 2 * (1 - e) * e * cy + e * e * ty; }
+          const a = Math.min(1, w.t) * (k > 0.85 ? (1 - k) / 0.15 : 1) * (0.75 + 0.25 * Math.sin(w.t * 2.3 + w.q)) * Math.min(1, A), s = (f.size || 14) * w.s * (1 - k * 0.4);
+          drawGlow(w.c, x, y, s, a * 0.8 * (1 - k)); drawGlow(it.colors[0], x, y, s, a * 0.8 * k); drawGlow('white', x, y, s * 0.15, a * 0.9); }
+      }
+
+      function particles(it, T, dt, A) {   // what the stream throws off: spray, flames, sinking smoke, blessings, spores
+        const sh = it.shed || {}, fr = it.free;
+        if (it.shed) { it.acc += dt * sh.rate * (1 + surge * 2);
+          while (it.acc >= 1) { it.acc--; const m = pick(it.ms); if (m.x == null || m.u < 0.06 || m.u > 0.94) continue;
+            const sd = sgn(), sp = rnd(...(sh.speed || [10, 30])), al = (sh.along ?? 0.3) * rnd(0.5, 1.5) * it.P.L / (it.speed || 9);
+            fr.push({ x: m.x, y: m.y, vx: -m.ty * sd * sp + m.tx * al + rnd(-0.3, 0.3) * sp, vy: m.tx * sd * sp + m.ty * al + rnd(-0.3, 0.3) * sp,
+              t: 0, life: rnd(...(sh.life || [1, 2])), g: sh.g || 0, dr: sh.drag ?? 1, c: pick(sh.colors || it.colors), s: (sh.size || 4) * rnd(0.6, 1.3), q: rnd(0, 6.3) }); } }
+        if (fr.length > 500) fr.splice(0, fr.length - 500);
+        for (let i = fr.length - 1; i >= 0; i--) { const p = fr[i]; p.t += dt; if (p.t > p.life) { fr.splice(i, 1); continue; }
+          const dk = Math.max(0, 1 - p.dr * dt); p.vx *= dk; p.vy *= dk; p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+          const k = p.t / p.life, s = p.s, kind = it.kind;
+          if (kind === 'droplet') { const a = (1 - k) * Math.min(1, k * 10) * A * 0.9;
+            drawGlow(p.c, p.x, p.y, s * 1.3, a * 0.55); drawGlow('white', p.x, p.y, s * 0.35, a);
+          } else if (kind === 'ember') { const fl = 0.55 + 0.45 * Math.sin(T * 29 + p.q * 7), a = (1 - k) * A * fl;
+            drawGlow(k < 0.3 ? 'yellow' : p.c, p.x, p.y, s * (1.4 - k), a * 0.8); drawGlow('yellow', p.x, p.y, s * 0.3 * (1 - k), a);
+          } else if (kind === 'smoke') { const pf = Math.sin(k * Math.PI), g = 1 + k * 2.5;
+            drawGlow(p.c, p.x, p.y, s * 1.8 * g, A * 0.3 * pf);
+            ctx.globalCompositeOperation = 'source-over'; drawGlow(it.dark || 'crust', p.x, p.y, s * g, A * 0.55 * pf); ctx.globalCompositeOperation = 'lighter';
+          } else if (kind === 'glitter') { const a = Math.sin(k * Math.PI) * A, x = p.x + Math.sin(p.t * 1.6 + p.q) * 7;
+            drawGlow(p.c, x, p.y, s * 1.6, a * 0.45); drawGlow('white', x, p.y, s * 0.3, a * 0.9);
+            const tw = Math.pow(Math.max(0, Math.sin(T * 2.2 + p.q * 5)), 10); star(x, p.y, s * (1 + 2 * tw), a * tw, 'white');
+          } else { const a = Math.sin(k * Math.PI) * A, x = p.x + Math.sin(p.t * 2 + p.q) * 5;
+            drawGlow(p.c, x, p.y, s * 1.2, a * 0.6); drawGlow('white', x, p.y, s * 0.25, a * 0.7); } }
+        if (it.flares) { const f = it.flares, F = it.fl;   // a sudden flare-up somewhere along the stream
+          if (!F.cur && T > F.next) { const [x, y] = it.P.at(rnd(0.15, 0.85)); F.cur = { x, y, t: 0 };
+            for (let i = 0; i < (f.count || 25); i++) { const a = rnd(0, 6.283), sp = rnd(50, 190);
+              fr.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40, t: 0, life: rnd(0.5, 1.3), g: sh.g ?? -80, dr: 1.6, c: pick(it.colors), s: (sh.size || 5) * rnd(0.8, 1.5), q: rnd(0, 6.3) }); } }
+          if (F.cur) { const c = F.cur; c.t += dt; const k = c.t / 0.9;
+            if (k >= 1) { F.cur = null; F.next = T + rnd(...(f.every || [4, 10])); }
+            else { const b = k < 0.12 ? k / 0.12 : 1 - (k - 0.12) / 0.88;
+              drawGlow('peach', c.x, c.y, (f.size || 50) * (0.6 + k), b * 0.8 * A); drawGlow('yellow', c.x, c.y, (f.size || 50) * 0.35, b * A); drawGlow('white', c.x, c.y, 8, b); } } }
+      }
+
       return { add: true, draw(T, dt) { for (const it of its) {
-        const dur = it.speed || 9, sz = it.size || 7, A = (it.alpha ?? 0.7) * (1 + surge * 0.8), rh = it.rhythm || {}, P = it.P;
-        if (it.ribbon) {   // the faint trail of the path itself, so the curls read even between motes
-          ctx.strokeStyle = col(it.colors[0]); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-          ctx.beginPath(); for (let u = 0; u <= 1.0001; u += 0.01) { const [x, y] = P.at(u); u ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
-          for (const [lw, al] of [[it.ribbon * 2.2, 0.05], [it.ribbon, 0.09], [it.ribbon * 0.25, 0.16]]) {
-            ctx.lineWidth = lw; ctx.globalAlpha = al * A * (0.7 + 0.3 * Math.sin(T * 0.8 + it.ph)); ctx.stroke(); } }
+        const dur = it.speed || 9, sz = it.size || 7, A = (it.alpha ?? 0.7) * (1 + surge * (it.surge ?? 0.8)), rh = it.rhythm || {}, P = it.P, tm = it.tempo;
+        if (it.ribbon) trail(it, T, A);
+        if (it.tendrils) tendrils(it, T, dt, A);
+        if (it.feeders) feeders(it, T, dt, A);
+        const gust = tm && tm.gust ? tm.gust * n1(T * 0.45 + it.ph * 3) : 0;
         for (const m of it.ms) {
-          m.u += dt / dur * m.v * (1 + surge * 0.6); if (m.u > 1) { m.u -= 1; m.o = rnd(-1, 1); m.c = pick(it.colors); }
-          let [x, y, tx, ty] = P.at(m.u); const nx = -ty, ny = tx, env = Math.min(1, m.u * 10, (1 - m.u) * 6);
+          let vf = 1;
+          if (tm) { vf = 1 + (tm.amp || 0) * n1(m.u * (tm.k || 3) * 6.283 - T * (tm.w || 1) + it.ph) + gust;
+            if (tm.wild) { m.w += (Math.random() - 0.5) * tm.wild * dt * 8 + (1 - m.w) * dt; vf *= Math.max(0.15, m.w); }
+            vf = Math.max(0.12, vf); }
+          m.u += dt / dur * m.v * vf * (1 + surge * 0.6); if (m.u > 1) { m.u -= 1; m.o = rnd(-1, 1); m.c = pick(it.colors); m.w = 1; }
+          let [x, y, tx, ty] = P.at(m.u); const nx = -ty, ny = tx, env = Math.min(1, m.u * P.L / 60, (1 - m.u) * 6);   // fade in over the first 60 px
           let off = m.o * (it.spread || 4);
-          if (it.helix) off += m.strand * Math.sin(m.u * it.helix.turns * 6.283 - T * 2 + it.ph) * it.helix.amp * env;
-          if (it.wave) off += Math.sin(m.u * it.wave.waves * 6.283 - T * (it.wave.speed || 2) + it.ph) * it.wave.amp * env;
+          if (it.helix) off += m.strand * Math.sin(m.u * it.helix.turns * 6.283 - T * (it.helix.speed || 2) + it.ph) * it.helix.amp * env;
+          if (it.wave) { const wv = it.wave, amp = wv.amp * (wv.gust ? Math.max(0.15, 1 + wv.gust * n1(T * 0.8 + m.u * 3 + it.ph)) : 1);
+            off += Math.sin(m.u * wv.waves * 6.283 - T * (wv.speed || 2) + it.ph) * amp * env; }
           if (it.jitter) off += (Math.sin(T * 23 + m.q) + Math.sin(T * 37 + m.q * 2)) * it.jitter * 0.5;
-          x += nx * off; y += ny * off;
-          let r = 1;   // the rhythm: how bright this stretch of the stream is right now
+          x += nx * off; y += ny * off; m.x = x; m.y = y; m.tx = tx; m.ty = ty;
+          let r = 1, beat = 0;   // the rhythm: how bright this stretch of the stream is right now
           if (rh.type === 'pulse') r = 0.35 + 0.65 * Math.max(0, Math.sin(m.u * (rh.k || 6) - T * (rh.w || 2) + it.ph));
           else if (rh.type === 'packets') r = 0.18 + 0.82 * Math.pow(Math.max(0, Math.sin((m.u - T / dur) * (rh.k || 4) * Math.PI + it.ph)), 3);
+          else if (rh.type === 'heart') { beat = Math.min(1, heart(T / (rh.period || 3) - m.u * (rh.k || 1.5))); r = (rh.base ?? 0.35) + (1 - (rh.base ?? 0.35)) * beat; }
           const a = env * r * A;
           if (a < 0.01) continue;
-          const kind = it.kind, s = sz * m.s;
+          const kind = it.kind, s = sz * m.s * (1 + (rh.swell || 0) * beat);
           if (kind === 'glitter') {
             drawGlow(m.c, x, y, s * 1.3, a * 0.6); drawGlow('white', x, y, s * 0.25, a);
             const tw = Math.pow(Math.max(0, Math.sin(T * 3 + m.q * 5)), 12);   // now and then a mote flashes into a four-pointed star
             star(x, y, s * (0.8 + 1.6 * tw), a * tw, 'white');
           } else if (kind === 'droplet') {
+            const st = 1 + 0.6 * (vf - 1);   // drops stretch out where the torrent rushes
             ctx.save(); ctx.translate(x, y); ctx.rotate(Math.atan2(ty, tx)); ctx.globalAlpha = Math.min(1, a * 0.8);
-            ctx.drawImage(glow(m.c), -s * 2.2, -s * 0.8, s * 4.4, s * 1.6); ctx.restore();
+            ctx.drawImage(glow(m.c), -s * 2.2 * st, -s * 0.8, s * 4.4 * st, s * 1.6); ctx.restore();
             drawGlow('white', x + tx * s * 0.6, y + ty * s * 0.6, s * 0.3, a * 0.8);
             if (m.s > 1.15) drawGlow(m.c, x - tx * s * 3 + nx * Math.sin(T * 4 + m.q) * 4, y - ty * s * 3 + ny * Math.sin(T * 4 + m.q) * 4, s * 0.4, a * 0.5);   // a bubble trailing behind
           } else if (kind === 'smoke') {
             const age = (m.u * 7 + m.q) % 1, grow = 0.6 + age * 1.6;   // puffs swell and drift a little off the path as they go
             const sx = x + m.drift[0] * age * 14, sy = y + m.drift[1] * age * 14;
             const pf = Math.sin(age * Math.PI);
-            drawGlow(m.c, sx, sy, s * 2.2 * grow, a * 0.7 * pf);   // a violet halo, then the dark core of the puff over it
+            drawGlow(m.c, sx, sy, s * 2.2 * grow, a * 0.45 * pf);   // a violet halo, then the dark core of the puff over it
             ctx.globalCompositeOperation = 'source-over'; drawGlow(it.dark || 'crust', sx, sy, s * 1.0 * grow, a * 0.75 * pf);
             ctx.globalCompositeOperation = 'lighter';
-            if (m.s > 1.0) { drawGlow('mauve', x, y, s * 0.6, a * 0.8); drawGlow('white', x, y, s * 0.15, a * 0.7); }   // violet sparks inside the smoke
+            if (m.s > 1.15) { drawGlow('mauve', x, y, s * 0.6, a * 0.8); drawGlow('white', x, y, s * 0.15, a * 0.7); }   // violet sparks inside the smoke
           } else if (kind === 'ember') {
-            const fl = 0.6 + 0.4 * Math.sin(T * 31 + m.q * 7), vx = tx * (P.L / dur) * m.v, vy = ty * (P.L / dur) * m.v;
+            const fl = 0.6 + 0.4 * Math.sin(T * 31 + m.q * 7), vx = tx * (P.L / dur) * m.v * vf, vy = ty * (P.L / dur) * m.v * vf;
             ctx.globalAlpha = Math.min(1, a * fl); ctx.strokeStyle = col(m.c); ctx.lineWidth = s * 0.28; ctx.lineCap = 'round';
             ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - vx * 0.05, y - vy * 0.05); ctx.stroke();   // a short streak behind the spark
             drawGlow(m.c, x, y, s * 1.1, a * fl * 0.7); drawGlow('yellow', x, y, s * 0.3, a * fl);
@@ -984,13 +1125,14 @@ void main(){
             } else { drawGlow(m.c, x, y, s * 0.9, a * 0.6); drawGlow('white', x, y, s * 0.18, a * 0.7); }   // spores
           } else { drawGlow(m.c, x, y, s, a); drawGlow('white', x, y, s * 0.22, a * 0.8); }
         }
+        particles(it, T, dt, A);
       } } };
     },
     // a summoning circle on the ground, drawn between given points in perspective: a pentagram through the five
     // points (each line blending the colours of its two ends), an ellipse with turning runes, pulses running round
     // the star, sparks rising from the lines; every `every` seconds the five come together: it flares, a column of
     // light rises to `up`, and the shared surge brightens the streams and the vortex
-    // {pts:[[x,y]x5], colors:[x5], cx, cy, rx, ry, every:[min,max], up:[x,y], alpha}
+    // {pts:[[x,y]x5], colors:[x5], cx, cy, rx, ry, every:[min,max], up:[x,y], column (false: no column), alpha}
     sigil(e) {
       const P = e.pts, C = e.colors, order = [0, 2, 4, 1, 3], ev = e.every || [40, 70];
       let next = rnd(12, 25), at = -99;
@@ -1030,6 +1172,8 @@ void main(){
         // the convergence: the ground glows and a column of light rises to the vortex
         if (F > 0.01) {
           ctx.globalAlpha = F * 0.35; ctx.drawImage(glow('lavender'), e.cx - e.rx * 1.3, e.cy - e.ry * 1.6, e.rx * 2.6, e.ry * 3.2);
+        }
+        if (F > 0.01 && e.column !== false) {
           const up = e.up || [e.cx, e.cy - 200], g = ctx.createLinearGradient(0, e.cy, 0, up[1] - 40);
           g.addColorStop(0, col('lavender') + 'cc'); g.addColorStop(0.7, col('rosewater') + '55'); g.addColorStop(1, col('rosewater') + '00');
           const w = 34 + 10 * Math.sin(T * 5);
