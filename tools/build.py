@@ -1563,11 +1563,112 @@ def planes():
                                       for i, (k, (x, y)) in enumerate(GEMS.items())])]))
 
 
+LAUNDRY_DRUMS = [(156, 913, 94, 171), (432, 888, 72, 127), (623, 880, 45, 103)]   # portholes with laundry: cx, cy, rx, ry
+
+
+def laundromat():
+    # source: made with ChatGPT, then upscaled with `upscale.py laundromat.png laundromat_2560.png`
+    a, L = load(TODO / 'laundromat_2560.png')
+    # the mug came out with two handles: the left one is painted over by mirroring the background beside it
+    fix = a.copy()
+    for y in range(1050, 1140):
+        for x in range(1098, int(1126 + (y - 1045) * 0.08) + (2 if y > 1085 else 0)):   # up to the mug's outline
+            fix[y, x] = a[y, 1097 - (x - 1098)]
+    src = Image.fromarray(fix.astype(np.uint8))
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    # the shop window's glass: above the sill, minus the hanging plant's bulbs, the potted plant and the table things
+    sill = YY < 1000 + (XX - 1930) * 0.21
+    win = poly([(1850, 70), (1925, 0), (2455, 0), (2455, 1075), (1850, 1075)]) & sill
+    bulbs = nd.binary_dilation((L > 185) & (r > b + 40) & rect(1830, 0, 2460, 560), iterations=6)
+    plant = rect(2330, 720, 2560, 1100) & ~((b > g + 25) & (YY < 1000) & (L < 120))   # everything but the blue-violet street
+    plant = nd.binary_opening(plant, iterations=2)
+    lab, n = nd.label(plant)
+    plant = nd.binary_dilation(nd.binary_fill_holes(lab == 1 + int(np.argmax(nd.sum(plant, lab, range(1, n + 1))))), iterations=3)
+    table = poly([(1700, 900), (1965, 900), (1965, 1100), (1700, 1100)]) | rect(1860, 1015, 2090, 1170)
+    glass = win & ~bulbs & ~plant & ~table
+    GX, GY, GX1, GY1 = 1840, 0, 2460, 1080              # glass mask stored cropped to this box
+    # the wet street: rings where drops land in the puddles
+    street = glass & (YY > 805 + (XX - 1850) * 0.03)
+    SQUASH = 0.25
+    room = nd.distance_transform_edt(street, sampling=(1 / SQUASH, 1)) - 3
+    drops = [[x, y, round(float(min(room[y, x], 24)), 1)] for x, y in sample(street & (room >= 6), 220, 13)]
+    lampref = street & (((XX - 1930) ** 2 < 900) | ((XX - 2210) ** 2 < 700))    # the lamp light's streaks on the road
+    # fairy-light bulbs and the machines' indicator lights
+    lab, _ = nd.label((L > 185) & (r > b + 40) & rect(1830, 0, 2460, 560))
+    fairy = [[(s[1].start + s[1].stop) // 2, (s[0].start + s[0].stop) // 2] for s in nd.find_objects(lab)
+             if 40 <= (s[0].stop - s[0].start) * (s[1].stop - s[1].start) <= 1600]
+    leds = [(183, 592, 'green'), (218, 594, 'red'), (447, 606, 'green'), (471, 607, 'red'), (632, 617, 'green'),
+            (648, 618, 'red'), (760, 627, 'green'), (775, 628, 'red'), (857, 633, 'yellow'), (866, 634, 'red'), (937, 638, 'yellow')]
+    # the neon sign (pink frame, teal ring): it breathes in the B channel and stutters as a whole
+    neon = rect(2200, 170, 2410, 480) & (((r > 200) & (b > 140) & (g < 170)) | ((g > 180) & (b > 160) & (r < 170)))
+    neon = nd.binary_dilation(neon, iterations=2)
+    # the sleeping cat: orange fur in its box
+    cat = rect(1300, 850, 1705, 995) & (r > b + 45)
+    cat = nd.binary_closing(nd.binary_opening(cat, iterations=2), iterations=6)
+    lab, n = nd.label(cat)
+    cat = nd.binary_fill_holes(lab == 1 + int(np.argmax(nd.sum(cat, lab, range(1, n + 1)))))
+    CX, CY, CX1, CY1 = 1295, 845, 1710, 1000
+    # hanging plants sway a little more towards their tips
+    leaves = ((g > b + 4) & (g > r - 25) & rect(80, 0, 480, 540)) | ((g > b - 3) & (L < 150) & rect(1625, 230, 1850, 500))
+    leaves = nd.binary_opening(leaves, iterations=1)
+    plants = soft(nd.binary_closing(nd.binary_dilation(leaves, iterations=5), iterations=6), 4)
+    plants *= np.where(XX < 600, np.clip(YY / 450, 0.15, 1), np.clip((YY - 230) / 250, 0.15, 1))
+    # green leaves keep a little of their colour (the palette mapping turns them grey)
+    green = (g > b + 4) & (g > r - 25) & ~win
+
+    def post(bg, scene):
+        out = {}
+        gm = Image.fromarray((soft(glass, 0.8)[GY:GY1, GX:GX1] * 255).astype(np.uint8))
+        out['glass.png'] = Image.merge('RGBA', [gm.point(lambda v: 255)] * 3 + [gm])
+        catm = soft(cat, 1.2)[CY:CY1, CX:CX1]
+        out['cat.png'] = Image.fromarray(np.dstack([bg[CY:CY1, CX:CX1], catm * 255]).astype(np.uint8))
+        for i, (cx, cy, rx, ry) in enumerate(LAUNDRY_DRUMS):
+            x0, y0, x1, y1 = cx - rx, cy - ry, cx + rx + 1, cy + ry + 1
+            rr = np.sqrt(((XX[y0:y1, x0:x1] - cx) / rx) ** 2 + ((YY[y0:y1, x0:x1] - cy) / ry) ** 2)
+            al = np.clip((0.97 - rr) / 0.12, 0, 1)        # turns fully inside, blends into the still rim
+            out[f'drum{i}.png'] = Image.fromarray(np.dstack([bg[y0:y1, x0:x1], al * 255]).astype(np.uint8))
+            scene['effects'].insert(0, dict(type='spin', src=f'drum{i}.png', x=x0, y=y0, cx=cx, cy=cy, rx=rx, ry=ry,
+                                            speed=1.1 + 0.2 * i, run=8 + i, rest=3, ph=i * 5.3, spinEvery=[90, 200], spinSpeed=8))
+        return out
+
+    return dict(
+        title='Mocha Laundromat', src=src, recolor=V_VIVID, post=post,
+        blend=np.maximum.reduce([0.3 * soft(nd.binary_dilation(green, iterations=2), 3), 0.25 * soft(cat, 3),
+                                 0.45 * soft(sum((((XX - cx) / rx) ** 2 + ((YY - cy) / ry) ** 2 < 1.0) for cx, cy, rx, ry in LAUNDRY_DRUMS) > 0, 4)]),
+        mask=dict(g=plants * 0.25, b=soft(neon, 1.5) * 0.9, a=soft(glass, 3) * band(620, 800, 80) * 0.5),
+        scene=dict(amp=dict(fog=0.5, lights=1.2), lightCell=40, fog=dict(color='lavender', speed=0.6), effects=[
+            # drops in the puddles, the street lamp glittering in them
+            dict(type='ripples', points=drops, every=[0.2, 0.8], size=24, squash=SQUASH, color='lavender', shade='crust', alpha=0.4),
+            dict(type='glints', points=sample(lampref, 200, 5), colors=['peach', 'yellow', 'rosewater'], count=10, size=12, alpha=0.5),
+            dict(type='sweep', mask='glass.png', x=GX, y=GY, every=[30, 75], dur=[6, 9], y0=835, y1=850, refl=150,
+                 color='yellow', r=26, alpha=1),
+            dict(type='rain', mask='glass.png', x=GX, y=GY, count=220, len=44, speed=950, slant=0.08, color='lavender', alpha=0.25, drops=90),
+            dict(type='breathe', src='cat.png', x=CX, y=CY, amount=0.012, speed=1.5),
+            dict(type='clock', x=1408, y=327, r=105, color='crust', second='red'),
+            # neon sign and ceiling tube, each stuttering as a whole now and then
+            dict(type='glows', stutter=[25, 70], items=[dict(x=x, y=y, r=70, color='pink', speed=0.5, alpha=0.3)
+                                                        for x, y in [(2215, 260), (2215, 420), (2300, 470), (2390, 420), (2390, 260), (2300, 205)]]
+                 + [dict(x=2300, y=370, r=110, color='teal', speed=0.6, alpha=0.3)]),
+            dict(type='glows', stutter=[60, 160], items=[dict(x=x, y=82, r=90, color='peach', speed=0.3, alpha=0.18) for x in range(1020, 1500, 80)]),
+            # fairy lights, desk lamp, vending machine
+            dict(type='glows', items=[dict(x=x, y=y, r=34, color=['peach', 'yellow'][i % 2], speed=rnd_speed(i), flicker=0.1, alpha=0.5)
+                                      for i, (x, y) in enumerate(fairy)]),
+            dict(type='glows', items=[dict(x=1160, y=660, r=60, color='yellow', speed=0.5, flicker=0.05, alpha=0.5),
+                                      dict(x=1160, y=700, r=260, color='peach', speed=0.3, alpha=0.14),
+                                      dict(x=1550, y=640, r=200, color='peach', speed=0.4, alpha=0.1)]),
+            dict(type='glows', items=[dict(x=x, y=y, r=16, color=c, blink=(i % 3 == 0), speed=rnd_speed(i), alpha=0.8)
+                                      for i, (x, y, c) in enumerate(leds)]),
+            # steam from the mug and lint drifting in the lamp light
+            dict(type='smoke', x=1180, y=1040, color='text', rise=12, drift=2, rate=2.5, alpha=0.1, size=0.8, wobble=5, life=[3, 5]),
+            dict(type='motes', x0=1000, x1=1400, y0=600, y1=950, count=14, colors=['peach', 'yellow', 'rosewater'],
+                 sizes=[3, 6], ax=[10, 30], ay=[10, 30], alpha=0.45)]))
+
+
 def rnd_speed(i):   # a fixed spread of speeds so neighbouring lights never pulse in step
     return round(0.6 + (i * 0.37) % 0.8, 2)
 
 
-SCENES = dict(planes=planes, manor=manor, sanctum=sanctum, market=market, bookshop=bookshop, canal=canal, forge=forge, tearoom=tearoom, airship=airship, city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
+SCENES = dict(laundromat=laundromat, planes=planes, manor=manor, sanctum=sanctum, market=market, bookshop=bookshop, canal=canal, forge=forge, tearoom=tearoom, airship=airship, city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
               attic=attic, temple=temple, greenhouse=greenhouse, mushrooms=mushrooms, **{'citadel-night': lambda: citadel(night=True)})
 
 INDEX = """<!doctype html>

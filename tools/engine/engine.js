@@ -230,9 +230,15 @@ void main(){
       } };
     },
     // breathing light halo  {x,y,r,color,alpha,speed,blink,ph}  blink = on/off beacon; equal ph = flicker in sync
+    // e.stutter: one shared burst of drop-outs for all items (a neon tube or fluorescent lamp), every e.stutter=[min,max] s
     glows(e) {
       const gs = e.items.map(g => ({ ...g, ph: g.ph ?? rnd(0, 6.3), st: rnd(6, 18) }));
-      return { add: true, draw(T) { for (const g of gs) {
+      const se = e.stutter; let sst = se ? rnd(se[0] * 0.3, se[1]) : Infinity;
+      return { add: true, draw(T) {
+        let sk = 1;
+        if (se) { if (T > sst + 1.2) sst = T + rnd(se[0], se[1]);
+          if (T > sst) sk = [1, 0.15, 0.8, 0.05, 0.9, 0.3, 1, 0.6, 1][Math.floor((T - sst) / 0.13) % 9]; }
+        for (const g of gs) {
         let k;
         if (g.blink) { const p = ((T * (g.speed || 1) + g.ph) % 2.2); k = p < 0.12 ? 1 : p < 0.24 ? 0.35 : 0; }
         else k = 0.75 + 0.25 * Math.sin(T * (g.speed || 1) + g.ph)   // smooth candle-like flicker, no per-frame jitter
@@ -242,6 +248,7 @@ void main(){
           if (T > g.st) k *= [1, 0.2, 0.9, 0.1, 1, 0.4, 1][Math.floor((T - g.st) / 0.13) % 7];
         }
         if (g.surge) k *= 1 + surge * g.surge;   // lights that flare with a sigil's convergence
+        k *= sk;
         drawGlow(g.color || 'yellow', g.x, g.y, g.r * (g.blink ? 1 : (0.9 + 0.1 * k)), k * (g.alpha ?? 0.6));
       } } };
     },
@@ -1329,6 +1336,73 @@ void main(){
       }
     },
     // fireflies / floating motes  {x0,x1,y0,y1,count,colors}
+    // a washing machine's drum: the round cutout behind the porthole turns in the wash rhythm (one way, rest, the other
+    // way, rest), rotated in the circle the elliptical porthole is a perspective view of
+    // {src (cutout, alpha falls off radially), x, y (its spot), cx, cy, rx, ry (porthole), speed (rad/s), run, rest, ph,
+    //  spinEvery:[min,max] (now and then a fast spin instead), spinSpeed}
+    spin(e) {
+      const im = Object.assign(new Image(), { src: e.src });
+      const run = e.run || 9, rest = e.rest || 3, per = 2 * (run + rest), sp = e.speed || 1.2;
+      let a = 0, ph = e.ph ?? rnd(0, per), spinAt = e.spinEvery ? rnd(e.spinEvery[0] * 0.5, e.spinEvery[1]) : Infinity;
+      const ease = (u, d) => Math.min(1, u / d, (run - u) / d);   // speed ramps up and down over d seconds
+      return { add: false, draw(T, dt) { if (!im.complete || !im.naturalWidth) return;
+        let v;
+        const ds = T - spinAt, sd = 14;   // a spin lasts 14 s
+        if (ds > sd) spinAt = T + rnd(e.spinEvery[0], e.spinEvery[1]);
+        if (ds > 0 && ds < sd) v = (e.spinSpeed || 9) * Math.max(0, Math.min(1, ds / 3, (sd - ds) / 3));
+        else { const u = (T + ph) % per;
+          v = u < run ? sp * Math.max(0, ease(u, 1.5)) : u < run + rest ? 0 : u < 2 * run + rest ? -sp * Math.max(0, ease(u - run - rest, 1.5)) : 0; }
+        a += v * dt;
+        const bob = v ? Math.sin(T * 5.3) * 0.6 : 0;   // the machine trembles a little while it turns
+        ctx.save(); ctx.globalAlpha = 1;
+        ctx.translate(e.cx, e.cy + bob); ctx.scale(e.rx / e.ry, 1); ctx.rotate(a); ctx.scale(e.ry / e.rx, 1); ctx.translate(-e.cx, -e.cy);
+        ctx.drawImage(im, e.x, e.y); ctx.restore(); } };
+    },
+    // clock hands showing the real time (system clock on every frame; ?t=ISO and ?speed=n give a test clock)
+    // {x, y, r, color, second (colour or false), width, shadow}
+    clock(e) {
+      const qs = new URLSearchParams(location.search), SPEED = +(qs.get('speed') || 1);
+      const TEST = qs.has('t') || SPEED != 1, T0 = qs.has('t') ? Date.parse(qs.get('t')) : Date.now(), R0 = performance.now();
+      const now = () => TEST ? T0 + (performance.now() - R0) * SPEED : Date.now();
+      const hand = (ang, len, back, w, c, a) => { ctx.globalAlpha = a; ctx.strokeStyle = col(c); ctx.lineWidth = w; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(e.x - Math.sin(ang) * back, e.y + Math.cos(ang) * back); ctx.lineTo(e.x + Math.sin(ang) * len, e.y - Math.cos(ang) * len); ctx.stroke(); };
+      return { add: false, draw() {
+        const d = new Date(now()), s = d.getSeconds(), m = d.getMinutes() + s / 60, h = (d.getHours() % 12) + m / 60;
+        const r = e.r, w = e.width || r * 0.06, c = e.color || 'crust', sh = e.shadow ?? 0.25;
+        const hands = [[h / 12 * 6.2832, r * 0.5, r * 0.1, w * 1.3], [m / 60 * 6.2832, r * 0.78, r * 0.12, w]];
+        if (sh) for (const [ang, len, back, ww] of hands) { ctx.save(); ctx.translate(r * 0.03, r * 0.04); hand(ang, len, back, ww, 'crust', sh); ctx.restore(); }
+        for (const [ang, len, back, ww] of hands) hand(ang, len, back, ww, c, 1);
+        if (e.second !== false) hand(s / 60 * 6.2832, r * 0.84, r * 0.18, w * 0.35, e.second || 'red', 0.95);
+        ctx.globalAlpha = 1; ctx.fillStyle = col(c); ctx.beginPath(); ctx.arc(e.x, e.y, w * 1.1, 0, 6.283); ctx.fill(); } };
+    },
+    // headlights passing outside a window now and then: a pair of lights with a soft cone glides along the street
+    // and drags a long reflection over the wet road, all clipped to a mask (white = glass) placed at x,y
+    // {mask, x, y, every:[min,max], dur:[min,max], y0, y1 (path at the left and right edge), refl (length), color, r, alpha}
+    sweep(e) {
+      const msk = Object.assign(new Image(), { src: e.mask });
+      const off = document.createElement('canvas'), oc = off.getContext('2d');
+      const ev = e.every || [25, 60]; let at = rnd(3, ev[1]), dur = 6, dir = 1, w = 0, h = 0;
+      return { add: true, draw(T) {
+        if (!msk.complete || !msk.naturalWidth) return;
+        if (!w) { w = off.width = msk.naturalWidth; h = off.height = msk.naturalHeight; }
+        if (T > at + dur) { at = T + rnd(ev[0], ev[1]); dur = rnd(...(e.dur || [5, 8])); dir = Math.random() < 0.5 ? 1 : -1; }
+        const u = (T - at) / dur; if (u < 0) return;
+        const fx0 = -0.15 * w, fx1 = 1.15 * w, px = dir > 0 ? fx0 + (fx1 - fx0) * u : fx1 - (fx1 - fx0) * u;
+        const py = (e.y0 - e.y) + ((e.y1 - e.y0) * px / w);
+        const fade = Math.min(1, u * 6, (1 - u) * 6), r = e.r || 40, c = e.color || 'yellow', A = (e.alpha ?? 0.7) * fade;
+        oc.globalCompositeOperation = 'source-over'; oc.clearRect(0, 0, w, h); oc.globalCompositeOperation = 'lighter';
+        const g = glow(c), dot = (x, y, rr, a) => { oc.globalAlpha = Math.min(1, a); oc.drawImage(g, x - rr, y - rr, rr * 2, rr * 2); };
+        // seen from the side: a cone of light thrown ahead, the headlamp, the red tail light a car's length behind
+        for (let i = 1; i <= 6; i++) { oc.globalAlpha = A * 0.3 * (1 - i / 7);
+          oc.drawImage(g, px + dir * i * r * 1.6 - r * 2, py - r * 0.8, r * 4, r * 1.6); }
+        dot(px, py, r, A); dot(px, py, r * 0.35, A);
+        oc.globalAlpha = A * 0.8; oc.drawImage(glow('red'), px - dir * r * 6 - r * 0.6, py - r * 0.5, r * 1.2, r);
+        const rl = e.refl || 160;                                          // reflection: a stack of squashed glows below
+        for (let i = 1; i <= 8; i++) { oc.globalAlpha = A * 0.5 * (1 - i / 9); oc.drawImage(g, px - r * 0.6, py + i * rl / 8 - r * 0.4, r * 2.8, r * 0.8); }
+        oc.globalAlpha = 1; oc.globalCompositeOperation = 'destination-in'; oc.drawImage(msk, 0, 0);
+        ctx.globalAlpha = 1; ctx.drawImage(off, e.x || 0, e.y || 0);
+      } };
+    },
     motes(e) {
       const ax = e.ax || [20, 60], ay = e.ay || [8, 30], sz = e.sizes || [8, 18];
       const ms = Array.from({ length: e.count || 20 }, () => ({ x: rnd(e.x0, e.x1), y: rnd(e.y0, e.y1), ph: rnd(0, 6.28), sp: rnd(0.15, 0.4),
