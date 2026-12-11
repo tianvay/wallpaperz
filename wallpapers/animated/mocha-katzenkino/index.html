@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Mocha Katzenkino</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+// Mocha Katzenkino: a mouse pointer that darts around erratically on pure black, made for a cat to watch
+// (and for OLED panels: every pixel that is not the pointer stays off, and it never rests for long).
+// ?n= sets how many pointers there are, ?size= scales them (1 = about twice a normal Windows pointer).
+const qs=new URLSearchParams(location.search);
+const N=+(qs.get('n')??1),SIZE=+(qs.get('size')??1);
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+let W=0,H=0,U=1;
+function fit(){
+  const d=devicePixelRatio||1;W=innerWidth;H=innerHeight;U=Math.min(W,H)/1440;
+  cv.width=Math.round(W*d);cv.height=Math.round(H*d);g.setTransform(d,0,0,d,0,0);
+}
+addEventListener('resize',fit);fit();
+
+const rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.floor(Math.random()*a.length)];
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+
+// The pointer is pulled to its target by a spring; every hop picks a new target, a new stiffness (lazy drift
+// up to a sharp flick) and sometimes a shake or a circle around the target.
+function hop(p){
+  const q=Math.random(),ox=p.tx,oy=p.ty;
+  if(q<.38||Math.random()<.5){                             // a short move nearby
+    p.tx=clamp(p.tx+rnd(-.18,.18)*W,.04*W,.96*W);p.ty=clamp(p.ty+rnd(-.22,.22)*H,.05*H,.95*H);
+  }else{p.tx=rnd(.04*W,.96*W);p.ty=rnd(.05*H,.95*H)} // right across the screen
+  p.k=rnd(40,320);p.dwell=Math.random()<.5?rnd(.03,.25):rnd(.4,1.5);p.wig=p.circ=0;p.ht=0;
+  // no teleporting: a long way is covered more softly, so the top speed stays near 4500 px/s
+  p.k=Math.min(p.k,(12000*U/Math.max(1,Math.hypot(p.tx-ox,p.ty-oy)))**2);
+  if(q<.22){                                         // shake back and forth
+    p.wig=rnd(40,170)*U;p.ws=rnd(14,26);p.wa=rnd(0,Math.PI);p.dwell=rnd(.5,1.4);p.k=Math.max(p.k,220);
+  }else if(q<.38){                                   // circle
+    p.circ=rnd(30,110)*U*pick([-1,1]);p.cs=rnd(4,9);p.dwell=rnd(.6,1.8);p.k=Math.max(p.k,220);
+  }
+}
+function newPtr(){
+  const p={x:rnd(.2*W,.8*W),y:rnd(.2*H,.8*H),vx:0,vy:0,t:rnd(0,99)};
+  p.tx=p.x;p.ty=p.y;hop(p);return p;
+}
+function step(p,dt){
+  p.t+=dt;p.ht+=dt;
+  let tx=p.tx,ty=p.ty;
+  if(p.wig){const s=Math.sin(p.t*p.ws)*p.wig;tx+=s*Math.cos(p.wa);ty+=s*Math.sin(p.wa)}
+  if(p.circ){tx+=Math.cos(p.t*p.cs)*p.circ;ty+=Math.sin(p.t*p.cs)*Math.abs(p.circ)}
+  const k=p.k,c=2*Math.sqrt(k);
+  p.vx+=(k*(tx-p.x)-c*p.vx)*dt;p.vy+=(k*(ty-p.y)-c*p.vy)*dt;
+  p.x=clamp(p.x+p.vx*dt,0,W-4);p.y=clamp(p.y+p.vy*dt,0,H-4);
+  if(Math.hypot(p.tx-p.x,p.ty-p.y)<p.wig+Math.abs(p.circ)+30*U||p.ht>4){p.dwell-=dt;if(p.dwell<=0)hop(p)}
+}
+// the classic arrow, tip at (0,0), about 19 units high
+const ARROW=[0,0, 0,16.6, 3.8,13.1, 6.5,19.2, 8.9,18.1, 6.3,12.2, 11.6,12.2];
+function draw(p){
+  const s=2.2*U*SIZE;
+  g.save();g.translate(p.x,p.y);g.scale(s,s);
+  g.beginPath();for(let i=0;i<ARROW.length;i+=2)i?g.lineTo(ARROW[i],ARROW[i+1]):g.moveTo(ARROW[i],ARROW[i+1]);
+  g.closePath();g.fillStyle='#fff';g.fill();
+  g.restore();
+}
+
+const ptrs=Array.from({length:N},newPtr);
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  g.fillStyle='#000';g.fillRect(0,0,W,H);
+  for(const p of ptrs){step(p,dt);draw(p)}
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
