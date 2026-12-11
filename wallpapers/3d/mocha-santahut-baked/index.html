@@ -1,0 +1,1436 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Santa's Hut Baked (3D)</title>
+<style>html,body{margin:0;height:100%;background:#11111b;overflow:hidden}canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}</style>
+<script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
+<!-- lib/ holds three.js r170 (MIT) and addons; kit3d.js is the shared engine (master copy in tools/kit3d) -->
+</head><body>
+<script type="module">
+// Santa's Hut: the camera floats slowly round the inside of Santa's big, cosy, gloriously untidy log cabin, along the
+// walls at about 2 m, looking in across the room. A stone fireplace with stockings, Santa's empty red armchair with
+// his hat on the arm and cocoa steaming on the side table, a cat asleep on the rug; a huge Christmas tree with
+// presents; a gift-wrapping table buried in paper rolls, ribbons and half-wrapped boxes; a woodworking corner with a
+// tool wall, shavings on the floor and a half-built bicycle; panelled walls, open shelves full of books, jars and toys, a cuckoo clock that tells the real time; and through a wide doorway the
+// kitchen, where the stove glows and gingerbread cools on the table.
+// The toy train runs all the way round the room along the walls, over shelves, the mantelpiece, stacks of presents,
+// the workbench and a bridge in front of the kitchen door: one lap a minute, like the train in North Pole Workshop.
+// Day is pale snow light (Catppuccin Latte); at night the fire, the tree, the lamps and the stove take over (Mocha).
+// Santa's Hut Baked is the same cabin with its light baked in Blender (tools/bake/bake_santahut.py): sunlight falling
+// through the windows at 16 times of the day, daylight from the sky that fades towards the back of the room, and the
+// light of the fire, the lamps, the candles and the light strings with real shadows and bounce light.
+// Scale: 1 unit = 10 cm. URL options: see kit3d.js, plus ?shot=0..1 (debug: hold the camera at one point of its round),
+// ?baked=0 (without the bake), ?debug=sun|sky|night (show the baked values), ?skyk= ?sunk= ?nightk= (balance).
+import { createWorld, THREE, mergeGeometries, P, L, mix, smooth, fbm, ridged } from './kit3d.js';
+
+const HX = 50, HZ = 40, RY = 62, LR = 1.6;              // main room: log walls on x = ±HX and z = ±HZ, roof ridge, log radius
+const WT = 34.9, KR = (RY - WT) / HZ;                   // wall top, roof pitch
+const IX = HX - LR, IZ = HZ - LR;                       // inner wall faces
+const KX = 95, KZ0 = -8, KH = 30.6;                     // the kitchen annex east of the room: east wall, north wall, ceiling
+const TY = 14, TN = 8.4;                                 // the train: track bed height, distance of its centre line from the wall
+const CAB = [2.1, 12.1];                                 // wall cabinets: depth range from the wall's centre line
+const VIL = { x: 2600, z: -700 };                       // the workshop village far off to the east
+
+function height(x, z) {
+  const r = Math.hypot(x, z);
+  let h = 30 * fbm(x * 0.0012, z * 0.0012, 3);
+  h += 420 * smooth(1300, 3600, r) * (0.35 + 0.65 * (fbm(x * 0.0005 + 3, z * 0.0005, 4) * 0.5 + 0.5));
+  const v = smooth(1100, 600, Math.hypot(x - VIL.x, z - VIL.z)); h = h * (1 - v) + 10 * v;
+  const c = smooth(230, 130, r); h = h * (1 - c) - 3 * c;                                          // the clearing (under the floor)
+  h += 2600 * smooth(4800, 6600, r) * (0.3 + 0.9 * ridged(x * 0.0004 + 2, z * 0.0004, 4));
+  return h;
+}
+
+// ---------- sky and light through the day ----------
+const NIGHT = { top: mix(P.crust, P.base, 0.5), mid: mix(P.base, P.s0, 0.45), hor: mix(P.s0, P.s1, 0.4).lerp(P.mauve, 0.05), glow: P.s1, disc: P.lav,
+  light: P.lav, lightI: 0, hemi: mix(P.peach, P.yellow, 0.25).lerp(P.lav, 0.25), hemiI: 0.11, cloud: mix(P.s1, P.s2, 0.4), mist: mix(P.s1, P.o0, 0.35),
+  water: P.s0, fogD: 0.00016, stars: 1, win: 1, snow: 0.2 };
+const KEYS = [
+  { e: -1, ...NIGHT }, { e: -0.3, ...NIGHT },
+  { e: -0.08, top: mix(P.base, P.s1, 0.5), mid: mix(P.s1, P.lav, 0.25), hor: mix(P.lav, P.pink, 0.3).lerp(P.s1, 0.45), glow: mix(P.pink, P.peach, 0.4),
+    disc: P.peach, light: P.pink, lightI: 0, hemi: mix(P.lav, P.blue, 0.4), hemiI: 0.62, cloud: mix(P.lav, P.s2, 0.45), mist: mix(P.o0, P.lav, 0.25),
+    water: P.s1, fogD: 0.00018, stars: 0.45, win: 0.9, snow: 0.25 },
+  { e: 0.06, top: mix(L.lav, L.base, 0.45), mid: mix(L.pink, L.base, 0.65), hor: mix(L.rose, L.base, 0.6), glow: mix(L.peach, L.base, 0.4),
+    disc: mix(L.yellow, L.base, 0.3), light: mix(L.peach, L.base, 0.5), lightI: 1.1, hemi: mix(L.peach, L.base, 0.62), hemiI: 0.95,
+    cloud: mix(L.pink, L.base, 0.6), mist: L.base, water: L.base, fogD: 0.00016, stars: 0.08, win: 0.45, snow: 0.3 },
+  { e: 0.3, top: mix(L.blue, L.base, 0.45), mid: mix(L.sky, L.base, 0.65), hor: mix(L.base, L.sky, 0.08), glow: L.base, disc: L.base,
+    light: L.base, lightI: 1.2, hemi: mix(L.peach, L.base, 0.74), hemiI: 1.0, cloud: L.base, mist: L.base, water: L.base,
+    fogD: 0.00012, stars: 0, win: 0.03, snow: 0.06 },
+  { e: 1, top: mix(L.blue, L.base, 0.38), mid: mix(L.sky, L.base, 0.6), hor: mix(L.base, L.sky, 0.1), glow: L.base, disc: L.base,
+    light: L.base, lightI: 1.25, hemi: mix(L.peach, L.base, 0.72), hemiI: 1.05, cloud: L.base, mist: L.base, water: L.base,
+    fogD: 0.00011, stars: 0, win: 0, snow: 0.05 },
+];
+
+// ---------- colour pairs: [Latte by day, Mocha by night] ----------
+const D = (d, n) => [d, n];
+const WOOD_D = mix(mix(L.rose, L.yellow, 0.35), L.base, 0.3), WOOD_N = mix(mix(P.flam, P.peach, 0.55), P.s1, 0.44);
+const PANEL_D = mix(mix(L.peach, L.yellow, 0.4), L.base, 0.45), PANEL_N = mix(P.peach, P.s1, 0.54);
+const pal = {
+  snow: D(L.base, mix(P.text, P.lav, 0.35)), rock: D(mix(L.s1, L.o1, 0.45), mix(P.s1, P.o0, 0.5)),
+  log: D(WOOD_D, WOOD_N), log2: D(mix(WOOD_D, L.sub0, 0.12), mix(WOOD_N, P.base, 0.12)), log3: D(mix(WOOD_D, L.base, 0.12), mix(WOOD_N, P.s2, 0.15)),
+  panel: D(PANEL_D, PANEL_N), panel2: D(mix(PANEL_D, L.sub0, 0.1), mix(PANEL_N, P.base, 0.12)), panel3: D(mix(PANEL_D, L.base, 0.15), mix(PANEL_N, P.s2, 0.12)),
+  plank: D(mix(WOOD_D, L.sub0, 0.2), mix(WOOD_N, P.base, 0.2)), plank2: D(mix(WOOD_D, L.sub0, 0.3), mix(WOOD_N, P.base, 0.3)),
+  plank3: D(mix(WOOD_D, L.sub0, 0.12), mix(WOOD_N, P.base, 0.12)), gap: D(mix(L.sub0, L.text, 0.5), P.crust),
+  roofIn: D(mix(WOOD_D, L.base, 0.18), mix(WOOD_N, P.s1, 0.2)), beam: D(mix(WOOD_D, L.sub0, 0.38), mix(WOOD_N, P.base, 0.38)),
+  wood: D(mix(L.rose, L.sub0, 0.55), mix(P.flam, P.s1, 0.5)), woodDark: D(mix(L.sub0, L.text, 0.45), mix(P.s1, P.base, 0.45)),
+  woodPale: D(mix(L.yellow, L.base, 0.62), mix(P.yellow, P.s2, 0.55)), shaving: D(mix(L.yellow, L.base, 0.7), mix(P.yellow, P.s2, 0.45)),
+  stone: D(mix(L.s1, L.o0, 0.35), mix(P.s1, P.o0, 0.35)), stone2: D(mix(L.s0, L.o0, 0.3), mix(P.s1, P.s2, 0.5)), stone3: D(mix(L.s1, L.rose, 0.2), mix(P.s2, P.rose, 0.15)),
+  hearth: D(mix(L.s0, L.base, 0.3), mix(P.s2, P.o0, 0.3)), soot: D(mix(L.text, L.crust, 0.25), mix(P.crust, P.mantle, 0.3)), ash: D(mix(L.o0, L.s1, 0.5), mix(P.s0, P.s1, 0.4)),
+  red: D(mix(L.red, L.base, 0.22), mix(P.red, P.s0, 0.3)), redDeep: D(mix(L.red, L.text, 0.22), mix(P.maroon, P.s0, 0.38)),
+  white: D(L.base, mix(P.text, P.lav, 0.25)), wool: D(mix(L.rose, L.base, 0.62), mix(P.rose, P.s1, 0.55)), cream: D(mix(L.base, L.yellow, 0.1), mix(P.rose, P.text, 0.4)),
+  greenDark: D(mix(mix(L.green, L.teal, 0.3), L.text, 0.42), mix(mix(P.green, P.teal, 0.4), P.base, 0.5)),
+  gold: D(mix(L.yellow, L.peach, 0.25), P.yellow), dark: D(mix(L.text, L.base, 0.15), mix(P.s0, P.base, 0.2)), metal: D(mix(L.o1, L.text, 0.2), P.o0),
+  steel: D(mix(L.o0, L.base, 0.3), mix(P.o1, P.text, 0.2)), iron: D(mix(L.text, L.o0, 0.25), mix(P.s0, P.base, 0.3)), copper: D(mix(L.peach, L.rose, 0.5).lerp(L.sub0, 0.2), mix(P.peach, P.flam, 0.4).lerp(P.s1, 0.3)),
+  treeA: D(mix(mix(L.green, L.teal, 0.35), L.text, 0.35), mix(mix(P.green, P.teal, 0.4), P.base, 0.45)),
+  treeB: D(mix(mix(L.green, L.teal, 0.35), L.text, 0.48), mix(mix(P.green, P.teal, 0.4), P.base, 0.56)),
+  pine: D(mix(L.teal, L.o2, 0.55), mix(P.teal, P.s1, 0.6)), pine2: D(mix(L.teal, L.o2, 0.68), mix(P.teal, P.s1, 0.7)),
+  ginger: D(mix(L.peach, L.rose, 0.5).lerp(L.base, 0.25), mix(P.peach, P.s1, 0.4)), gingerLight: D(mix(L.peach, L.base, 0.6), mix(P.peach, P.s2, 0.3)),
+  mug: D(mix(L.red, L.base, 0.15), mix(P.red, P.s0, 0.2)), cocoa: D(mix(L.sub0, L.rose, 0.4), mix(P.flam, P.base, 0.6)), cookie: D(mix(L.peach, L.yellow, 0.5).lerp(L.sub0, 0.25), mix(P.peach, P.s1, 0.35)),
+  plaid: D(mix(L.green, L.teal, 0.4).lerp(L.base, 0.15), mix(P.green, P.s0, 0.45)), boot: D(mix(L.text, L.crust, 0.1), mix(P.mantle, P.s0, 0.5)),
+  tileA: D(mix(L.base, L.yellow, 0.12), mix(P.rose, P.s1, 0.55)), tileB: D(mix(L.red, L.base, 0.45), mix(P.maroon, P.s0, 0.5)),
+  tileBlue: D(mix(L.blue, L.base, 0.6), mix(P.blue, P.s0, 0.55)), flour: D(L.base, mix(P.text, P.s2, 0.3)), bear: D(mix(L.peach, L.sub0, 0.45), mix(P.peach, P.s1, 0.5)),
+  glass: D(mix(L.sky, L.base, 0.55), mix(P.sapph, P.s1, 0.55)), cork: D(mix(L.rose, L.yellow, 0.5).lerp(L.base, 0.2), mix(P.flam, P.s1, 0.4)),
+};
+const acc = (k, dl = 0.12, dn = 0.2) => D(mix(L[k], L.base, dl), mix(P[k], P.s0, dn));
+const PASTEL = ['green', 'peach', 'sky', 'pink', 'yellow', 'lav', 'teal', 'mauve', 'flam'].map((k) => D(mix(L[k], L.base, 0.55), mix(P[k], P.s0, 0.42)));
+const ACCENTS = ['red', 'green', 'blue', 'mauve', 'peach', 'teal', 'yellow', 'pink', 'sapph'].map((k) => acc(k));
+const BOOKS = ['red', 'green', 'blue', 'mauve', 'peach', 'teal', 'yellow', 'maroon', 'lav', 'sapph'].map((k) => acc(k, 0.3, 0.32)).concat(['cream', 'woodDark', 'redDeep', 'greenDark']);
+const RIBBON = ['gold', 'white', 'red', acc('green', 0.2, 0.2), acc('mauve', 0.25, 0.2)];
+function terrainColor(x, y, z, up, c, n) {
+  c.copy(pal.snow[n]);
+  const steep = smooth(0.8, 0.55, up) * (0.6 + 0.4 * (fbm(x * 0.004, z * 0.004, 2) * 0.5 + 0.5));
+  c.lerp(pal.rock[n], steep);
+  return 0.5 * (1 - steep);
+}
+
+const W = createWorld({
+  seed: 251224, height, keys: KEYS, tod: 0.78, sunAz: 1.9, fov: 64,
+  terrain: { size: 15000, seg: 420, color: (x, y, z, up, c) => terrainColor(x, y, z, up, c, 0) },
+  water: null, path: () => [0, 0], center: new THREE.Vector3(0, 10, 0), hover: [3, 0],
+  bloom: { threshold: 0.86, day: 0.16, night: 0.62 },
+  groundLight: mix(P.s0, P.s1, 0.5), moonI: 0.25,
+});
+const { rnd, scene, camera, GLOW, DIM, plain, animators } = W;
+// glowing materials remember their colour and night strength, so the bake can turn them into light sources
+const glowMat = (color, day, night) => { const m = W.glowMat(color, day, night); m.userData.glow = { color: color.clone(), night: night ?? 2.2 }; return m; };
+camera.near = 0.2; camera.updateProjectionMatrix();
+const Q = new URLSearchParams(location.search);
+const Yax = new THREE.Vector3(0, 1, 0);
+const pick = (arr) => arr[(rnd() * arr.length) | 0];
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const R = (a, b) => a + rnd() * (b - a);
+
+// ---------- the day/night material: vertex colour `color` by day, `color2` by night ----------
+const NM = { value: 0 };
+function dualPatch(sh) {
+  sh.uniforms.nightMix = NM;
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 color2; uniform float nightMix;')
+    .replace('#include <color_vertex>', `vColor = vec3(1.0); vColor *= mix(color, color2, nightMix);
+      #ifdef USE_INSTANCING_COLOR
+        vColor.xyz *= instanceColor.xyz;
+      #endif`);
+}
+
+// ---------- light baked in Blender (tools/bake/bake_santahut.py) ----------
+// The static cabin (S and SM below) is replaced by the baked meshes in flat.bin and smooth.bin: every corner carries
+// 16 sun keys (1 = the sun reaches it through a window), its sky visibility and the night light of the steady lamps
+// and of the flickering fires, in the units of the page's own lights. On these meshes the sun is scaled by the baked
+// sun, the hemisphere light by the sky, and the point lights are replaced by the baked light (with shadows and bounce).
+// Moving things (the train, the clock, the cat) keep the point lights and get the room's average daylight.
+const num = (k, d) => (Q.has(k) ? parseFloat(Q.get(k)) : d);
+const BAKED = num('baked', 1) > 0 && !Q.has('export'), NKEYS = 16;
+const SKYK = num('skyk', 26), SUNK = num('sunk', 1), NIGHTK = num('nightk', 1);
+const gunzip = (b) => (new Uint8Array(b, 0, 2).join() === '31,139' ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b);
+const bake = BAKED ? await Promise.all(['flat.bin', 'smooth.bin'].map((n) => fetch('bake/' + n).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(n))).then(gunzip)))
+  .then(([flat, smooth]) => ({ flat, smooth })).catch(() => null) : null;
+const bakeU = { bakeW: { value: new THREE.Matrix4() }, skyK: { value: SKYK }, sunK: { value: SUNK }, steadyK: { value: 0 }, fireK: { value: 0 }, dynSky: { value: 0.3 } };
+let bakeHead = null;
+function setBakeKeys(p) {      // weights of the two sun keys around time of day p (key k = vec4 k>>2, component k&3)
+  const kf = Math.min(NKEYS - 1, Math.max(0, (p - 0.25) / 0.5 * NKEYS - 0.5)), k0 = Math.floor(kf), k1 = Math.min(NKEYS - 1, k0 + 1), e = bakeU.bakeW.value.elements;
+  e.fill(0); e[k0] += 1 - (kf - k0); e[k1] += kf - k0;
+  if (p < 0.25 || p > 0.75) e.fill(0);
+}
+function bakePatch(sh, kind) {
+  Object.assign(sh.uniforms, bakeU);
+  const U = 'uniform mat4 bakeW; uniform float skyK, sunK, steadyK, fireK, dynSky; varying float vBakeSun, vBakeSky; varying vec3 vBakeLight;';
+  const vs = kind === 'dyn' ? 'vBakeSun = 0.0; vBakeSky = dynSky; vBakeLight = vec3(0.0);'
+    : `vBakeSun = dot(bS0, bakeW[0]) + dot(bS1, bakeW[1]) + dot(bS2, bakeW[2]) + dot(bS3, bakeW[3]);
+       vBakeSky = bL.a * bL.a;
+       vBakeLight = bL.rgb / max(1.0 - bL.rgb, 0.004) * steadyK + bF.rgb / max(1.0 - bF.rgb, 0.004) * fireK;
+       vBakeLight /= 1.0 + 0.8 * vBakeLight;     // soft cap: a floorboard right beside the fire or a bulb would glare`;
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${U}\n${kind === 'dyn' ? '' : 'attribute vec4 bS0, bS1, bS2, bS3, bL, bF;'}`)
+    .replace('#include <project_vertex>', `#include <project_vertex>\n${vs}`);
+  const begin = THREE.ShaderChunk.lights_fragment_begin
+    .replace('getPointLightInfo( pointLight, geometryPosition, directLight );', `getPointLightInfo( pointLight, geometryPosition, directLight );${kind === 'dyn' ? '' : '\ndirectLight.color *= 0.0;'}`)
+    .replace('getDirectionalLightInfo( directionalLight, directLight );', `getDirectionalLightInfo( directionalLight, directLight );
+      if ( UNROLLED_LOOP_INDEX == 0 ) directLight.color *= vBakeSun * sunK;
+      if ( UNROLLED_LOOP_INDEX == 1 ) directLight.color *= bakeSkyF;`)
+    .replace('irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal );',
+      'irradiance += getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal ) * bakeSkyF;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${U}`)
+    .replace('#include <lights_fragment_begin>', `float bakeSkyF = 0.06 + min(vBakeSky * skyK, 1.4);\n${begin}`)
+    .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse += diffuseColor.rgb * vBakeLight * ' + NIGHTK.toFixed(3) + ';');
+  const DBG = { sun: 'vec3(vBakeSun)', sky: 'vec3(bakeSkyF)', night: 'vBakeLight * 0.5' }[Q.get('debug')];
+  if (DBG && kind !== 'dyn') sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>\ngl_FragColor = vec4(${DBG}, 1.0);`);
+}
+// a baked mesh from flat.bin / smooth.bin: u32 header length, JSON header, then per vertex position f32x3, normal i8x4,
+// day and night colour u8x4 (sRGB), sun u8x16, light u8x4 (steady rgb as x/(1+x), sqrt of sky), fire u8x4; u32 indices
+function bakedGeometry(b) {
+  const hl = new DataView(b).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, hl)));
+  const nv = head.vertices; let o = 4 + hl;
+  const take = (T, n) => { const a = new T(b, o, n); o += a.byteLength; return a; };
+  const pos = take(Float32Array, nv * 3), nrm = take(Int8Array, nv * 4), c1 = take(Uint8Array, nv * 4), c2 = take(Uint8Array, nv * 4),
+    sun = take(Uint8Array, nv * 16), lt = take(Uint8Array, nv * 4), fire = take(Uint8Array, nv * 4), idx = take(Uint32Array, head.indices);
+  const lut = new Float32Array(256).map((_, i) => { const v = i / 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+  const lin = (c) => { const a = new Float32Array(nv * 3); for (let i = 0; i < nv; i++) for (let k = 0; k < 3; k++) a[i * 3 + k] = lut[c[i * 4 + k]]; return a; };
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(nrm, 4), 3, 0, true));
+  g.setAttribute('color', new THREE.BufferAttribute(lin(c1), 3)); g.setAttribute('color2', new THREE.BufferAttribute(lin(c2), 3));
+  const sb = new THREE.InterleavedBuffer(sun, 16);
+  for (let k = 0; k < 4; k++) g.setAttribute('bS' + k, new THREE.InterleavedBufferAttribute(sb, 4, k * 4, true));
+  g.setAttribute('bL', new THREE.BufferAttribute(lt, 4, true)); g.setAttribute('bF', new THREE.BufferAttribute(fire, 4, true));
+  g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere();
+  bakeHead = head; return g;
+}
+const dualMat = (o = {}, kind = 'dyn') => {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, ...o });
+  m.onBeforeCompile = (sh) => { dualPatch(sh); if (bake && kind) bakePatch(sh, kind); };
+  m.customProgramCacheKey = () => 'dual-' + kind;      // the same function source for every kind: keep their programs apart
+  return m;
+};
+const DUAL = dualMat(), DUALS = dualMat({ flatShading: false });
+{ // give the kit's terrain its night colours too
+  const terr = scene.children.find((o) => o.isMesh && o.geometry.attributes.glow), g = terr.geometry, p = g.attributes.position, n = g.attributes.normal;
+  const c2 = new Float32Array(p.count * 3), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) { terrainColor(p.getX(i), p.getY(i), p.getZ(i), n.getY(i), c, 1); c2.set([c.r, c.g, c.b], i * 3); }
+  g.setAttribute('color2', new THREE.BufferAttribute(c2, 3));
+  const prev = terr.material.onBeforeCompile; terr.material.onBeforeCompile = (sh, r) => { prev(sh, r); dualPatch(sh); };
+}
+const S = [], SM = [];                                   // static dual-coloured geometry: flat-shaded, smooth-shaded
+function tint(g, k) {
+  const [d, n] = typeof k === 'string' ? pal[k] : k;
+  g = g.index ? g.toNonIndexed() : g; if (g.attributes.uv) g.deleteAttribute('uv'); if (!g.attributes.normal) g.computeVertexNormals();
+  const cnt = g.attributes.position.count, a = new Float32Array(cnt * 3), b = new Float32Array(cnt * 3);
+  for (let i = 0; i < cnt; i++) { a.set([d.r, d.g, d.b], i * 3); b.set([n.r, n.g, n.b], i * 3); }
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.setAttribute('color2', new THREE.BufferAttribute(b, 3)); return g;
+}
+const box = (w, h, d, x, y, z, k) => tint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), k);
+const boxAt = (x0, x1, y0, y1, z0, z1, k) => box(x1 - x0, y1 - y0, z1 - z0, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, k);
+const cyl = (r1, r2, h, seg, x, y, z, k) => tint(new THREE.CylinderGeometry(r1, r2, h, seg).translate(x, y, z), k);
+const ball = (r, x, y, z, k, det = 1) => tint(new THREE.IcosahedronGeometry(r, det).translate(x, y, z), k);
+const cone = (r, h, seg, x, y, z, k) => tint(new THREE.ConeGeometry(r, h, seg).translate(x, y, z), k);
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _one = new THREE.Vector3(1, 1, 1), _e = new THREE.Euler();
+const put = (g, x, y, z, ry = 0) => g.applyMatrix4(_m.compose(V(x, y, z), _q.setFromAxisAngle(Yax, ry), _one));
+const putE = (g, x, y, z, rx, ry, rz) => g.applyMatrix4(_m.compose(V(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz, 'YXZ')), _one));
+const merged = (parts) => mergeGeometries(parts);
+function rod(a, b, r, k, seg = 6) {
+  const d = b.clone().sub(a), len = d.length();
+  return tint(new THREE.CylinderGeometry(r, r, len, seg).applyMatrix4(_m.compose(a.clone().add(b).multiplyScalar(0.5), _q.setFromUnitVectors(Yax, d.normalize()), _one)), k);
+}
+
+// ---------- twinkling bulbs, wires, halos, stars ----------
+const BULBS = [], WIRES = [];
+const BPAL = [[L.red, P.red], [L.yellow, P.yellow], [L.green, P.green], [L.blue, P.blue], [L.mauve, P.mauve], [L.peach, P.peach], [L.teal, P.teal], [L.pink, P.pink], [mix(L.yellow, L.base, 0.45), mix(P.yellow, P.peach, 0.3)]];
+const WARM = 8;
+function bulb(p, size = 0.3, ci = null, chase = false) { BULBS.push({ p: p.clone(), size, ci: ci ?? ((rnd() * BPAL.length) | 0), ph: rnd() * 6.28, sp: 0.5 + rnd() * 1.6, chase }); }
+function garland(a, b, sag, spacing = 1.4, size = 0.28, ci = null) {
+  const n = Math.max(2, Math.round(a.distanceTo(b) / spacing)); let prev = null;
+  for (let i = 0; i <= n; i++) {
+    const u = i / n, p = a.clone().lerp(b, u); p.y -= sag * 4 * u * (1 - u);
+    if (prev) WIRES.push(prev, p);
+    if (i > 0 && i < n) bulb(p, size, ci);
+    prev = p;
+  }
+}
+function finishBulbs() {
+  const n = BULBS.length, mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), n);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), c = new THREE.Color();
+  BULBS.forEach((b, i) => { mesh.setMatrixAt(i, m.compose(b.p, q, s.setScalar(b.size))); mesh.setColorAt(i, c.setRGB(1, 1, 1)); });
+  scene.add(mesh);
+  const wire = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(WIRES), new THREE.LineBasicMaterial({ color: L.o2.clone() }));
+  scene.add(wire);
+  animators.push((t, night) => {
+    for (let i = 0; i < n; i++) {
+      const b = BULBS[i], [d, nc] = BPAL[b.ci];
+      const tw = b.chase ? 0.5 + 0.5 * Math.sin(t * 1.4 - b.p.y * 0.5 + b.ph * 0.15) : 0.5 + 0.5 * Math.sin(t * b.sp + b.ph);
+      const k = (0.45 + 1.1 * tw * tw) * night, dk = (1 - night) * (0.85 + 0.25 * tw);
+      c.setRGB(d.r * dk + nc.r * k, d.g * dk + nc.g * k, d.b * dk + nc.b * k);
+      mesh.setColorAt(i, c);
+    }
+    mesh.instanceColor.needsUpdate = true;
+    wire.material.color.copy(L.o2).lerp(P.s0, night);
+  });
+}
+function halo(color, size, x, y, z, dayO = 0, nightO = 0.3) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: W.soft, color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+  sp.scale.set(size, size, 1); sp.position.set(x, y, z); scene.add(sp);
+  animators.push((t, night) => { sp.material.opacity = dayO + (nightO - dayO) * night; });
+  return sp;
+}
+function starGeo(r1, r2, depth) {
+  const s = new THREE.Shape();
+  for (let i = 0; i < 10; i++) { const r = i % 2 ? r2 : r1, a = i / 10 * Math.PI * 2 + Math.PI / 2; i ? s.lineTo(Math.cos(a) * r, Math.sin(a) * r) : s.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+  return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false }).translate(0, 0, -depth / 2);
+}
+// a warm point light whose strength follows the night (and may flicker)
+const LAMPS = [];     // for the bake: { l, night, flick }
+function lamp(color, day, night, dist, x, y, z, flick = 0) {
+  const l = new THREE.PointLight(color, 0, dist, 1.4); l.position.set(x, y, z); scene.add(l);
+  LAMPS.push({ l, night, flick });
+  const ph = rnd() * 9;
+  animators.push((t, nt) => { const f = flick ? 1 - flick + flick * (0.6 + 0.25 * Math.sin(t * 7.1 + ph) + 0.15 * Math.sin(t * 12.7 + ph)) : 1; l.intensity = (day + (night - day) * nt) * f; });
+  return l;
+}
+
+// flames: soft teardrop sprites anchored at their base
+const flameTex = (() => {
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 128; const g = cv.getContext('2d');
+  g.filter = 'blur(5px)';
+  const gr = g.createLinearGradient(0, 120, 0, 8); gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.35, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.beginPath(); g.moveTo(32, 10); g.bezierCurveTo(46, 50, 56, 78, 54, 98); g.bezierCurveTo(52, 118, 12, 118, 10, 98); g.bezierCurveTo(8, 78, 18, 50, 32, 10); g.fill();
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const FLAMES = [];
+function flame(x, y, z, w, h, color, opts = {}) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex, color: color.clone(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  sp.center.set(0.5, 0.08); sp.position.set(x, y, z); scene.add(sp);
+  FLAMES.push({ sp, x, y, z, w, h, color: color.clone(), ph: rnd() * 100, sp1: 5 + rnd() * 4, sp2: 11 + rnd() * 6, jit: opts.jit ?? 0.15, day: opts.day ?? 0.55, night: opts.night ?? 1.3 });
+}
+const candleFlame = (x, y, z) => flame(x, y, z, 0.45, 1.1, mix(P.yellow, P.peach, 0.3), { jit: 0.03, day: 0.5, night: 1.4 });
+animators.push((t, night) => {
+  for (const f of FLAMES) {
+    const a = t * f.sp1 + f.ph, b = t * f.sp2 + f.ph * 1.7;
+    const k = 0.78 + 0.16 * Math.sin(a) + 0.1 * Math.sin(b) + 0.06 * Math.sin(a * 2.7 + 1);
+    f.sp.scale.set(f.w * (0.9 + 0.12 * Math.sin(b * 0.7)), f.h * k, 1);
+    f.sp.position.set(f.x + f.jit * Math.sin(a * 0.9), f.y, f.z + f.jit * Math.cos(b * 0.5));
+    f.sp.material.color.copy(f.color).multiplyScalar((f.day + (f.night - f.day) * night) * (0.85 + 0.2 * k));
+  }
+});
+// rising puffs of steam (mugs, pots)
+function steam(x, y, z, n = 8, size = 1, rise = 4, op = 0.3) {
+  const puffs = [];
+  for (let i = 0; i < n; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: W.soft, transparent: true, opacity: 0, depthWrite: false })); scene.add(sp); puffs.push({ sp, k: i / n, w: rnd() * 6 }); }
+  animators.push((t, night) => {
+    for (const p of puffs) {
+      const k = (p.k + t * 0.11) % 1;
+      p.sp.position.set(x + Math.sin(t * 0.9 + k * 5 + p.w) * 0.35 * k * size, y + k * rise, z + Math.cos(t * 0.7 + k * 4) * 0.35 * k * size);
+      const sc = (0.5 + k * 1.6) * size; p.sp.scale.set(sc, sc * 1.3, 1);
+      p.sp.material.opacity = op * Math.sin(Math.PI * Math.pow(k, 0.7));
+      p.sp.material.color.copy(L.base).lerp(mix(P.text, P.peach, 0.25), night);
+    }
+  });
+}
+
+// ================= floor lanes kept free of loose clutter (paths through the middle of the room) =================
+const WALK = [   // [eye position, look-at point]
+  [V(12, 3, 4), V(24, 12, -13)],            // the tree, the train passing behind it on the shelves
+  [V(-3, 3.2, -4), V(-46, 8, 0)],           // the fireplace
+  [V(-12, 3, -5), V(-27, 7, -19)],         // the empty armchair
+  [V(-13, 3, 2), V(-26, 6, 13)],            // the workshop and the half-built bicycle
+  [V(-4, 3, 15), V(6, 4, 19)],              // in towards the wrapping table ...
+  [V(7, 2.6, 17.5), V(60, 10, 11)],         // ... underneath it, the kitchen through the doorway ahead
+  [V(24, 3, 14), V(80, 11, 11)],            // the kitchen
+  [V(26, 3, 9), V(42, 13, -12)],            // the train on the shelves by the tree
+];
+const walkPos = new THREE.CatmullRomCurve3(WALK.map((w) => w[0]), true, 'centripetal'), walkLook = new THREE.CatmullRomCurve3(WALK.map((w) => w[1]), true, 'centripetal');
+const WALKPTS = walkPos.getPoints(400);
+const clearOf = (x, z, r) => WALKPTS.every((p) => Math.hypot(p.x - x, p.z - z) > r + 2.2);
+
+// ================= the cabin =================
+// ---------- walls (log rows with openings), described in wall coordinates ----------
+// u runs along a wall, n is the distance from its centre line into the room, ry turns a +z-facing object to face the room
+const WL = {
+  N: { axis: 'x', c: -HZ, s: 1, ry: 0 }, S: { axis: 'x', c: HZ, s: -1, ry: Math.PI }, W: { axis: 'z', c: -HX, s: 1, ry: Math.PI / 2 }, E: { axis: 'z', c: HX, s: -1, ry: -Math.PI / 2 },
+  KN: { axis: 'x', c: KZ0, s: 1, ry: 0 }, KE: { axis: 'z', c: KX, s: -1, ry: -Math.PI / 2 },
+};
+for (const k in WL) WL[k].open = [];
+function wallPt(w, u, y, n) { const o = WL[w]; return o.axis === 'x' ? V(u, y, o.c + o.s * n) : V(o.c + o.s * n, y, u); }
+function wbox(w, u0, u1, y0, y1, n0, n1, k) {
+  const a = wallPt(w, u0, y0, n0), b = wallPt(w, u1, y1, n1);
+  return boxAt(Math.min(a.x, b.x), Math.max(a.x, b.x), y0, y1, Math.min(a.z, b.z), Math.max(a.z, b.z), k);
+}
+const wput = (g, w, u, y, n, extra = 0) => { const p = wallPt(w, u, y, n); return put(g, p.x, p.y, p.z, WL[w].ry + extra); };
+const yNS = (i) => 1.45 + 2.9 * i, yEW = (i) => 2.9 + 2.9 * i;
+const rowsOf = (w) => (WL[w].axis === 'x' ? yNS : yEW);
+function opening(w, u0, u1, r0, r1, door = false) {
+  const yf = rowsOf(w); WL[w].open.push({ u0, u1, r0, r1 });
+  return { wall: w, u0, u1, y0: door ? 0 : yf(r0 - 1) + LR, y1: yf(r1 + 1) - LR };
+}
+function logRow(w, i, y, a, b) {
+  let segs = [[a, b]];
+  // cut rows end half-way inside the frame posts, so no log end sits flush with a frame face (that flickered)
+  for (const o of WL[w].open) if (i >= o.r0 && i <= o.r1) segs = segs.flatMap(([p, q]) => [[p, Math.min(q, o.u0 - 0.5)], [Math.max(p, o.u1 + 0.5), q]].filter(([s, e]) => e - s > 0.4));
+  for (const [p, q] of segs) {
+    const r = LR * (0.94 + rnd() * 0.1), g = new THREE.CylinderGeometry(r, r, q - p, 12, 1).rotateZ(Math.PI / 2);
+    if (WL[w].axis === 'z') g.rotateY(Math.PI / 2);
+    const c = wallPt(w, (p + q) / 2, y, 0); g.translate(c.x, c.y, c.z);
+    SM.push(tint(g, pick(['log', 'log2', 'log3'])));
+  }
+}
+const WIN_N1 = opening('N', -31, -17, 6, 10), WIN_N2 = opening('N', 14, 28, 6, 10), WIN_E = opening('E', -24, -11, 6, 10), WIN_S = opening('S', -42, -28, 6, 10);
+const DOORWAY = opening('E', 2, 20, 0, 8, true);
+const WIN_KE = opening('KE', 24, 34, 4, 8), WIN_KN = opening('KN', 64, 78, 4, 8);
+for (let i = 0; i < 12; i++) {
+  logRow('N', i, yNS(i), -HX - 3, HX + 3);
+  logRow('S', i, yNS(i), -HX - 3, yNS(i) < KH ? KX + 3 : HX + 3);
+}
+for (let i = 0; yEW(i) < RY - 1; i++) {
+  const y = yEW(i), half = i < 12 ? HZ + 3 : (RY - y) / KR + 1.2;
+  logRow('E', i, y, -half, half); logRow('W', i, y, -half, half);
+}
+for (let i = 0; yNS(i) < KH; i++) logRow('KN', i, yNS(i), HX, KX + 3);
+for (let i = 0; yEW(i) < KH; i++) logRow('KE', i, yEW(i), KZ0 - 3, HZ + 3);
+
+// ---------- floors: planks in the room, tiles in the kitchen ----------
+S.push(boxAt(-HX, KX, -1.2, -0.62, -HZ, HZ, 'gap'));
+for (let i = 0, z = -HZ; z < HZ; i++, z += 3.2) {
+  const j = -30 + ((i * 23) % 61);
+  for (const [a, b] of [[-HX, j], [j + 0.12, HX]]) S.push(boxAt(a, b, -0.62, 0, z + 0.06, z + 3.14, pick(['plank', 'plank2', 'plank3'])));
+}
+for (let x = HX, i = 0; x < KX; x += 4, i++) for (let z = KZ0, j = 0; z < HZ; z += 4, j++) S.push(boxAt(x + 0.05, Math.min(x + 4, KX) - 0.05, -0.6, 0, z + 0.05, Math.min(z + 4, HZ) - 0.05, (i + j) % 2 ? 'tileA' : 'tileB'));
+
+// ---------- roof: boarded slopes, rafters, ridge beam, tie beams; the kitchen's flat ceiling ----------
+const roofY = (z) => RY - Math.abs(z) * KR;
+{
+  const th = Math.atan(KR), over = 4, len = (HZ + over) / Math.cos(th);
+  for (const s of [1, -1]) {
+    S.push(tint(new THREE.BoxGeometry(2 * HX + 8, 1.2, len).translate(0, 0.6, s * len / 2).rotateX(s * th).translate(0, RY, 0), 'roofIn'));
+    for (let d = 3.5; d < len - 1; d += 3.5) S.push(tint(new THREE.BoxGeometry(2 * IX, 0.12, 0.12).translate(0, -0.04, s * d).rotateX(s * th).translate(0, RY, 0), 'beam'));
+    for (let x = -IX + 3; x <= IX - 3; x += 11.8) S.push(tint(new THREE.BoxGeometry(1.6, 2.2, len - 1).translate(x, -1.1, s * (len - 1) / 2).rotateX(s * th).translate(0, RY, 0), 'beam'));
+  }
+  S.push(box(2 * HX + 6, 2.6, 2.2, 0, RY - 1.6, 0, 'beam'));
+  for (const x of [-25, 0, 25]) { S.push(box(2, 2, 2 * HZ, x, WT - 0.6, 0, 'beam')); S.push(box(1.4, RY - WT - 2.5, 1.4, x, (RY + WT) / 2 - 1.6, 0, 'beam')); }
+  S.push(boxAt(HX - 2, KX + 3, KH, KH + 1.8, KZ0 - 3, HZ + 3, 'roofIn'));
+  for (let z = KZ0 + 4; z < HZ - 2; z += 8) S.push(boxAt(HX, KX, KH - 1.4, KH, z, z + 1.4, 'beam'));
+}
+
+// ---------- panelling on the room's walls: vertical boards to a rail at 17 ----------
+function panels(w, u0, u1) {
+  for (let u = u0, i = 0; u < u1 - 0.3; u += 2.4, i++) S.push(wbox(w, u + 0.04, Math.min(u + 2.4, u1) - 0.04, 0, 17, LR - 0.1, LR + 0.42, i % 3 ? (i % 3 === 1 ? 'panel2' : 'panel3') : 'panel'));
+  S.push(wbox(w, u0, u1, 16.8, 17.8, LR - 0.1, LR + 0.9, 'beam'), wbox(w, u0, u1, 0, 1.0, LR - 0.1, LR + 0.7, 'beam'));
+}
+panels('N', -IX, IX); panels('S', -IX, 3); panels('S', 17, IX);
+panels('W', -IZ, -12.5); panels('W', 12.5, IZ); panels('E', -IZ, 1); panels('E', 21, IZ);
+
+// ---------- windows: frame, sill, muntins, frosted glass; snow on the outside sill ----------
+const frostTex = (() => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d');
+  g.fillStyle = 'rgba(255,255,255,0.05)'; g.fillRect(0, 0, 256, 256);
+  const blob = (x, y, r, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); };
+  for (const [x, y] of [[0, 0], [256, 0], [0, 256], [256, 256], [128, 0], [128, 256], [0, 128], [256, 128]]) blob(x, y, 70, 0.55);
+  for (let i = 0; i < 60; i++) blob(Math.random() * 256, 220 + Math.random() * 40, 20 + Math.random() * 30, 0.4);
+  g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 1;
+  for (let k = 0; k < 40; k++) {
+    let x = Math.random() < 0.5 ? Math.random() * 40 : 216 + Math.random() * 40, y = Math.random() * 256, a = Math.random() * 6.28;
+    g.beginPath(); g.moveTo(x, y);
+    for (let s = 0; s < 8; s++) { a += (Math.random() - 0.5) * 1.2; x += Math.cos(a) * 6; y += Math.sin(a) * 6; g.lineTo(x, y); }
+    g.stroke();
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const glassMat = new THREE.MeshBasicMaterial({ map: frostTex, transparent: true, depthWrite: false, side: THREE.DoubleSide, color: 0xffffff, opacity: 0.9 });
+function windowAt(o) {
+  const { wall, u0, u1, y0, y1 } = o, uc = (u0 + u1) / 2, yc = (y0 + y1) / 2, F = 0.9;
+  S.push(wbox(wall, u0 - F, u0, y0 - F, y1 + F, -2, 2, 'woodDark'), wbox(wall, u1, u1 + F, y0 - F, y1 + F, -2, 2, 'woodDark'));
+  S.push(wbox(wall, u0 - F - 0.5, u1 + F + 0.5, y1, y1 + F + 0.3, -2, 2.2, 'woodDark'));
+  S.push(wbox(wall, u0 - F - 1, u1 + F + 1, y0 - F, y0, -2.2, 3.6, 'beam'));
+  S.push(wbox(wall, u0 - 0.5, u1 + 0.5, y0 - 0.7, y0, -3.4, -2, 'woodDark'), wbox(wall, u0 - 0.4, u1 + 0.4, y0, y0 + 0.9, -3.4, -1.4, 'snow'));
+  S.push(wbox(wall, uc - 0.2, uc + 0.2, y0, y1, -0.2, 0.2, 'woodDark'), wbox(wall, u0, u1, yc - 0.2, yc + 0.2, -0.2, 0.2, 'woodDark'));
+  const g = new THREE.PlaneGeometry(u1 - u0, y1 - y0);
+  if (WL[wall].axis === 'z') g.rotateY(Math.PI / 2);
+  const c = wallPt(wall, uc, yc, 0); g.translate(c.x, c.y, c.z);
+  const m = new THREE.Mesh(g, glassMat); m.renderOrder = 2; scene.add(m);
+}
+for (const o of [WIN_N1, WIN_N2, WIN_E, WIN_S, WIN_KE, WIN_KN]) windowAt(o);
+animators.push((t, night) => { glassMat.color.copy(mix(L.base, L.sky, 0.08)).lerp(mix(P.lav, P.s2, 0.5), night); glassMat.opacity = 0.85 - 0.35 * night; });
+
+// ---------- the front door (south wall) with a wreath ----------
+{
+  const u0 = 4, u1 = 16, top = 26;
+  for (let k = 0; k < 5; k++) S.push(wbox('S', u0 + k * 2.4 + 0.05, u0 + (k + 1) * 2.4 - 0.05, 0, top, 1.6, 2.4, k % 2 ? 'plank' : 'plank2'));
+  for (const y of [4, 20]) S.push(wbox('S', u0 + 0.4, u1 - 0.4, y, y + 1.6, 2.4, 2.9, 'beam'));
+  S.push(wbox('S', u0 - 1.2, u0, 0, top + 1.2, 1.6, 3, 'woodDark'), wbox('S', u1, u1 + 1.2, 0, top + 1.2, 1.6, 3, 'woodDark'), wbox('S', u0 - 1.2, u1 + 1.2, top, top + 1.4, 1.6, 3, 'woodDark'));
+  const hd = wallPt('S', u0 + 1.4, 12, 3.1); S.push(ball(0.4, hd.x, hd.y, hd.z, 'gold'));
+  const wc = wallPt('S', (u0 + u1) / 2, 18, 3.4);
+  S.push(tint(new THREE.TorusGeometry(2.6, 0.8, 6, 18).translate(wc.x, wc.y, wc.z), 'greenDark'), box(1.4, 0.9, 0.5, wc.x, wc.y - 2.7, wc.z - 0.3, 'red'));
+  for (let i = 0; i < 14; i++) { const a = i / 14 * 6.28; bulb(V(wc.x + Math.cos(a) * 2.6, wc.y + Math.sin(a) * 2.6, wc.z - 0.7), 0.22); }
+}
+
+// ---------- the doorway to the kitchen, with mistletoe ----------
+{
+  const { u0, u1, y1 } = DOORWAY;
+  S.push(wbox('E', u0 - 1.2, u0, 0, y1 + 1.2, -2.3, 2.3, 'woodDark'), wbox('E', u1, u1 + 1.2, 0, y1 + 1.2, -2.3, 2.3, 'woodDark'), wbox('E', u0 - 1.2, u1 + 1.2, y1, y1 + 1.6, -2.3, 2.3, 'woodDark'));
+  S.push(wbox('E', u0, u1, 0, 0.3, -2, 2, 'beam'));
+  garland(wallPt('E', u0 - 0.6, y1 + 0.8, 2.6), wallPt('E', u1 + 0.6, y1 + 0.8, 2.6), 2.2, 1.0, 0.24);
+  const m = wallPt('E', (u0 + u1) / 2, y1 - 3.2, 1); S.push(rod(V(m.x, y1, m.z), V(m.x, m.y + 0.6, m.z), 0.05, 'dark'));
+  for (let i = 0; i < 9; i++) S.push(ball(0.5, m.x + R(-0.7, 0.7), m.y + R(-0.6, 0.6), m.z + R(-0.7, 0.7), 'greenDark', 0));
+  for (let i = 0; i < 6; i++) S.push(ball(0.16, m.x + R(-0.8, 0.8), m.y - R(0.2, 0.9), m.z + R(-0.8, 0.8), 'white', 0));
+  S.push(box(0.4, 0.5, 1.2, m.x, m.y + 0.6, m.z, 'red'));
+}
+
+// ---------- fireplace on the west wall ----------
+const FP = { z0: -12, z1: 12, oz0: -6.5, oz1: 6.5, oy: 10, front: 6.5, mantel: TY, uz0: -8, uz1: 8, ufront: 5.4 };
+const FIREX = -HX + 3.6;
+{
+  const stones = ['stone', 'stone2', 'stone3'], back = LR - 0.8;
+  const layer = (z0, z1, y0, y1, front, gap = null) => {
+    for (let y = y0; y < y1 - 0.1;) {
+      const hgt = Math.min(1.6 + rnd() * 0.6, y1 - y);
+      for (let z = z0; z < z1 - 0.1;) {
+        let w = Math.min(1.8 + rnd() * 1.8, z1 - z);
+        if (gap && y < gap.y) { if (z < gap.z0 && z + w > gap.z0) w = gap.z0 - z; if (z >= gap.z0 - 0.01 && z < gap.z1) { z = gap.z1; continue; } }
+        S.push(wbox('W', z + 0.05, z + w - 0.05, y, y + hgt - 0.08, back, front + (rnd() - 0.5) * 0.4, pick(stones)));
+        z += w;
+      }
+      y += hgt;
+    }
+  };
+  layer(FP.z0, FP.z1, 0, FP.mantel - 1.2, FP.front, { y: FP.oy, z0: FP.oz0, z1: FP.oz1 });
+  for (const [y0, y1, z0, z1] of [[0, FP.mantel, FP.z0 + 0.1, FP.oz0], [0, FP.mantel, FP.oz1, FP.z1 - 0.1], [FP.oy, FP.mantel, FP.oz0, FP.oz1]]) S.push(wbox('W', z0, z1, y0, y1, back, FP.front - 0.25, 'soot'));
+  layer(FP.uz0, FP.uz1, FP.mantel, RY + 2, FP.ufront);
+  S.push(wbox('W', FP.uz0 + 0.1, FP.uz1 - 0.1, FP.mantel, RY + 2, back, FP.ufront - 0.25, 'soot'));
+  S.push(wbox('W', FP.oz0, FP.oz1, 0, FP.oy, LR - 1.4, LR, 'soot'), wbox('W', FP.oz0, FP.oz1, 0, 0.45, LR, FP.front, 'ash'));
+  S.push(wbox('W', FP.z0 - 2, FP.z1 + 2, 0, 0.7, FP.front - 0.3, 11, 'hearth'));
+  S.push(wbox('W', FP.z0 - 1.5, FP.z1 + 1.5, FP.mantel - 1.2, FP.mantel, FP.front - 1, 11, 'beam'));
+  for (const z of [FP.z0 - 0.8, FP.z1 + 0.8]) S.push(wbox('W', z - 0.6, z + 0.6, FP.mantel - 3.2, FP.mantel - 1.2, FP.front, 10.4, 'beam'));
+  const lg = (n, y, z, len, ry, rz = 0) => { const p = wallPt('W', z, y, n); S.push(tint(new THREE.CylinderGeometry(0.7, 0.75, len, 7).rotateZ(Math.PI / 2 + rz).rotateY(ry).translate(p.x, p.y, p.z), 'woodDark')); };
+  lg(3.0, 1.2, 0, 8.5, Math.PI / 2); lg(4.4, 1.2, -0.6, 7.5, Math.PI / 2 + 0.15); lg(3.7, 2.3, 0.2, 6.5, Math.PI / 2 - 0.2, 0.1);
+  for (const z of [FP.oz0 + 1, FP.oz1 - 1]) S.push(wbox('W', z - 0.18, z + 0.18, 0.45, 0.9, 2.4, 6.2, 'dark'));
+  const emb = new THREE.Mesh(new THREE.PlaneGeometry(4, 10).rotateX(-Math.PI / 2).translate(FIREX + 0.2, 0.5, 0), glowMat(mix(P.peach, P.red, 0.4), 0.9, 1.8)); scene.add(emb);
+  for (let i = 0; i < 8; i++) flame(FIREX - 0.4 + (rnd() - 0.5) * 1.4, 1.0, -5 + i * 1.4 + (rnd() - 0.5) * 0.4, 2.8, 5.6 + rnd() * 2, mix(P.peach, P.red, 0.5), { jit: 0.25, day: 0.45, night: 0.8 });
+  for (let i = 0; i < 6; i++) flame(FIREX + 0.4 + (rnd() - 0.5) * 0.8, 1.2, -4.2 + i * 1.7, 1.7, 3.6 + rnd() * 1.4, mix(P.yellow, P.peach, 0.35), { jit: 0.16, day: 0.5, night: 0.95 });
+  halo(mix(P.peach, P.yellow, 0.3), 14, FIREX + 1, 3.8, 0, 0.08, 0.25);
+  // knitted stockings hung from the mantel: round leg and foot, a fluffy cuff, stripes, heel and toe patches, a loop
+  const stCols = [['red', 'white'], [acc('green', 0.2, 0.2), 'white'], ['white', 'red'], [acc('blue', 0.3, 0.25), 'white']];
+  const stocking = (c, c2, extra) => {
+    const fl = (g) => g.scale(1, 1, 0.72), p = [
+      fl(tint(new THREE.CapsuleGeometry(0.85, 2.4, 6, 14).translate(0, -2.6, 0), c)),
+      fl(tint(new THREE.CapsuleGeometry(0.8, 1.3, 6, 14).rotateZ(Math.PI / 2).translate(0.75, -4.1, 0), c)),
+      fl(tint(new THREE.SphereGeometry(0.62, 10, 8).translate(-0.4, -4.35, 0), c2)), fl(tint(new THREE.SphereGeometry(0.6, 10, 8).translate(1.75, -4.1, 0), c2)),
+      fl(tint(new THREE.CylinderGeometry(0.9, 0.9, 0.32, 16).translate(0, -2.0, 0), c2)), fl(tint(new THREE.CylinderGeometry(0.88, 0.88, 0.32, 16).translate(0, -2.9, 0), c2)),
+      fl(tint(new THREE.CylinderGeometry(1.08, 1.02, 1.2, 16).translate(0, -0.75, 0), 'white')), fl(tint(new THREE.TorusGeometry(1.02, 0.26, 8, 18).rotateX(Math.PI / 2).translate(0, -1.35, 0), 'white')),
+      tint(new THREE.TorusGeometry(0.32, 0.08, 5, 10).translate(-0.6, 0.1, 0), 'white'), tint(new THREE.SphereGeometry(0.3, 8, 6).translate(0.75, -1.5, 0.7), 'gold'),
+    ];
+    if (extra === 'cane') p.push(tint(new THREE.CylinderGeometry(0.16, 0.16, 2.6, 6).translate(0.3, 0.6, 0.1), 'red'), tint(new THREE.TorusGeometry(0.4, 0.16, 5, 10, Math.PI).translate(-0.1, 1.9, 0.1), 'white'));
+    if (extra === 'gift') p.push(box(1.0, 1.0, 1.0, -0.2, 0.2, 0, 'gold'), box(0.9, 0.8, 0.9, 0.4, 0.4, 0.1, acc('mauve', 0.2, 0.2)));
+    return merged(p);
+  };
+  [-10.6, -3.6, 3.6, 10.6].forEach((z, i) => SM.push(wput(stocking(...stCols[i], ['cane', null, 'gift', null][i]), 'W', z, FP.mantel - 1.3, 11.3, i % 2 ? 0.05 : -0.05)));
+  // candles and a garland on the mantel, the train running between them
+  for (const z of [-10.5, 10.5]) { const p = wallPt('W', z, FP.mantel, 6.2); S.push(cyl(0.4, 0.4, 2.4, 8, p.x, p.y + 1.2, p.z, 'cream')); candleFlame(p.x, p.y + 2.4, p.z); }
+  for (let z = FP.z0 - 1.3; z <= FP.z1 + 1.3; z += 0.75) { const p = wallPt('W', z, FP.mantel - 0.2 + 0.25 * Math.sin(z * 0.8), 10.9); S.push(ball(0.55 + rnd() * 0.2, p.x, p.y, p.z, rnd() < 0.5 ? 'greenDark' : 'treeA', 0)); }
+  garland(wallPt('W', FP.z0 - 1.4, FP.mantel - 0.2, 11.5), wallPt('W', FP.z1 + 1.4, FP.mantel - 0.2, 11.5), 1.4, 1.1, 0.22);
+  // a wreath on the chimney breast
+  const wc = wallPt('W', 0, 24, FP.ufront + 0.6);
+  S.push(tint(new THREE.TorusGeometry(2.8, 0.9, 7, 20).rotateY(Math.PI / 2).translate(wc.x, wc.y, wc.z), 'greenDark'));
+  for (let i = 0; i < 18; i++) { const a = i / 18 * 6.28; S.push(ball(0.55, wc.x + 0.5, wc.y + Math.sin(a) * 2.8, wc.z + Math.cos(a) * 2.8, rnd() < 0.5 ? 'treeA' : 'greenDark', 0)); }
+  S.push(box(0.8, 1.1, 2, wc.x + 0.7, wc.y - 3.5, wc.z, 'red'));
+  for (let i = 0; i < 16; i++) { const a = i / 16 * 6.28 + 0.2; bulb(V(wc.x + 1.2, wc.y + Math.sin(a) * 2.8, wc.z + Math.cos(a) * 2.8), 0.22); }
+}
+const fireLamp = lamp(mix(P.peach, P.yellow, 0.25), 60, 270, 340, -HX + 7, 8.5, 0, 0.5);     // up in the opening, so it lights the room, not just the rug
+fireLamp.userData.bake = { pos: [FIREX + 1.6, 3.2, 0], soft: 2.5 };   // in Blender the fire sits in the firebox, behind the logs
+{ // embers drifting up the chimney
+  const N = 50, pos = new Float32Array(N * 3), info = [];
+  for (let i = 0; i < N; i++) info.push({ k: rnd(), s: 0.1 + rnd() * 0.12, x: (rnd() - 0.5) * 2.5, z: (rnd() - 0.5) * 9, w: rnd() * 6 });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({ map: W.soft, color: mix(P.peach, P.yellow, 0.3).multiplyScalar(2), size: 0.4, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  pts.frustumCulled = false; scene.add(pts);
+  animators.push((t, night) => {
+    for (let i = 0; i < N; i++) { const e = info[i], k = (e.k + t * e.s) % 1; pos.set([FIREX + e.x * (1 - k * 0.5) + 0.3 * Math.sin(t * 3 + e.w), 1.6 + k * 9, e.z * (1 - k * 0.6) + 0.3 * Math.cos(t * 2 + e.w)], i * 3); }
+    g.attributes.position.needsUpdate = true; pts.material.opacity = 0.5 + 0.5 * night;
+  });
+}
+
+// ================= loose things: presents, rolls, ribbons, toys =================
+function gift(x, y, z, w, h, d, ry, col = pick(ACCENTS), rib = pick(RIBBON), bow = true) {
+  S.push(put(box(w, h, d, 0, y + h / 2, 0, col), x, 0, z, ry), put(box(w + 0.06, h + 0.06, Math.min(w, d) * 0.16, 0, y + h / 2, 0, rib), x, 0, z, ry), put(box(Math.min(w, d) * 0.16, h + 0.06, d + 0.06, 0, y + h / 2, 0, rib), x, 0, z, ry));
+  if (bow) { const s = Math.min(w, d) * 0.22; S.push(put(cone(s, s * 1.5, 5, 0, 0, 0, rib).rotateZ(Math.PI / 2).translate(-s * 0.7, y + h + s * 0.4, 0), x, 0, z, ry), put(cone(s, s * 1.5, 5, 0, 0, 0, rib).rotateZ(-Math.PI / 2).translate(s * 0.7, y + h + s * 0.4, 0), x, 0, z, ry), put(ball(s * 0.45, 0, y + h + s * 0.4, 0, rib, 0), x, 0, z, ry)); }
+  return y + h;
+}
+function roll(x, y, z, len, r, ry, col = pick(PASTEL), band = pick(RIBBON), rz = Math.PI / 2) {
+  const parts = [tint(new THREE.CylinderGeometry(r, r, len, 12), col)];
+  for (let v = -len / 2 + 0.8; v < len / 2 - 0.3; v += 1.3) parts.push(tint(new THREE.CylinderGeometry(r * 1.02, r * 1.02, 0.35, 12).translate(0, v, 0), band));
+  parts.push(tint(new THREE.CylinderGeometry(r * 0.35, r * 0.35, len + 0.1, 8), 'cream'));
+  S.push(putE(merged(parts), x, y, z, 0, ry, rz));
+}
+const bow = (x, y, z, s, k = pick(RIBBON)) => S.push(cone(s, s * 1.5, 5, 0, 0, 0, k).rotateZ(Math.PI / 2).translate(x - s * 0.7, y + s * 0.5, z), cone(s, s * 1.5, 5, 0, 0, 0, k).rotateZ(-Math.PI / 2).translate(x + s * 0.7, y + s * 0.5, z), ball(s * 0.45, x, y + s * 0.5, z, k, 0));
+const curl = (x, y, z, k = pick(RIBBON)) => S.push(putE(tint(new THREE.TorusGeometry(R(0.4, 0.9), 0.06, 3, 12, R(3, 8)), k), x, y + 0.08, z, Math.PI / 2 + R(-0.3, 0.3), R(0, 6), R(0, 6)));
+const crumple = (x, z, s = 0.6, k = pick(PASTEL)) => S.push(tint(new THREE.IcosahedronGeometry(s, 0).scale(1, 0.8, 1.1).rotateY(R(0, 6)).translate(x, s * 0.7, z), k));
+const spool = (x, y, z, k = pick(RIBBON)) => S.push(cyl(0.7, 0.7, 0.8, 12, x, y + 0.45, z, k), cyl(0.85, 0.85, 0.1, 12, x, y + 0.05, z, 'cream'), cyl(0.85, 0.85, 0.1, 12, x, y + 0.85, z, 'cream'));
+
+// ---------- the wrapping table, buried in paper ----------
+const WTAB = { x: 4, z: 17, w: 22, d: 12, h: 9 };
+{
+  const { x, z, w, d, h } = WTAB;
+  S.push(boxAt(x - w / 2, x + w / 2, h - 0.8, h, z - d / 2, z + d / 2, 'wood'), boxAt(x - w / 2 + 0.5, x + w / 2 - 0.5, h - 2, h - 0.8, z - d / 2 + 0.5, z + d / 2 - 0.5, 'woodDark'));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) S.push(boxAt(x + sx * (w / 2 - 0.5) - 0.5, x + sx * (w / 2 - 0.5) + 0.5, 0, h - 0.8, z + sz * (d / 2 - 0.5) - 0.5, z + sz * (d / 2 - 0.5) + 0.5, 'woodDark'));
+  // on top: paper half round a box, rolls, scissors, tape, spools, Santa's list
+  S.push(boxAt(x - 6, x + 2, h, h + 0.05, z - 4, z + 1, pick(PASTEL)));
+  gift(x - 2, h, z - 1.5, 3, 2, 2.4, 0.2, pick(ACCENTS), 'gold', false);
+  S.push(putE(box(3.2, 0.05, 2.6, 0, 0, 0, pick(PASTEL)), x - 3.9, h + 1.2, z - 1.5, 0, 0.2, 1.2));
+  roll(x + 4, h + 0.9, z - 3, 10, 0.9, 0.1); roll(x + 5, h + 0.9, z - 0.8, 9, 0.85, -0.05); roll(x - 7, h + 0.85, z + 3.5, 8, 0.85, 0.6);
+  S.push(putE(merged([box(0.25, 0.08, 2.4, -0.3, 0, 0, 'steel'), box(0.25, 0.08, 2.4, 0.3, 0, 0, 'steel'), tint(new THREE.TorusGeometry(0.45, 0.12, 4, 10).rotateX(Math.PI / 2).translate(-0.5, 0, -1.6), 'red'), tint(new THREE.TorusGeometry(0.45, 0.12, 4, 10).rotateX(Math.PI / 2).translate(0.5, 0, -1.6), 'red')]), x + 1.5, h + 0.1, z + 3, 0, 0.5, 0));
+  S.push(boxAt(x + 4, x + 6, h, h + 1.0, z + 2, z + 3.4, 'red'), cyl(0.6, 0.6, 0.5, 12, x + 5, h + 1.3, z + 2.7, 'glass'));
+  spool(x + 8, h, z + 2.5); spool(x + 9.5, h, z + 3.6); spool(x - 9.5, h, z - 4);
+  S.push(put(box(2.4, 0.06, 3.2, 0, h + 0.03, 0, 'cream'), x - 8.5, 0, z, 0.3));
+  for (let i = 0; i < 7; i++) curl(x + R(-10, 10), h, z + R(-5, 5));
+  // dangling over the edge: an unrolled strip of paper falling to the floor and running across the boards
+  const sc = [pick(PASTEL), pick(ACCENTS)];
+  S.push(boxAt(x + 6.5, x + 10.5, h - 4.5, h, z + d / 2 + 0.05, z + d / 2 + 0.12, sc[0]));
+  for (let i = 0; i < 10; i++) S.push(boxAt(x + 6.5, x + 10.5, 0.02, 0.07, z + d / 2 + i * 1.2, z + d / 2 + i * 1.2 + 1.2, sc[i % 2]));
+  roll(x + 8.5, 1.0, z + d / 2 + 12.8, 4, 1.0, 0, sc[0], sc[1]);
+  // a bucket of rolls standing beside it
+  const bx = x - w / 2 - 3, bz = z + 4;
+  S.push(cyl(1.9, 1.6, 4, 12, bx, 2, bz, 'copper'));
+  for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28, r = 0.95; roll(bx + Math.cos(a) * r, 5 + R(0, 3), bz + Math.sin(a) * r, 10, 0.55, 0, pick(PASTEL), pick(RIBBON), R(-0.12, 0.12)); }
+  // around it: boxes half-wrapped and finished, a sheet of paper, balls of scrap paper, ribbon curls, rolls
+  gift(x - 8, 0, z + 3.5, 4, 3, 3.5, 0.3); gift(x - 7.6, 3, z + 3.7, 2.6, 2, 2.4, 0.9);
+  gift(x + 9, 0, z + 4, 3, 2.4, 3, -0.4, 'woodPale', 'white', false);
+  S.push(putE(box(3.4, 0.05, 3.4, 0, 0, 0, pick(PASTEL)), x - 1, 0.04, z + 4.4, 0, 0.5, 0));
+  for (let i = 0; i < 9; i++) { const px = x + R(-13, 13), pz = z + R(-8, 9); if (clearOf(px, pz, 0.6)) crumple(px, pz, R(0.4, 0.7)); }
+  for (let i = 0; i < 12; i++) { const px = x + R(-13, 13), pz = z + R(-8, 9); if (clearOf(px, pz, 0.6)) curl(px, 0, pz); }
+  for (let i = 0; i < 4; i++) { const px = x + R(-13, 13), pz = z + R(-6, 9); if (clearOf(px, pz, 2)) roll(px, 0.85, pz, R(6, 10), 0.85, R(0, 3)); }
+  bow(x - 13, 0, z - 4, 0.8); bow(x + 14, 0, z + 9, 0.7);
+}
+
+// ---------- Santa's sack, spilling presents, by the front door ----------
+{
+  const x = 27, z = 22;
+  S.push(tint(new THREE.SphereGeometry(4, 12, 9).scale(1.1, 0.75, 1).translate(x, 3, z), 'red'), tint(new THREE.CylinderGeometry(1.6, 3, 3, 10).rotateZ(1.2).translate(x - 4.2, 3.2, z - 0.5), 'red'));
+  S.push(tint(new THREE.TorusGeometry(1.5, 0.25, 5, 12).rotateY(Math.PI / 2).rotateZ(1.2).translate(x - 5.2, 3.8, z - 0.5), 'gold'));
+  for (let i = 0; i < 9; i++) { const px = x - 7 - R(0, 6), pz = z + R(-4, 3); if (clearOf(px, pz, 1.8)) gift(px, 0, pz, R(1.4, 2.6), R(1, 2.2), R(1.4, 2.6), R(0, 6)); }
+}
+
+// ---------- Santa's armchair, his hat on the arm, boots in front, a side table with cocoa ----------
+const CHAIR = { x: -27, z: -20, ry: Math.PI / 4 };
+{
+  const p = [
+    box(8.4, 3.6, 7.6, 0, 2.2, 0, 'redDeep'), box(7, 1.6, 6.6, 0, 4.7, 0.4, 'red'),
+    box(8.4, 11, 2.2, 0, 7.5, -3.3, 'redDeep'), box(6.6, 8, 1.2, 0, 9, -1.9, 'red'),
+    tint(new THREE.CylinderGeometry(1.1, 1.1, 8.4, 10).rotateZ(Math.PI / 2).translate(0, 13, -3.3), 'redDeep'),
+    box(1.9, 4.2, 8, 4.3, 5.5, 0.1, 'redDeep'), box(1.9, 4.2, 8, -4.3, 5.5, 0.1, 'redDeep'),
+    tint(new THREE.CylinderGeometry(1.15, 1.15, 8, 10).rotateX(Math.PI / 2).translate(4.3, 7.6, 0.1), 'red'),
+    tint(new THREE.CylinderGeometry(1.15, 1.15, 8, 10).rotateX(Math.PI / 2).translate(-4.3, 7.6, 0.1), 'red'),
+    box(5.5, 4.2, 1.4, 0, 7.4, -1.1, 'gold'),
+  ];
+  for (const sx of [-3.6, 3.6]) for (const sz of [-3.2, 3.2]) p.push(cyl(0.4, 0.3, 0.6, 6, sx, 0.3, sz, 'woodDark'));
+  p.push(box(5.4, 0.5, 4.4, 1.2, 13.6, -3.0, 'plaid'), box(5.4, 7, 0.5, 1.2, 10.6, -4.7, 'plaid'), box(5.4, 0.5, 3, 1.2, 4.6, 3.6, 'plaid'), box(5.4, 3.6, 0.5, 1.2, 3.1, 5.0, 'plaid'));
+  for (let i = 0; i < 4; i++) p.push(box(0.35, 7.1, 0.55, -0.6 + i * 1.2, 10.6, -4.7, 'red'), box(0.35, 3.7, 0.55, -0.6 + i * 1.2, 3.1, 5.0, 'red'));
+  const hat = [cone(1.25, 3.4, 10, 0, 1.7, 0, 'red'), tint(new THREE.TorusGeometry(1.2, 0.42, 6, 14).rotateX(Math.PI / 2), 'white'), ball(0.5, 0, 3.4, 0, 'white')];
+  for (const g of hat) p.push(g.rotateZ(1.05).rotateY(0.5).translate(-4.0, 8.9, 1.8));
+  for (const [bx, bz, r] of [[1.6, 7.2, 0.2], [4.2, 6.2, -0.5]]) p.push(put(box(1.4, 3.6, 1.6, 0, 1.8, 0, 'boot'), bx, 0, bz, r), put(box(1.4, 1.1, 2.6, 0, 0.55, 0.6, 'boot'), bx, 0, bz, r), put(box(1.6, 0.6, 1.8, 0, 3.4, 0, 'white'), bx, 0, bz, r));
+  for (let i = 0; i < 4; i++) p.push(put(box(2.4 - i * 0.1, 0.55, 3.2 - i * 0.15, 0, 0.28 + i * 0.56, 0, pick(BOOKS)), 6.6, 0, -1, R(-0.3, 0.3)));
+  S.push(put(merged(p), CHAIR.x, 0, CHAIR.z, CHAIR.ry));
+}
+const TABLE = { x: -33, z: -13.5 };
+const MUG = V(TABLE.x + 0.7, 7.1, TABLE.z + 0.9);
+{
+  const { x, z } = TABLE;
+  S.push(cyl(2.6, 2.6, 0.4, 16, x, 6.6, z, 'beam'), cyl(0.4, 0.5, 6, 8, x, 3.4, z, 'woodDark'), cyl(1.6, 1.8, 0.4, 10, x, 0.2, z, 'woodDark'));
+  S.push(tint(new THREE.CylinderGeometry(0.5, 0.45, 1.1, 12).translate(MUG.x, 7.35, MUG.z), 'mug'), cyl(0.43, 0.43, 0.05, 12, MUG.x, 7.85, MUG.z, 'cocoa'));
+  S.push(tint(new THREE.TorusGeometry(0.32, 0.1, 5, 10, Math.PI).rotateZ(-Math.PI / 2).translate(MUG.x + 0.5, 7.35, MUG.z), 'mug'), cyl(0.52, 0.52, 0.14, 12, MUG.x, 7.25, MUG.z, 'white'));
+  S.push(cyl(1.15, 0.9, 0.12, 14, x - 0.9, 6.86, z - 0.4, 'white'));
+  for (let i = 0; i < 4; i++) S.push(cyl(0.38, 0.38, 0.12, 10, x - 0.9 + Math.cos(i * 1.7) * 0.45, 6.98 + i * 0.07, z - 0.4 + Math.sin(i * 1.7) * 0.45, 'cookie'));
+  S.push(put(box(1.6, 0.45, 2.2, 0, 7.02, 0, acc('blue', 0.3, 0.25)), x + 0.4, 0, z - 1.3, 0.4));
+}
+steam(MUG.x, 7.9, MUG.z);
+
+// ---------- rugs ----------
+{
+  const rings = [[12, 'redDeep'], [11, 'wool'], [8.8, 'red'], [7.9, 'wool'], [5.4, acc('green', 0.3, 0.42)], [3.6, 'wool'], [1.6, 'red']];
+  rings.forEach(([r, k], i) => S.push(cyl(r, r, 0.12, 48, -29, 0.06 + i * 0.015, 0, k)));
+  const stripes = ['plaid', 'cream', 'red', 'cream'];
+  S.push(boxAt(13.6, 41, 0, 0.08, 5.6, 17.4, 'gold'));
+  for (let i = 0; i < 12; i++) S.push(boxAt(14 + i * 2.2, 16.2 + i * 2.2, 0, 0.1, 6, 17, stripes[i % 4]));
+  S.push(boxAt(-12, 20, 0, 0.09, 8, 27, acc('blue', 0.45, 0.45)), boxAt(-10.6, 18.6, 0, 0.11, 9.4, 25.6, 'cream'), boxAt(-9.4, 17.4, 0, 0.13, 10.6, 24.4, acc('mauve', 0.45, 0.45)));
+  for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) S.push(put(box(1.6, 0.15, 1.6, 0, 0.08, 0, 'cream'), -6 + i * 4.4, 0, 13 + j * 4.4, Math.PI / 4));
+}
+
+// ---------- the cat asleep on the rug, breathing, and its ball of yarn ----------
+{
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(ball(1, 0, 0, 0, 'ginger', 2).scale(2.0, 1.0, 1.5), DUALS); body.position.set(0, 1.05, 0); g.add(body);
+  g.add(new THREE.Mesh(merged([
+    ball(0.95, 1.9, 0.95, 0.9, 'ginger', 1), ball(0.45, 2.5, 0.75, 1.35, 'gingerLight', 1),
+    cone(0.35, 0.7, 4, 1.6, 1.85, 0.6, 'ginger'), cone(0.35, 0.7, 4, 2.3, 1.85, 1.1, 'ginger'),
+    tint(new THREE.TorusGeometry(1.9, 0.32, 6, 16, 2.6).rotateX(Math.PI / 2).rotateY(-0.6).translate(0.3, 0.32, 0.2), 'ginger'),
+  ]), DUALS));
+  g.position.set(-31, 0, 6); g.rotation.y = 2.2; scene.add(g);
+  animators.push((t) => { const b = 1 + 0.045 * Math.sin(t * 1.6); body.scale.set(1, b, 1 + 0.02 * Math.sin(t * 1.6)); });
+  const yx = -22, yz = 9; S.push(ball(1.1, yx, 1.1, yz, acc('mauve', 0.2, 0.25), 1));
+  const pts = []; for (let i = 0; i <= 30; i++) { const u = i / 30; pts.push(V(yx - u * 8 + Math.sin(u * 9) * 1.2, 0.2, yz - u * 2 + Math.cos(u * 7) * 1.4)); }
+  for (let i = 0; i < pts.length - 1; i++) S.push(rod(pts[i], pts[i + 1], 0.07, acc('mauve', 0.2, 0.25), 4));
+}
+
+// ---------- the Christmas tree ----------
+const TREE = { x: 8, z: 0 };
+{
+  const { x: tx, z: tz } = TREE, tiers = [];
+  S.push(cyl(5.5, 6, 0.6, 16, tx, 0.3, tz, 'red'), cyl(0.9, 1.1, 5, 7, tx, 2.5, tz, 'woodDark'), cyl(2.2, 2.6, 2.8, 8, tx, 1.4, tz, acc('green', 0.3, 0.3)));
+  for (let i = 0; i < 6; i++) {
+    const Rr = 9.2 * (1 - i * 0.15), yb = 3.5 + i * 5.3, hh = 9.8; tiers.push({ R: Rr, yb, hh });
+    S.push(tint(new THREE.ConeGeometry(Rr, hh, 11).rotateY(i * 0.5).translate(tx, yb + hh / 2, tz), i % 2 ? 'treeA' : 'treeB'));
+  }
+  const envR = (y) => { let r = 0; for (const t of tiers) { const u = (y - t.yb) / t.hh; if (u >= 0 && u <= 1) r = Math.max(r, t.R * (1 - u)); } return r; };
+  const topY = 3.5 + 5 * 5.3 + 9.8;
+  for (let i = 0, N = 320; i < N; i++) {
+    const f = i / N, y = 4.5 + f * (topY - 7.5), a = f * Math.PI * 2 * 10, r = envR(y) * 0.95 + 0.15;
+    bulb(V(tx + Math.cos(a) * r, y, tz + Math.sin(a) * r), 0.28, null, true);
+  }
+  const baub = [acc('red', 0.1, 0.1), 'gold', acc('mauve', 0.15, 0.1), 'white', acc('blue', 0.2, 0.1)];
+  for (let i = 0; i < 90; i++) { const y = 5 + rnd() * (topY - 11), a = rnd() * 6.28, r = envR(y) * 0.88; S.push(ball(0.45 + rnd() * 0.22, tx + Math.cos(a) * r, y - 0.45, tz + Math.sin(a) * r, pick(baub), 1)); }
+  for (let i = 0; i < 200; i++) { const f = i / 200, y = 5.5 + f * (topY - 11), a = -f * Math.PI * 2 * 5 + 1, r = envR(y) * 0.97 + 0.1; S.push(ball(0.18, tx + Math.cos(a) * r, y, tz + Math.sin(a) * r, 'gold', 0)); }
+  for (let i = 0; i < 14; i++) { const y = 6 + rnd() * (topY - 14), a = rnd() * 6.28, r = envR(y) * 0.9; S.push(put(merged([box(0.8, 1.0, 0.2, 0, 0, 0, 'ginger'), ball(0.36, 0, 0.75, 0, 'ginger', 0)]), tx + Math.cos(a) * r, y - 0.6, tz + Math.sin(a) * r, -a + Math.PI / 2)); }
+  const star = new THREE.Mesh(starGeo(2.0, 0.85, 0.5), glowMat(mix(P.yellow, P.peach, 0.15), 1.0, 2.0));
+  star.position.set(tx, topY + 1.5, tz); scene.add(star);
+  halo(mix(P.yellow, P.peach, 0.3), 11, tx, topY + 1.5, tz, 0.05, 0.4);
+  animators.push((t) => { star.rotation.y = t * 0.25; });
+  for (let i = 0; i < 26; i++) {
+    const a = rnd() * 6.28, r = 4 + rnd() * 9, x = tx + Math.cos(a) * r, z = tz + Math.sin(a) * r;
+    if (z > 9.5 || z < -HZ + CAB[1] + 1.5 || x > HX - CAB[1] - 1.5) continue;
+    const w = R(1.4, 3.4), d = R(1.4, 3.4), top = gift(x, 0, z, w, R(1, 3), d, rnd() * 6.28);
+    if (rnd() < 0.35) gift(x + R(-0.3, 0.3), top, z + R(-0.3, 0.3), w * 0.6, R(0.8, 1.6), d * 0.6, rnd() * 6.28);
+  }
+  lamp(mix(P.peach, P.yellow, 0.3), 30, 70, 90, tx - 9, 14, tz + 9);
+}
+
+// ---------- a rocking horse, a teddy, blocks ----------
+{
+  const p = [
+    box(5.2, 2.2, 1.9, 0, 5.4, 0, 'cream'), box(1.4, 3.2, 1.3, 2.4, 7.2, 0, 'cream'), box(2.4, 1.3, 1.2, 3.2, 8.4, 0, 'cream'),
+    box(0.4, 3.4, 1.4, 1.7, 7.6, 0, 'red'), box(1.2, 2.6, 0.5, -2.8, 5, 0, 'red'),
+    box(2, 0.5, 2.1, -0.2, 6.6, 0, 'red'), ball(0.18, 3.9, 8.7, 0.62, 'dark', 0), ball(0.18, 3.9, 8.7, -0.62, 'dark', 0),
+  ];
+  for (const sx of [-1.8, 1.8]) for (const sz of [-0.7, 0.7]) p.push(tint(new THREE.CylinderGeometry(0.28, 0.28, 3.6, 6).rotateZ(sx > 0 ? -0.25 : 0.25).translate(sx + (sx > 0 ? 0.45 : -0.45), 2.9, sz), 'cream'));
+  for (const sz of [-1.0, 1.0]) p.push(tint(new THREE.TorusGeometry(9, 0.35, 5, 30, 1.0).rotateZ(-Math.PI / 2 - 0.5).translate(0, 9.5, sz), 'red'));
+  const g = new THREE.Group(), m = new THREE.Mesh(merged(p), DUAL); m.position.y = -0.5; g.add(m); g.position.set(-6, 0, -21); g.rotation.y = 0.3; scene.add(g);
+  let next = 6, start = -99;
+  animators.push((t) => { if (t > next) { start = t; next = t + 35 + Math.random() * 40; } const a = t - start; g.rotation.z = a > 0 && a < 14 ? 0.12 * Math.exp(-a * 0.28) * Math.sin(a * 2.4) : 0; });
+  const tb = [ball(1.6, 0, 1.6, 0, 'bear', 1), ball(1.15, 0, 3.8, 0.1, 'bear', 1), ball(0.4, -0.85, 4.7, 0, 'bear', 0), ball(0.4, 0.85, 4.7, 0, 'bear', 0), ball(0.45, 0, 3.6, 1.05, 'gingerLight', 0),
+    ball(0.55, -1.5, 2.3, 0.6, 'bear', 0), ball(0.55, 1.5, 2.3, 0.6, 'bear', 0), ball(0.65, -0.8, 0.6, 1.3, 'bear', 0), ball(0.65, 0.8, 0.6, 1.3, 'bear', 0), box(2.2, 0.4, 0.4, 0, 3.0, 0.9, 'red')];
+  S.push(put(merged(tb), -15, 0, -HZ + CAB[1] + 1.8, 0.1));
+  for (let i = 0; i < 9; i++) { const x = R(-13, 0), z = R(-26, -16); if (!clearOf(x, z, 1)) continue; S.push(put(box(1.3, 1.3, 1.3, 0, 0.65, 0, pick(['red', acc('blue', 0.25), acc('yellow', 0.15), acc('green', 0.25)])), x, 0, z, R(0, 6))); }
+  S.push(put(box(1.3, 1.3, 1.3, 0, 1.95, 0, acc('blue', 0.25)), -4, 0, -16, 0.4), put(box(1.3, 1.3, 1.3, 0, 0.65, 0, 'red'), -4, 0, -16, 0.1));
+}
+
+// ---------- the woodworking corner: bench along the south wall, tool wall, shavings ----------
+const BENCH = { u0: -IX, u1: -14, n1: 16.1 };
+{
+  const { u0, u1, n1 } = BENCH;
+  S.push(wbox('S', u0, u1, TY - 1.3, TY, CAB[0], n1, 'beam'), wbox('S', u0, u1, TY - 2.2, TY - 1.3, n1 - 1, n1, 'woodDark'));
+  for (const u of [u0 + 1.2, (u0 + u1) / 2, u1 - 1.2]) for (const n of [CAB[0] + 1, n1 - 1]) S.push(wbox('S', u - 0.7, u + 0.7, 0, TY - 1.3, n - 0.7, n + 0.7, 'woodDark'));
+  S.push(wbox('S', u0 + 0.6, u1 - 0.6, 3, 3.6, CAB[0] + 0.4, n1 - 0.4, 'beam'));
+  for (let u = u0 + 2; u < u1 - 3; u += R(2.4, 4)) S.push(wbox('S', u, u + R(1.6, 3), 3.6, 3.6 + R(0.8, 2.6), CAB[0] + 1, n1 - R(1, 5), pick(['woodPale', 'wood', 'plank', 'woodDark'])));
+  // the vice at the front-right corner
+  for (const nn of [n1, n1 + 1.6]) S.push(wbox('S', u1 - 4, u1 - 2, TY - 2.4, TY + 0.9, nn, nn + 1, 'iron'));
+  S.push(rod(wallPt('S', u1 - 3, TY - 1, n1 + 2.6), wallPt('S', u1 - 3, TY - 1, n1 + 5), 0.18, 'steel'), rod(wallPt('S', u1 - 4.2, TY - 1, n1 + 4.8), wallPt('S', u1 - 1.8, TY - 1, n1 + 4.8), 0.14, 'steel'));
+  S.push(wbox('S', u1 - 4.6, u1 - 1.4, TY + 0.2, TY + 1.4, n1 + 0.95, n1 + 1.65, 'woodPale'));
+  // on the bench (front strip; the track runs along the middle): tools, a half-carved horse, unpainted soldiers, paint pots
+  const F = (n) => n1 - n, tool = (g, u, n, ry) => S.push(wput(g, 'S', u, TY, n, ry));
+  tool(merged([box(0.5, 0.5, 3, 0, 0.25, 0, 'woodDark'), box(1.6, 0.6, 0.6, 0, 0.3, 1.8, 'iron')]), u0 + 6, F(2.2), 0.8);
+  tool(merged([box(5.5, 0.08, 1.6, 0, 0.05, 0, 'steel'), box(1.8, 0.6, 1.4, 3.4, 0.3, 0, 'wood')]), u0 + 12, F(2.4), -0.2);
+  for (let i = 0; i < 3; i++) tool(merged([box(0.3, 0.3, 2.2, 0, 0.15, 0, 'wood'), box(0.25, 0.1, 1.2, 0, 0.1, 1.6, 'steel')]), u0 + 17 + i * 0.7, F(2.2), 0.2 * i);
+  tool(merged([box(1.8, 1.2, 4, 0, 0.6, 0, 'woodPale'), box(0.9, 1.6, 0.9, 0, 1.4, 1.6, 'woodPale'), box(0.8, 0.6, 1.2, 0, 2.2, 2.1, 'woodPale')]), u0 + 22, F(2.6), 0.4);
+  for (let i = 0; i < 5; i++) tool(merged([cyl(0.35, 0.35, 0.2, 8, 0, 0.1, 0, 'woodPale'), cyl(0.25, 0.25, 1.4, 6, 0, 0.9, 0, 'woodPale'), ball(0.25, 0, 1.8, 0, 'woodPale', 0), cyl(0.3, 0.3, 0.4, 6, 0, 2.2, 0, 'woodPale')]), u0 + 26 + i * 0.9, F(1.4 + (i % 2) * 0.6), 0);
+  for (const [du, k] of [[3, 'red'], [4.2, acc('blue', 0.2)], [5.2, acc('green', 0.25)]]) { const p = wallPt('S', u0 + du, TY, n1 - 13.5); S.push(cyl(0.6, 0.6, 1.2, 10, p.x, p.y + 0.6, p.z, 'metal'), cyl(0.56, 0.56, 0.06, 10, p.x, p.y + 1.22, p.z, k)); }
+  { const p = wallPt('S', u0 + 7, TY, n1 - 13.4); S.push(cyl(0.7, 0.6, 1.8, 10, p.x, p.y + 0.9, p.z, 'glass')); for (let i = 0; i < 4; i++) S.push(rod(V(p.x, p.y + 0.5, p.z), V(p.x + R(-0.5, 0.5), p.y + 3.3, p.z + R(-0.5, 0.5)), 0.08, 'wood')); }
+  for (let i = 0; i < 25; i++) { const p = wallPt('S', R(u0 + 3, u1 - 6), TY, F(R(0.6, 4))); S.push(putE(tint(new THREE.TorusGeometry(0.35, 0.09, 3, 7, 4), 'shaving'), p.x, p.y + 0.1, p.z, R(0, 3), R(0, 6), R(0, 3))); }
+  // the tool wall above it
+  const pu0 = -26, pu1 = -14.5;
+  S.push(wbox('S', pu0, pu1, 18.4, 32, LR + 0.3, LR + 0.8, 'cork'));
+  for (let u = pu0 + 0.8; u < pu1; u += 1.4) for (let y = 19; y < 31.5; y += 1.4) S.push(wbox('S', u - 0.08, u + 0.08, y - 0.08, y + 0.08, LR + 0.8, LR + 0.85, 'woodDark'));
+  const hang = (g, u, y) => S.push(wput(g, 'S', u, y, LR + 0.95));
+  hang(merged([box(7, 2.2, 0.1, 0, 0, 0, 'steel'), box(2.2, 1.6, 0.5, 4.2, 0.4, 0, 'wood')]), -21, 29.5);
+  for (let i = 0; i < 3; i++) hang(merged([box(0.4, 3 + i * 0.5, 0.4, 0, 0, 0, 'wood'), box(1.6, 0.6, 0.6, 0, 1.6 + i * 0.25, 0, 'iron')]), -24.5 + i * 2.2, 24);
+  for (let i = 0; i < 4; i++) hang(merged([box(0.3, 2.8, 0.3, 0, 0, 0, 'woodPale'), box(0.25, 1.4, 0.1, 0, -2, 0, 'steel')]), -17.5 + i * 0.9, 24.5);
+  hang(merged([box(0.5, 4, 0.3, -0.6, 0, 0, 'red'), box(0.5, 4, 0.3, 0.6, 0, 0, 'red'), box(0.8, 0.8, 0.5, 0, 2.2, 0, 'steel')]), -15.6, 28.6);
+  hang(tint(new THREE.TorusGeometry(1.6, 0.35, 5, 14), 'cork'), -19, 20.6);
+  hang(merged([box(3.4, 0.4, 0.4, 0, 1.5, 0, 'iron'), box(0.4, 3.4, 0.4, -1.5, 0, 0, 'iron'), box(0.4, 2.4, 0.4, 1.5, 0.5, 0, 'iron')]), -24, 20.4);
+  // the workshop lamp
+  const lp = wallPt('S', -30, 27, 10);
+  S.push(rod(V(lp.x, roofY(lp.z), lp.z), V(lp.x, lp.y + 1.4, lp.z), 0.06, 'dark'), cone(2, 1.6, 10, lp.x, lp.y + 0.8, lp.z, acc('green', 0.25, 0.3)));
+  const bulbM = new THREE.Mesh(new THREE.SphereGeometry(0.6, 10, 8), glowMat(mix(P.yellow, P.peach, 0.2), 0.8, 1.8)); bulbM.position.set(lp.x, lp.y - 0.1, lp.z); scene.add(bulbM);
+  lamp(mix(P.yellow, P.peach, 0.3), 22, 80, 90, lp.x, lp.y - 1, lp.z);
+  // planks leaning against the tool cabinet, a stack of lumber, sawdust and shavings on the floor
+  for (let i = 0; i < 4; i++) { const L_ = 18 + i; S.push(tint(new THREE.BoxGeometry(0.5, L_, 2.4).translate(0, L_ / 2, 0).rotateZ(0.16).translate(-HX + CAB[1] + 1.8 + i * 0.6, 0, 14.5 + i * 2.6), pick(['woodPale', 'wood', 'plank']))); }
+  for (let i = 0; i < 5; i++) S.push(put(box(14, 0.8, 2.2, 0, 0.4 + i * 0.85, 0, pick(['woodPale', 'wood', 'plank'])), -21 + R(-0.8, 0.8), 0, 21 + R(-0.6, 0.6), R(-0.08, 0.08)));
+  S.push(cyl(9, 9, 0.06, 24, -30, 0.03, 20, 'shaving'));
+  for (let i = 0; i < 160; i++) { const x = R(-37, -14), z = R(8, 23.5); if (!clearOf(x, z, 0.3)) continue; S.push(putE(tint(new THREE.TorusGeometry(R(0.3, 0.55), 0.1, 3, 7, R(3, 5)), 'shaving'), x, 0.15, z, R(0, 3), R(0, 6), R(0, 3))); }
+}
+// the half-built bicycle: frame on a wooden stand, front wheel on, back wheel leaning on the bench, saddle on the floor
+{
+  const wheel = (r = 3.2) => {
+    const p = [tint(new THREE.TorusGeometry(r, 0.32, 6, 28), 'boot'), tint(new THREE.TorusGeometry(r - 0.36, 0.12, 4, 28), 'steel'), tint(new THREE.CylinderGeometry(0.3, 0.3, 1, 8).rotateX(Math.PI / 2), 'steel')];
+    for (let i = 0; i < 16; i++) { const a = i / 16 * 6.28; p.push(rod(V(0, 0, i % 2 ? 0.35 : -0.35), V(Math.cos(a) * (r - 0.4), Math.sin(a) * (r - 0.4), 0), 0.04, 'steel', 3)); }
+    return merged(p);
+  };
+  const Rh = V(-5.2, 3.6, 0), B = V(-0.8, 3.0, 0), Sc = V(-2.0, 8.2, 0), H = V(3.6, 8.8, 0), Hb = V(3.9, 7.0, 0), F = V(5.2, 3.2, 0), k = 'red';
+  const p = [rod(Sc, B, 0.3, k), rod(B, Hb, 0.34, k), rod(Sc, H, 0.28, k), rod(H, Hb, 0.38, k)];
+  for (const s of [-0.55, 0.55]) { const r = Rh.clone().setZ(s); p.push(rod(B, r, 0.18, k), rod(Sc, r, 0.16, k), rod(Hb, F.clone().setZ(s), 0.18, 'steel')); }
+  p.push(rod(H, V(3.4, 10.6, 0), 0.2, 'steel'), rod(V(3.2, 10.6, -2.6), V(3.2, 10.6, 2.6), 0.18, 'steel'));
+  for (const s of [-1, 1]) p.push(tint(new THREE.CylinderGeometry(0.3, 0.3, 1.4, 8).rotateX(Math.PI / 2).translate(3.2, 10.6, s * 2.6), 'boot'));
+  p.push(rod(Sc, V(-2.3, 9.4, 0), 0.18, 'steel'));
+  p.push(tint(new THREE.TorusGeometry(1.1, 0.14, 4, 20).translate(B.x, B.y, 0.7), 'steel'), rod(V(B.x, B.y, 0.9), V(B.x + 0.4, B.y - 1.5, 1.4), 0.12, 'steel'));
+  p.push(wheel().translate(F.x, F.y, 0));
+  p.push(box(1.6, 3.6, 2.4, Rh.x, 1.8, 0, 'woodPale'), box(3, 0.8, 3, Rh.x, 0.4, 0, 'woodPale'));
+  S.push(put(merged(p), -27, 0, 13, 0.15));
+  S.push(putE(wheel(), -32, 3.1, HZ - BENCH.n1 - 1.1, 0.2, 0.1, 0));
+  S.push(put(merged([box(1.6, 0.7, 3, 0, 0.6, 0, 'boot'), box(2.4, 0.7, 1.6, 0, 0.6, -1.4, 'boot'), cyl(0.15, 0.15, 1.2, 6, 0, 0.0, 0.4, 'steel')]), -20, 0.25, 18, 0.7));
+  for (let i = 0; i < 26; i++) { const a = i / 26 * 6.28 * 2.2; S.push(tint(new THREE.TorusGeometry(0.22, 0.06, 3, 6).rotateX(Math.PI / 2 + (i % 2) * 0.8).translate(-31 + Math.cos(a) * (1 + i * 0.02), 0.12, 9 + Math.sin(a) * (1 + i * 0.02)), 'steel')); }
+  S.push(put(box(0.4, 0.12, 3, 0, 0.06, 0, 'steel'), -24, 0, 8.6, 0.9), put(boxAt(-0.9, 0.9, 0, 0.8, -0.7, 0.7, 'woodPale'), -33, 0, 8, 0.2));
+}
+
+// ---------- open cabinets along the walls (the train runs on their tops) ----------
+function fillCompartment(w, u0, u1, y0, y1) {
+  const n0 = CAB[0] + 0.5, n1 = CAB[1] - 0.4, hgt = y1 - y0, kind = rnd();
+  if (kind < 0.42) {                                                     // books, with a gap here and there
+    for (let u = u0 + 0.1; u < u1 - 0.4;) {
+      const t = R(0.35, 0.9), hh = hgt * R(0.62, 0.92), dd = R(0.6, 0.85) * (n1 - n0);
+      if (rnd() < 0.08) { u += R(0.5, 1.5); continue; }
+      S.push(wbox(w, u, Math.min(u + t, u1 - 0.1), y0, y0 + hh, n1 - dd, n1, pick(BOOKS))); u += t + 0.03;
+    }
+  } else if (kind < 0.58) {                                              // jars of sweets, buttons and nails
+    for (let u = u0 + 1; u < u1 - 0.8; u += R(1.6, 2.2)) { const p = wallPt(w, u, y0, R(n0 + 1.5, n1 - 1.2)), r = R(0.6, 0.85), h = Math.min(hgt - 0.8, R(1.6, 2.6)); S.push(cyl(r, r, h, 10, p.x, p.y + h / 2, p.z, 'glass'), cyl(r * 0.9, r * 0.9, h * 0.6, 10, p.x, p.y + h * 0.3 + 0.05, p.z, pick(ACCENTS)), cyl(r + 0.08, r + 0.08, 0.3, 10, p.x, p.y + h + 0.15, p.z, pick(['red', 'gold', 'woodDark']))); }
+  } else if (kind < 0.72) {                                              // toy boxes
+    for (let u = u0 + 0.2; u < u1 - 1;) { const wd = Math.min(R(1.6, 3), u1 - 0.2 - u); if (wd < 0.8) break; S.push(wbox(w, u, u + wd, y0, y0 + R(1.2, hgt * 0.75), R(n0, n0 + 2), n1, pick(PASTEL))); u += wd + 0.15; }
+  } else if (kind < 0.84) {                                              // a basket of yarn balls or pinecones
+    const p = wallPt(w, (u0 + u1) / 2, y0, (n0 + n1) / 2), r = Math.min(2.2, (u1 - u0) / 2 - 0.3), bh = Math.min(2.2, hgt - 0.6);
+    S.push(cyl(r, r * 0.85, bh, 10, p.x, p.y + bh / 2, p.z, 'wood'));
+    const col = rnd() < 0.5 ? null : 'woodDark';
+    for (let i = 0; i < 5; i++) S.push(ball(r * 0.4, p.x + R(-r, r) * 0.5, p.y + bh + 0.1, p.z + R(-r, r) * 0.5, col ?? pick(ACCENTS), 0));
+  } else if (kind < 0.93) {                                              // folded blankets
+    let y = y0; for (let i = 0; i < 4 && y < y1 - 1.2; i++) { const t = R(0.7, 1.0); S.push(wbox(w, u0 + 0.3 + R(0, 0.3), u1 - 0.3 - R(0, 0.3), y, y + t, n0 + R(0, 0.4), n1, pick(['plaid', 'red', 'cream', acc('blue', 0.4, 0.35)]))); y += t; }
+  } else {                                                               // presents waiting
+    for (let u = u0 + 1.4; u < u1 - 1.2; u += 2.6) { const p = wallPt(w, u, y0, (n0 + n1) / 2); gift(p.x, y0, p.z, 2, R(1.2, Math.min(2.6, hgt - 0.6)), 2, R(-0.3, 0.3) + WL[w].ry, pick(ACCENTS), pick(RIBBON), false); }
+  }
+}
+function cabinet(w, u0, u1) {
+  const [n0, n1] = CAB, H = TY, levels = [0.9, 5.2, 9.5, H - 1.0];
+  S.push(wbox(w, u0, u1, H - 1, H, n0, n1 + 0.4, 'beam'), wbox(w, u0, u1, 0, 0.9, n0, n1 - 0.3, 'woodDark'), wbox(w, u0, u1, 0.9, H - 1, n0, n0 + 0.3, 'plank2'));
+  for (let i = 1; i < 3; i++) S.push(wbox(w, u0, u1, levels[i] - 0.35, levels[i], n0, n1, 'beam'));
+  const cuts = [u0]; for (let u = u0; u < u1 - 4;) { u += R(5, 8); if (u < u1 - 3) cuts.push(u); } cuts.push(u1);
+  for (const c of cuts) S.push(wbox(w, c - 0.3, c + 0.3, 0.9, H - 1, n0, n1, 'beam'));
+  for (let i = 0; i < cuts.length - 1; i++) for (let l = 0; l < 3; l++) fillCompartment(w, cuts[i] + 0.3, cuts[i + 1] - 0.3, levels[l], levels[l + 1] - 0.35);
+}
+cabinet('N', -IX, IX);
+cabinet('E', -HZ + CAB[1], 0); cabinet('W', -HZ + CAB[1], -12.5); cabinet('W', 12.5, HZ - BENCH.n1); cabinet('S', 20, IX);
+
+// ---------- trestles and stacks of presents carrying the track where there is no furniture ----------
+function trestle(w, u) {
+  for (const s of [-1.3, 1.3]) S.push(wbox(w, u - 0.35, u + 0.35, 0, TY - 0.3, TN + s - 0.35, TN + s + 0.35, 'woodPale'));
+  S.push(wbox(w, u - 0.5, u + 0.5, TY - 0.8, TY - 0.3, TN - 1.8, TN + 1.8, 'woodPale'), wbox(w, u - 0.3, u + 0.3, 5, 5.5, TN - 1.6, TN + 1.6, 'woodPale'));
+  S.push(rod(wallPt(w, u, 0.6, TN - 1.3), wallPt(w, u, TY - 1, TN + 1.3), 0.15, 'woodPale'));
+}
+function giftStack(w, u0, u1) {
+  for (let u = u0; u < u1 - 0.5;) {
+    const wd = Math.min(R(3, 5), u1 - u), c = wallPt(w, u + wd / 2, 0, TN), ry = WL[w].ry;
+    let y = gift(c.x, 0, c.z, wd - 0.2, R(4, 8), R(4, 6), ry + R(-0.05, 0.05), pick(ACCENTS), pick(RIBBON), false);
+    if (TY - 0.3 - y > 6) y = gift(c.x, y, c.z, wd - 0.6, R(3, TY - 0.3 - y - 2.5), R(3.5, 5), ry + R(-0.1, 0.1), pick(ACCENTS), pick(RIBBON), false);
+    gift(c.x, y, c.z, wd - 0.3, TY - 0.3 - y, R(3.6, 5), ry + R(-0.04, 0.04), pick(ACCENTS), pick(RIBBON), false);
+    u += wd;
+  }
+}
+giftStack('E', 22, HZ - CAB[1]); giftStack('S', -14, -2);
+for (const u of [-1, 5, 11, 17]) trestle('S', u);
+for (const u of [0.8, 21.2]) trestle('E', u);
+// the bridge in front of the kitchen doorway: a little red truss on each side of the track
+for (const s of [-1.6, 1.6]) {
+  const u0 = 0.8, u1 = 21.2, a = wallPt('E', u0, TY + 0.3, TN + s), b = wallPt('E', u1, TY + 0.3, TN + s);
+  S.push(rod(a, b, 0.14, 'red'), rod(a.clone().setY(TY + 2.4), b.clone().setY(TY + 2.4), 0.14, 'red'));
+  const n = 9, st = (u1 - u0) / n;
+  for (let i = 0; i <= n; i++) { const p = wallPt('E', u0 + i * st, TY + 0.3, TN + s); S.push(rod(p, p.clone().setY(TY + 2.4), 0.1, 'red')); if (i < n) { const q = wallPt('E', u0 + (i + 1) * st, TY + 0.3, TN + s); S.push(i % 2 ? rod(p.clone().setY(TY + 2.4), q, 0.08, 'red') : rod(p, q.clone().setY(TY + 2.4), 0.08, 'red')); } }
+}
+
+// ---------- shelves high on the walls, a cuckoo clock, pictures ----------
+function wallShelf(w, u0, u1, y = 24) {
+  S.push(wbox(w, u0, u1, y - 0.5, y, LR + 0.4, LR + 4, 'beam'));
+  for (const u of [u0 + 1, u1 - 1]) S.push(wbox(w, u - 0.3, u + 0.3, y - 2.6, y - 0.5, LR + 0.4, LR + 3.2, 'woodDark'));
+  for (let u = u0 + 0.6; u < u1 - 1;) {
+    const kind = rnd(), p = wallPt(w, u + 0.7, y, LR + 2.2);
+    if (kind < 0.35) { const n = 3 + ((rnd() * 5) | 0); for (let i = 0; i < n && u + i * 0.6 + 0.55 < u1; i++) S.push(wbox(w, u + i * 0.6, u + i * 0.6 + 0.55, y, y + R(2, 3), LR + 0.8, LR + 3.4, pick(BOOKS))); u += n * 0.6 + 0.4; }
+    else if (kind < 0.55) { const r = R(0.6, 0.9), h = R(1.8, 2.8); S.push(cyl(r, r, h, 10, p.x, y + h / 2, p.z, 'glass'), cyl(r * 0.9, r * 0.9, h * 0.6, 10, p.x, y + h * 0.3, p.z, pick(ACCENTS)), cyl(r + 0.1, r + 0.1, 0.3, 10, p.x, y + h + 0.15, p.z, 'red')); u += 2; }
+    else if (kind < 0.7) { S.push(cyl(0.4, 0.4, 2, 8, p.x, y + 1, p.z, 'cream'), cyl(0.7, 0.7, 0.2, 10, p.x, y + 0.1, p.z, 'gold')); candleFlame(p.x, y + 2, p.z); u += 2; }
+    else if (kind < 0.85) { S.push(wput(tint(new THREE.CylinderGeometry(1.4, 1.4, 0.2, 16).rotateX(Math.PI / 2 - 0.2), pick(['white', acc('blue', 0.4, 0.3), 'cream'])), w, u + 1.4, y + 1.4, LR + 1.2)); u += 3; }
+    else { S.push(put(merged([cone(0.9, 2.4, 6, 0, 1.2, 0, 'pine'), cyl(0.5, 0.6, 0.6, 8, 0, 0.3, 0, 'red')]), p.x, y, p.z)); u += 2; }
+  }
+}
+wallShelf('N', -13, -4.5); wallShelf('N', 3.5, 11.5); wallShelf('E', -8, -0.5); wallShelf('W', -30, -14); wallShelf('W', 14, 26); wallShelf('S', 22, 34);
+{ // Santa's cuckoo clock between the north windows: a carved Black-Forest house with a snowy roof, fir sprigs, a bow and
+  // lights, oak leaves round the dial, a little balcony with a dancing couple, pine-cone weights and a leaf pendulum.
+  // It shows the real time; on the hour the doors open and the cuckoo calls the hour (once on the half hour) while the
+  // dancers turn.
+  const cu = -0.5, wz = -HZ + LR + 0.3, base = new THREE.Vector3(cu, 0, wz), loc = (x, y, z) => base.clone().add(V(x, y, z));
+  const P_ = [], L_ = (...g) => P_.push(...g);
+  // the house: body with carved corner posts and a frieze
+  L_(box(6.4, 7.6, 2.4, 0, 26.5, 1.2, 'woodDark')); L_(box(5.8, 7.2, 0.3, 0, 26.5, 2.45, 'wood'));
+  for (const sx of [-3.25, 3.25]) L_(cyl(0.32, 0.32, 7.8, 8, sx, 26.5, 2.4, 'woodPale'));
+  for (let i = 0; i < 9; i++) L_(box(0.5, 0.5, 0.4, -2.8 + i * 0.7, 22.9, 2.55, i % 2 ? 'woodPale' : 'wood'));
+  // the steep roof, deep snow on top, carved bargeboards with a little zigzag, a carved bird on the ridge
+  const RB = 30.1, RH = 3.4, RW = 8.4, sl = Math.hypot(RW / 2, RH), ang = Math.atan2(RH, RW / 2);
+  L_(tint(new THREE.CylinderGeometry(RH / 1.5, RH / 1.5, 3.2, 3).rotateX(-Math.PI / 2).scale(RW / (RH / 1.5 * Math.sqrt(3)), 1, 1).translate(0, RB + RH / 3, 1.4), 'beam'));
+  for (const sg of [-1, 1]) {
+    L_(tint(new THREE.BoxGeometry(sl + 0.6, 0.45, 3.8).rotateZ(-sg * ang).translate(sg * RW / 4, RB + RH / 2 + 0.2, 1.4), 'woodDark'));
+    L_(tint(new THREE.BoxGeometry(sl + 0.4, 0.5, 3.6).rotateZ(-sg * ang).translate(sg * (RW / 4 - 0.1), RB + RH / 2 + 0.62, 1.4), 'snow'));
+  }
+  for (let i = 0; i < 10; i++) { const u = i / 9, x = -4.1 + u * 4.0, y = 30.1 + u * 3.3; L_(box(0.35, 0.35, 0.3, x, y - 0.35, 3.25, 'woodPale'), box(0.35, 0.35, 0.3, -x, y - 0.35, 3.25, 'woodPale')); }
+  for (let i = 0; i < 6; i++) L_(tint(new THREE.SphereGeometry(0.3, 6, 5).scale(1, 1.7, 1).translate(-3.5 + i * 1.4, 29.75, 3.3), 'snow'));      // icicles of snow
+  L_(tint(new THREE.SphereGeometry(0.75, 10, 8).scale(1.4, 0.9, 0.8).translate(0, 34.2, 1.4), 'woodPale'), ball(0.45, 0.9, 34.75, 1.4, 'woodPale', 1), tint(new THREE.ConeGeometry(0.2, 0.5, 5).rotateZ(-Math.PI / 2).translate(1.5, 34.7, 1.4), 'gold'));
+  L_(tint(new THREE.BoxGeometry(1.2, 0.2, 0.6).rotateZ(0.5).translate(-1.15, 34.45, 1.4), 'woodPale'));
+  // the dial: cream face, gold rim, carved oak leaves and acorns all round, roman-ish ticks
+  L_(tint(new THREE.CylinderGeometry(2.0, 2.0, 0.25, 32).rotateX(Math.PI / 2).translate(0, 25.6, 2.65), 'cream'), tint(new THREE.TorusGeometry(2.0, 0.17, 6, 32).translate(0, 25.6, 2.75), 'gold'));
+  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, l = i % 3 ? 0.3 : 0.55; L_(box(0.14, l, 0.06, Math.sin(a) * 1.6, 25.6 + Math.cos(a) * 1.6, 2.82, 'dark')); }
+  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2 + 0.2; L_(tint(new THREE.SphereGeometry(0.55, 8, 6).scale(1, 0.5, 0.22).rotateZ(a + Math.PI / 2).translate(Math.cos(a) * 2.55, 25.6 + Math.sin(a) * 2.55, 2.75), i % 3 ? 'wood' : acc('green', 0.35, 0.4))); }
+  for (const sx of [-1.9, 1.9]) L_(ball(0.28, sx, 23.5, 2.85, 'woodPale', 1), cyl(0.3, 0.3, 0.15, 8, sx, 23.75, 2.85, 'woodDark'));
+  // the cuckoo's door above the dial (the leaves are animated below)
+  L_(box(1.7, 1.6, 0.2, 0, 28.75, 2.55, 'dark'), box(2.1, 0.25, 0.4, 0, 29.65, 2.6, 'woodPale'));
+  // carved firs either side and a little balcony with railing and a turntable for the dancers
+  for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) L_(cone(0.9 - k * 0.22, 1.2, 7, sx * 4.0, 23.2 + k * 0.75, 1.8, 'greenDark'));
+  L_(box(7.6, 0.35, 2.0, 0, 22.4, 2.6, 'beam'));
+  for (let i = 0; i < 11; i++) L_(cyl(0.08, 0.08, 0.9, 5, -3.6 + i * 0.72, 22.95, 3.45, 'woodPale')); L_(box(7.4, 0.15, 0.2, 0, 23.45, 3.45, 'woodPale'));
+  // fir sprigs and warm lights along the eaves, a red bow at the top
+  for (let i = 0; i <= 14; i++) { const u = i / 14, x = -4.2 + u * 8.4, y = 30.1; L_(ball(R(0.35, 0.5), x, y - 0.15, 3.3, rnd() < 0.5 ? 'greenDark' : 'treeA', 0)); if (i % 2) bulb(loc(x, y - 0.65, 3.3), 0.16, WARM); if (i % 4 === 2) L_(ball(0.18, x, y - 0.55, 3.35, 'red', 0)); }
+  S.push(merged(P_).translate(base.x, base.y, base.z));
+  bowAt(loc(0, 32.2, 3.4), 0, 0.75);
+  // hands, pendulum, weights, doors, cuckoo, dancers
+  const face = loc(0, 25.6, 2.95), hand = (len, wd) => { const m = new THREE.Mesh(merged([box(wd, len, 0.07, 0, len / 2 - 0.25, 0, 'gold'), tint(new THREE.SphereGeometry(wd * 1.2, 6, 4).scale(1, 1.6, 0.4).translate(0, len * 0.72, 0), 'gold')]), DUAL); m.position.copy(face); scene.add(m); return m; };
+  const hh = hand(1.1, 0.2), mh = hand(1.6, 0.13); S.push(ball(0.16, face.x, face.y, face.z + 0.05, 'gold', 0));
+  const pend = new THREE.Group(); pend.position.copy(loc(0, 22.6, 1.0)); scene.add(pend);
+  pend.add(new THREE.Mesh(merged([box(0.1, 4.6, 0.06, 0, -2.3, 0, 'gold'), tint(new THREE.SphereGeometry(0.9, 10, 8).scale(0.75, 1.1, 0.18).translate(0, -5.0, 0), 'woodPale'), tint(new THREE.SphereGeometry(0.5, 8, 6).scale(0.75, 1.1, 0.2).translate(0, -5.0, 0.05), acc('green', 0.3, 0.35))]), DUAL));
+  const cone_ = (x, top) => { const c = loc(x, top, 1.4); const parts = [cyl(0.15, 0.15, 0.3, 6, 0, 0.15, 0, 'gold')]; for (let k = 0; k < 6; k++) parts.push(cone(0.75 - Math.abs(k - 2) * 0.12, 0.6, 7, 0, -0.3 - k * 0.42, 0, k % 2 ? 'wood' : 'woodDark').rotateX(Math.PI)); S.push(merged(parts).translate(c.x, c.y, c.z)); };
+  for (const [x, len] of [[-1.4, 4.6], [1.4, 3.2]]) { const a = loc(x, 22.3, 1.4), b = loc(x, 22.3 - len, 1.4); S.push(rod(a, b, 0.045, 'gold')); cone_(x, 22.3 - len); }
+  const doorL = new THREE.Group(), doorR = new THREE.Group(); doorL.position.copy(loc(-0.8, 28.75, 2.7)); doorR.position.copy(loc(0.8, 28.75, 2.7)); scene.add(doorL, doorR);
+  doorL.add(new THREE.Mesh(box(0.8, 1.5, 0.12, 0.4, 0, 0, 'wood'), DUAL)); doorR.add(new THREE.Mesh(box(0.8, 1.5, 0.12, -0.4, 0, 0, 'wood'), DUAL));
+  const bird = new THREE.Group(); bird.position.copy(loc(0, 28.55, 2.0)); scene.add(bird);
+  bird.add(new THREE.Mesh(merged([tint(new THREE.SphereGeometry(0.45, 10, 8).scale(0.8, 0.8, 1.2), 'woodPale'), ball(0.3, 0, 0.35, 0.4, 'woodPale', 1), tint(new THREE.ConeGeometry(0.1, 0.35, 5).rotateX(Math.PI / 2).translate(0, 0.32, 0.8), 'gold'), box(0.6, 0.12, 0.5, 0, 0.1, -0.6, 'wood'), ball(0.06, 0.18, 0.45, 0.62, 'dark', 0), ball(0.06, -0.18, 0.45, 0.62, 'dark', 0)]), DUAL));
+  const dance = new THREE.Group(); dance.position.copy(loc(0, 22.6, 2.6)); scene.add(dance);
+  const dancer = (x, k) => [cyl(0.32, 0.5, 0.9, 8, x, 0.45, 0, k), ball(0.25, x, 1.15, 0, 'cream', 1), cone(0.22, 0.4, 6, x, 1.5, 0, k)];
+  dance.add(new THREE.Mesh(merged([cyl(0.85, 0.85, 0.1, 14, 0, 0.05, 0, 'woodPale'), ...dancer(-0.45, 'red'), ...dancer(0.45, acc('green', 0.2, 0.25))]), DUAL));
+  let lastHalf = null, start = -99, calls = 0;
+  animators.push((t) => {
+    const c = W.clock.c, half = Math.floor(c.hour * 2);
+    if (lastHalf !== null && half !== lastHalf) { start = t; calls = half % 2 ? 1 : (c.h % 12 || 12); }
+    lastHalf = half;
+    hh.rotation.z = -(c.hour % 12) / 12 * Math.PI * 2; mh.rotation.z = -c.min / 60 * Math.PI * 2; pend.rotation.z = 0.22 * Math.sin(c.s * Math.PI);
+    const a = t - start, dur = 1.2 + calls * 1.1 + 0.8, open = a < 0 || a > dur ? 0 : smooth(0, 0.6, a) * smooth(dur, dur - 0.6, a);
+    doorL.rotation.y = -1.8 * open; doorR.rotation.y = 1.8 * open;
+    const k = a > 1.0 && a < 1.0 + calls * 1.1 ? ((a - 1.0) % 1.1) / 1.1 : 0, hop = Math.sin(Math.PI * Math.min(1, k * 2.2));
+    bird.position.z = wz + 2.0 + 1.1 * open + 0.35 * hop; bird.rotation.x = -0.45 * hop;
+    dance.rotation.y = open > 0 ? dance.rotation.y + 0.03 : dance.rotation.y;
+  });
+}
+function picture(w, u0, u1, y0, y1, k, draw) {
+  S.push(wbox(w, u0, u1, y0, y1, LR + 0.2, LR + 0.8, 'woodDark'), wbox(w, u0 + 0.5, u1 - 0.5, y0 + 0.5, y1 - 0.5, LR + 0.8, LR + 0.85, k));
+  if (draw) draw((u, y, wd, ht, kk) => S.push(wbox(w, u - wd / 2, u + wd / 2, y - ht / 2, y + ht / 2, LR + 0.85, LR + 0.9, kk)));
+}
+picture('S', 36, 44, 21, 28, acc('sky', 0.55, 0.5), (d) => { d(40, 23.5, 6, 1.6, 'white'); d(38.5, 25, 0.8, 1.6, 'pine'); d(41.5, 25.2, 0.8, 2.2, 'pine'); d(40.4, 26.4, 0.9, 0.9, acc('yellow', 0.1, 0.1)); });
+picture('E', 24, 33, 20, 27, acc('peach', 0.6, 0.55), (d) => { d(28.5, 23, 3.2, 1.6, 'bear'); d(26.6, 24.2, 1.2, 1.2, 'bear'); d(26.2, 25.3, 0.25, 1.2, 'woodDark'); d(27.2, 25.3, 0.25, 1.2, 'woodDark'); d(26, 23.8, 0.3, 0.3, 'red'); });
+picture('W', -36, -32, 18.5, 23, 'cream', (d) => { d(-34, 20.6, 1.2, 1.8, 'red'); d(-34, 22, 1, 0.6, 'white'); });
+
+// ---------- the train, all round the room: one lap a minute ----------
+function roundLoop(TX, TZ, r, Y) {
+  const pts = [];
+  const line = (a, b) => { const n = Math.ceil(a.distanceTo(b) / 0.5); for (let i = 0; i < n; i++) pts.push(a.clone().lerp(b, i / n)); };
+  const arc = (cx, cz, a0, a1) => { const n = Math.ceil(Math.abs(a1 - a0) * r / 0.5); for (let i = 0; i < n; i++) { const a = a0 + (a1 - a0) * i / n; pts.push(V(cx + Math.cos(a) * r, TY, cz + Math.sin(a) * r)); } };
+  line(V(TX, TY, -(TZ - r)), V(TX, TY, TZ - r)); arc(TX - r, TZ - r, 0, Math.PI / 2);
+  line(V(TX - r, TY, TZ), V(-(TX - r), TY, TZ)); arc(-(TX - r), TZ - r, Math.PI / 2, Math.PI);
+  line(V(-TX, TY, TZ - r), V(-TX, TY, -(TZ - r))); arc(-(TX - r), -(TZ - r), Math.PI, 1.5 * Math.PI);
+  line(V(-(TX - r), TY, -TZ), V(TX - r, TY, -TZ)); arc(TX - r, -(TZ - r), 1.5 * Math.PI, 2 * Math.PI);
+  for (const p of pts) p.y = Y;
+  const cum = [0]; for (let i = 1; i <= pts.length; i++) cum.push(cum[i - 1] + pts[i - 1].distanceTo(pts[i % pts.length]));
+  const len = cum[pts.length];
+  const at = (d, out = new THREE.Vector3()) => {
+    d = ((d % len) + len) % len; let lo = 0, hi = pts.length; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (cum[mid] <= d) lo = mid; else hi = mid; }
+    const a = pts[lo], b = pts[(lo + 1) % pts.length], u = (d - cum[lo]) / (cum[lo + 1] - cum[lo]); return out.copy(a).lerp(b, u);
+  };
+  return { pts, len, at };
+}
+const TRACK = roundLoop(HX - TN, HZ - TN, 5, TY);
+{
+  const { pts } = TRACK, n = pts.length, bedY = TY - 0.05;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[(i + 1) % n], d = b.clone().sub(a), l = d.length(), ry = Math.atan2(d.x, d.z), m = a.clone().add(b).multiplyScalar(0.5);
+    S.push(put(box(3.2, 0.3, l + 0.02, 0, bedY + 0.15, 0, 'woodPale'), m.x, 0, m.z, ry));
+    for (const s of [-0.62, 0.62]) S.push(put(box(0.16, 0.26, l + 0.02, s, bedY + 0.55, 0, 'steel'), m.x, 0, m.z, ry));
+    if (i % 2 === 0) S.push(put(box(2.3, 0.18, 0.5, 0, bedY + 0.39, 0, 'woodDark'), m.x, 0, m.z, ry));
+  }
+  const s = 0.62, sc = (g) => g.scale(s, s, s), base = bedY + 0.68;
+  const wheels = (len) => { const o = []; for (const sx of [-1.15, 1.15]) for (const sz of [-len * 0.3, len * 0.3]) o.push(tint(new THREE.CylinderGeometry(0.6, 0.6, 0.3, 10).rotateZ(Math.PI / 2).translate(sx, 0.75, sz), 'gold')); return o; };
+  const engine = sc(merged([
+    box(2.4, 0.6, 6, 0, 1.1, 0, 'dark'), tint(new THREE.CylinderGeometry(1.05, 1.05, 3.6, 12).rotateX(Math.PI / 2).translate(0, 2.4, 1.0), 'red'),
+    box(2.6, 2.6, 2.1, 0, 2.6, -1.8, acc('green', 0.25, 0.2)), box(3.0, 0.3, 2.6, 0, 4.05, -1.8, 'red'),
+    cyl(0.35, 0.55, 1.4, 8, 0, 4.0, 2.2, 'dark'), cyl(0.5, 0.5, 0.25, 8, 0, 4.75, 2.2, 'gold'), box(2.6, 0.3, 0.3, 0, 0.7, 3.1, 'gold'), cone(1.2, 1, 4, 0, 0.9, 3.4, 'red'), ...wheels(6),
+  ]));
+  const cars = [];
+  const mk = (geo, len, extra) => { const g = new THREE.Group(); g.userData.dyn = true; g.add(new THREE.Mesh(geo, DUAL)); if (extra) extra(g); scene.add(g); cars.push({ g, len: len * s }); return g; };
+  let head = null;
+  mk(engine, 6.4, (g) => {
+    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.45 * s, 8, 6), W.winMat); hl.position.set(0, 2.4 * s, 2.85 * s); g.add(hl);
+    head = new THREE.SpotLight(mix(P.yellow, P.peach, 0.2), 0, 30, 0.45, 0.7, 1.3); head.position.set(0, 2.4 * s, 3 * s); head.target.position.set(0, -2, 10); g.add(head, head.target);
+  });
+  mk(sc(merged([box(2.4, 0.5, 3.6, 0, 1.05, 0, 'dark'), box(2.6, 1.6, 3.4, 0, 2.1, 0, acc('green', 0.25, 0.2)), ...[0, 1, 2, 3, 4].map((i) => ball(0.5, (i % 3 - 1) * 0.7, 3.0, (i - 2) * 0.6, 'dark', 0)), ...wheels(3.6)])), 4.0);
+  const wc = [acc('blue', 0.25), acc('yellow', 0.15), acc('mauve', 0.3), acc('teal', 0.2)];
+  for (let k = 0; k < 4; k++) {
+    const open = k === 1 || k === 3, parts = [box(2.4, 0.5, 5.2, 0, 1.05, 0, 'dark'), ...wheels(5.2)];
+    if (open) { parts.push(box(2.6, 1.0, 5.0, 0, 1.8, 0, wc[k])); for (let i = 0; i < 5; i++) { const q = 0.9 + rnd() * 0.6; parts.push(box(q, q, q, (rnd() - 0.5) * 1.2, 2.4 + q / 2, (rnd() - 0.5) * 3.6, pick(ACCENTS))); } if (k === 3) parts.push(cone(0.9, 2.2, 7, 0, 3.4, 0, 'pine')); }
+    else parts.push(box(2.6, 2.4, 5.0, 0, 2.5, 0, wc[k]), box(3.0, 0.3, 5.4, 0, 3.85, 0, 'white'));
+    mk(sc(merged(parts)), 5.6, open ? null : (g) => { for (const sx of [1, -1]) for (const sz of [-1.4, 1.4]) { const wn = new THREE.Mesh(new THREE.PlaneGeometry(1.4 * s, 1.1 * s), W.winMatDim); wn.position.set(sx * 1.32 * s, 2.7 * s, sz * s); wn.rotation.y = sx * Math.PI / 2; g.add(wn); } });
+  }
+  mk(sc(merged([box(2.4, 0.5, 4.2, 0, 1.05, 0, 'dark'), box(2.6, 2.4, 4, 0, 2.5, 0, 'red'), box(3.0, 0.3, 4.4, 0, 3.85, 0, 'dark'), box(1.4, 1.0, 1.6, 0, 4.4, 0, 'red'), ...wheels(4.2)])), 4.6);
+  const puffs = [];
+  for (let i = 0; i < 10; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: W.soft, transparent: true, opacity: 0, depthWrite: false })); scene.add(sp); puffs.push({ sp, k: i / 10, x: 0, y: 0, z: 0 }); }
+  const pa = new THREE.Vector3(), pb = new THREE.Vector3(), cp = new THREE.Vector3();
+  animators.push((t, night) => {
+    let d = W.clock.c.s / 60 * TRACK.len;
+    for (const c of cars) {
+      d -= c.len / 2; TRACK.at(d + 0.8, pa); TRACK.at(d - 0.8, pb);
+      c.g.position.copy(pa).add(pb).multiplyScalar(0.5).setY(base); c.g.rotation.y = Math.atan2(pa.x - pb.x, pa.z - pb.z);
+      d -= c.len / 2 + 0.25;
+    }
+    head.intensity = 25 * night;
+    cp.set(0, 4.9 * s, 2.2 * s).applyAxisAngle(Yax, cars[0].g.rotation.y).add(cars[0].g.position);
+    for (const p of puffs) {
+      const k = (p.k + t * 0.45) % 1;
+      if (k < 0.05 && p.reset !== true) { p.x = cp.x; p.y = cp.y; p.z = cp.z; p.reset = true; } else if (k > 0.05) p.reset = false;
+      p.sp.position.set(p.x, p.y + k * 3.4, p.z); const q = 0.45 + k * 1.8; p.sp.scale.set(q, q, 1);
+      p.sp.material.opacity = 0.5 * Math.sin(Math.PI * k); p.sp.material.color.copy(L.base).lerp(P.o1, night);
+    }
+  });
+}
+
+// ---------- hanging lanterns and garlands of lights along the tops of the walls ----------
+for (const lx of [-17, 17]) {
+  const ly = 31, lz = 0;
+  S.push(cyl(0.1, 0.1, RY - 2.9 - (ly + 3), 4, lx, (RY - 2.9 + ly + 3) / 2, lz, 'dark'));
+  S.push(cyl(0.3, 2.1, 1.2, 6, lx, ly + 2.6, lz, 'dark'), cyl(1.7, 1.7, 0.5, 6, lx, ly - 2.2, lz, 'dark'));
+  for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + 0.26; S.push(box(0.2, 4.4, 0.2, lx + Math.cos(a) * 1.5, ly, lz + Math.sin(a) * 1.5, 'dark')); }
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 4.2, 6), glowMat(mix(P.peach, P.yellow, 0.35).lerp(P.maroon, 0.2), 0.25, 0.45)); core.position.set(lx, ly, lz); scene.add(core);   // amber glass, softly lit
+  lamp(mix(P.peach, P.yellow, 0.4), 14, 20, 90, lx, ly - 2, lz, 0.1);
+  halo(mix(P.peach, P.yellow, 0.35), 10, lx, ly, lz, 0.02, 0.12);
+}
+{
+  const y = WT - 3, d = 1.2;
+  const run = (pts) => { for (let i = 0; i < pts.length - 1; i++) garland(pts[i], pts[i + 1], 1.4, 1.4, 0.26); };
+  const xs = (z) => { const o = []; for (let k = 0; k <= 8; k++) o.push(V(-IX + 0.5 + (2 * IX - 1) * k / 8, y, z)); return o; };
+  run(xs(-IZ + d)); run(xs(IZ - d));
+  const zs = (x, z0, z1, n) => { const o = []; for (let k = 0; k <= n; k++) o.push(V(x, y, z0 + (z1 - z0) * k / n)); return o; };
+  run(zs(IX - d, -IZ + 0.5, IZ - 0.5, 7)); run(zs(-IX + d, -IZ + 0.5, -9, 3)); run(zs(-IX + d, 9, IZ - 0.5, 3));
+}
+
+// ================= the cosy layer: fairy lights on the beams, greenery with bows, bunting, baubles, clocks =================
+// warm-white fairy lights along every rafter, the ridge beam and the tie beams
+for (let x = -IX + 3; x <= IX - 3; x += 11.8) for (const s of [1, -1]) garland(V(x, roofY(3) - 2.9, s * 3), V(x, roofY(IZ - 2) - 2.9, s * (IZ - 2)), 0.6, 1.5, 0.2, WARM);
+garland(V(-IX, RY - 3.2, 1.3), V(0, RY - 3.2, 1.3), 1.8, 1.5, 0.22, WARM); garland(V(0, RY - 3.2, 1.3), V(IX, RY - 3.2, 1.3), 1.8, 1.5, 0.22, WARM);
+for (const x of [-25, 0, 25]) for (let k = 0; k < 4; k++) garland(V(x + 1.2, WT - 1.8, -IZ + k * IZ / 2), V(x + 1.2, WT - 1.8, -IZ + (k + 1) * IZ / 2), 1.4, 1.4, 0.2, WARM);
+// greenery: a rope of fir with red berries and little lights, and red bows where it is hung up
+function bowAt(p, ry, sz = 0.9) {
+  S.push(put(merged([cone(sz, sz * 1.6, 5, 0, 0, 0, 'red').rotateZ(Math.PI / 2).translate(-sz * 0.75, 0, 0), cone(sz, sz * 1.6, 5, 0, 0, 0, 'red').rotateZ(-Math.PI / 2).translate(sz * 0.75, 0, 0),
+    ball(sz * 0.42, 0, 0, 0.1, 'red', 0), box(sz * 0.35, sz * 2, 0.12, -sz * 0.35, -sz * 1.1, 0, 'red').rotateZ(0.2), box(sz * 0.35, sz * 2, 0.12, sz * 0.35, -sz * 1.1, 0, 'red').rotateZ(-0.2)]), p.x, p.y, p.z, ry));
+}
+function greens(a, b, sag) {
+  const n = Math.max(2, Math.round(a.distanceTo(b) / 0.55));
+  for (let i = 0; i <= n; i++) {
+    const u = i / n, p = a.clone().lerp(b, u); p.y -= sag * 4 * u * (1 - u);
+    S.push(ball(R(0.45, 0.72), p.x + R(-0.2, 0.2), p.y + R(-0.2, 0.2), p.z + R(-0.2, 0.2), rnd() < 0.5 ? 'greenDark' : 'treeA', 0));
+    if (i % 3 === 1) bulb(p.clone().add(V(R(-0.3, 0.3), -0.5, R(-0.3, 0.3))), 0.2, WARM);
+    if (i % 4 === 2 && rnd() < 0.6) S.push(ball(0.25, p.x + R(-0.3, 0.3), p.y - 0.55, p.z + R(-0.3, 0.3), 'red', 0));
+  }
+}
+function swags(w, u0, u1, n, y, sag, step) {
+  const k = Math.max(1, Math.round((u1 - u0) / step)), pts = [];
+  for (let i = 0; i <= k; i++) pts.push(wallPt(w, u0 + (u1 - u0) * i / k, y, n));
+  for (let i = 0; i < k; i++) greens(pts[i], pts[i + 1], sag);
+  for (const p of pts) bowAt(p.clone().add(V(0, 0.3, 0)), WL[w].ry, 0.8);
+}
+// along the front edge of every run of cabinets, over the windows and the kitchen doorway
+for (const [w, u0, u1] of [['N', -IX + 1, IX - 1], ['E', -HZ + CAB[1], -0.5], ['W', -HZ + CAB[1], -13], ['W', 13, HZ - BENCH.n1], ['S', 20.5, IX - 1]]) swags(w, u0, u1, CAB[1] + 0.7, TY - 0.2, 1.5, 7);
+for (const o of [WIN_N1, WIN_N2, WIN_E, WIN_S]) swags(o.wall, o.u0 - 1.4, o.u1 + 1.4, 2.9, o.y1 + 1.9, 2.6, 30);
+swags('E', DOORWAY.u0 - 1.6, DOORWAY.u1 + 1.6, 2.9, DOORWAY.y1 + 2.2, 3.2, 30);
+// bunting of red, green, cream and gold pennants strung between the tie beams
+{
+  const tri = (w, h) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-w / 2, 0, 0, w / 2, 0, 0, 0, -h, 0, w / 2, 0, 0, -w / 2, 0, 0, 0, -h, 0]), 3)); g.computeVertexNormals(); return g; };
+  const cols = ['red', acc('green', 0.25, 0.3), 'cream', 'gold'];
+  const run = (a, b, sag) => {
+    const n = Math.round(a.distanceTo(b) / 1.7), ry = -Math.atan2(b.z - a.z, b.x - a.x); let prev = null;
+    for (let i = 0; i <= n; i++) { const u = i / n, p = a.clone().lerp(b, u); p.y -= sag * 4 * u * (1 - u); if (prev) WIRES.push(prev, p); prev = p; if (i > 0 && i < n) S.push(put(tint(tri(1.3, 1.8), cols[i % cols.length]), p.x, p.y, p.z, ry)); }
+  };
+  for (const z of [-22, -6, 10, 26]) { run(V(-25, WT - 2, z), V(0, WT - 2, z), 3); run(V(0, WT - 2, z), V(25, WT - 2, z), 3); run(V(-IX + 2, WT - 2, z), V(-25, WT - 2, z), 2.2); run(V(25, WT - 2, z), V(IX - 2, WT - 2, z), 2.2); }
+}
+// big glass baubles and glowing paper stars hanging from the rafters
+{
+  const baubs = [acc('red', 0.05, 0.1), 'gold', acc('green', 0.15, 0.2), 'white', acc('mauve', 0.15, 0.15)];
+  for (let i = 0; i < 30; i++) {
+    const x = R(-44, 44), z = R(-30, 30), top = roofY(z) - 2, y = top - R(3, 9), r = R(0.9, 1.7);
+    if ((Math.abs(x + 17) < 4 || Math.abs(x - 17) < 4) && Math.abs(z) < 4) continue;          // clear of the lanterns
+    S.push(rod(V(x, top, z), V(x, y + r + 0.5, z), 0.04, 'gold'), cyl(0.35, 0.35, 0.5, 8, x, y + r + 0.25, z, 'gold'), ball(r, x, y, z, pick(baubs), 2));
+  }
+  for (let i = 0; i < 7; i++) {
+    const x = -36 + i * 12 + R(-2, 2), z = R(-18, 18), top = roofY(z) - 2, y = top - R(5, 10);
+    S.push(rod(V(x, top, z), V(x, y + 2.2, z), 0.04, 'dark'));
+    const st = new THREE.Mesh(starGeo(2.2, 1.0, 1.2), glowMat(mix(P.yellow, P.peach, 0.35), 0.55, 1.5)); st.position.set(x, y, z); scene.add(st);
+    const ph = rnd() * 6; animators.push((t) => { st.rotation.y = ph + Math.sin(t * 0.3 + ph) * 0.6; });
+    halo(mix(P.yellow, P.peach, 0.4), 8, x, y, z, 0.02, 0.22);
+  }
+}
+// candles of all heights and two little potted firs on the mantel beside the chimney breast
+for (const sg of [-1, 1]) {
+  for (let k = 0; k < 5; k++) {
+    const z = sg * (8.9 + k * 0.9), n = 2.6 + (k % 2) * 1.5 + R(-0.3, 0.3), h = R(1.4, 4.2), p = wallPt('W', z, TY, n), r = R(0.35, 0.55);
+    S.push(cyl(r, r, h, 10, p.x, TY + h / 2, p.z, rnd() < 0.5 ? 'cream' : 'red')); candleFlame(p.x, TY + h, p.z);
+  }
+  const p = wallPt('W', sg * 12.6, TY, 4.6); S.push(cyl(0.8, 0.6, 1.2, 8, p.x, TY + 0.6, p.z, 'red'), cone(1.1, 3.2, 7, p.x, TY + 2.8, p.z, 'pine'));
+}
+// a pair of nutcrackers guarding the hearth
+function nutcracker(x, z, ry, s = 1) {
+  const g = [box(0.55, 2.6, 0.6, -0.42, 1.3, 0, 'boot'), box(0.55, 2.6, 0.6, 0.42, 1.3, 0, 'boot'), box(1.6, 2.9, 1.1, 0, 4, 0, 'red'), box(1.7, 0.4, 1.2, 0, 2.8, 0, 'gold'),
+    box(1.65, 0.35, 1.15, 0, 3.4, 0, 'boot'), box(0.45, 2.5, 0.5, -1.05, 4, 0, 'red'), box(0.45, 2.5, 0.5, 1.05, 4, 0, 'red'), box(1.1, 1.3, 1.0, 0, 6.1, 0, 'cream'),
+    box(1.12, 0.5, 0.7, 0, 5.55, 0.2, 'white'), box(0.3, 0.3, 0.3, 0, 6.15, 0.55, 'red'), cyl(0.7, 0.7, 2, 10, 0, 7.75, 0, 'boot'), box(1.5, 0.2, 0.2, 0, 7, 0.6, 'gold'), ball(0.25, 0, 8.9, 0, 'gold', 0),
+    box(0.2, 0.5, 0.1, -0.25, 5.1, 0.55, 'gold'), box(0.2, 0.5, 0.1, 0.25, 5.1, 0.55, 'gold'), cyl(1.2, 1.3, 0.4, 12, 0, 0.2, 0, 'gold')];
+  S.push(put(merged(g.map((q) => q.scale(s, s, s))), x, 0.7, z, ry));
+}
+for (const z of [-11.3, 11.3]) { const p = wallPt('W', z, 0, 8.6); nutcracker(p.x, p.z, Math.PI / 2, 1.0); }
+// snow blown in under the front door, and a red barrel in the workshop
+for (let i = 0; i < 14; i++) { const x = R(5, 16), z = R(34.5, 37.4); S.push(tint(new THREE.SphereGeometry(R(0.8, 1.8), 10, 6).scale(1, R(0.25, 0.45), 1).translate(x, 0, z), 'snow')); }
+for (let i = 0; i < 8; i++) S.push(tint(new THREE.SphereGeometry(R(0.3, 0.7), 8, 5).scale(1, 0.3, 1).translate(R(2, 19), 0, R(28, 34)), 'snow'));
+S.push(cyl(1.7, 1.7, 4.4, 14, -11, 2.2, 25.8, 'red'), cyl(1.78, 1.78, 0.3, 14, -11, 0.8, 25.8, 'dark'), cyl(1.78, 1.78, 0.3, 14, -11, 3.6, 25.8, 'dark'), cyl(1.5, 1.5, 0.1, 14, -11, 4.45, 25.8, 'wood'));
+
+// ================= more warmth: advent wreath, reading lamp, candle arches, cushions, a basket of logs =================
+// a low round coffee table in front of the armchair with the advent wreath: it lights as many candles as Advent Sundays
+// have passed this year (first Advent candle burnt down the most); outside Advent all four burn. ?advent=0..4 overrides.
+{
+  const x = -18.6, z = -11.6, th = 5.4;
+  S.push(cyl(3.6, 3.6, 0.5, 24, x, th - 0.25, z, 'beam'), cyl(3.3, 3.3, 0.3, 24, x, th - 0.65, z, 'woodDark'), cyl(2.9, 2.9, 0.3, 20, x, 1.6, z, 'beam'));
+  for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + 0.4; S.push(cyl(0.3, 0.22, th - 0.6, 8, x + Math.cos(a) * 2.7, (th - 0.6) / 2, z + Math.sin(a) * 2.7, 'woodDark')); }
+  for (let i = 0; i < 3; i++) S.push(put(box(2.6 - i * 0.2, 0.45, 3.4 - i * 0.2, 0, 1.98 + i * 0.46, 0, pick(BOOKS)), x + 0.3, 0, z, R(-0.4, 0.4)));
+  // the wreath: fir, pine cones, red berries, gold stars, cinnamon, dried orange slices
+  const wr = 2.0, wy = th;
+  for (let i = 0; i < 56; i++) { const a = i / 56 * Math.PI * 2, r = wr + R(-0.35, 0.35); S.push(ball(R(0.4, 0.62), x + Math.cos(a) * r, wy + R(0.25, 0.6), z + Math.sin(a) * r, rnd() < 0.5 ? 'greenDark' : 'treeA', 0)); }
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + 0.38; S.push(cone(0.3, 0.7, 6, x + Math.cos(a) * (wr + 0.5), wy + 0.65, z + Math.sin(a) * (wr + 0.5), 'woodDark')); }
+  for (let i = 0; i < 14; i++) { const a = R(0, 6.28), r = wr + R(-0.5, 0.5); S.push(ball(0.17, x + Math.cos(a) * r, wy + 0.85, z + Math.sin(a) * r, 'red', 0)); }
+  for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + Math.PI / 4; S.push(put(tint(starGeo(0.5, 0.22, 0.12).rotateX(-1.2), 'gold'), x + Math.cos(a) * (wr + 0.2), wy + 0.95, z + Math.sin(a) * (wr + 0.2), a));
+    S.push(put(tint(new THREE.CylinderGeometry(0.45, 0.45, 0.12, 12).rotateX(1.3), acc('peach', 0.1, 0.15)), x + Math.cos(a + 0.35) * (wr + 0.55), wy + 0.75, z + Math.sin(a + 0.35) * (wr + 0.55), a));
+    S.push(put(cyl(0.1, 0.1, 1.2, 5, 0, 0, 0, 'cork').rotateZ(Math.PI / 2), x + Math.cos(a - 0.35) * (wr - 0.4), wy + 0.75, z + Math.sin(a - 0.35) * (wr - 0.4), a)); }
+  const adventLit = (today) => { const yr = today.getFullYear(), xmas = new Date(yr, 11, 25), a4 = new Date(yr, 11, 25 - (xmas.getDay() || 7)), a1 = new Date(a4.getTime() - 21 * 864e5);
+    return today >= a1 && today < xmas ? Math.min(4, 1 + Math.floor((today - a1) / (7 * 864e5))) : 4; };
+  let lit = adventLit(new Date());
+  if (Q.has('advent')) lit = Math.max(0, Math.min(4, parseInt(Q.get('advent'), 10)));
+  // the candles are built into the scene: when an Advent Sunday comes while the page stays open, rebuild it
+  else setInterval(() => { if (adventLit(new Date()) !== lit) location.reload(); }, 60 * 1000);
+  for (let i = 0; i < 4; i++) {
+    const a = i / 4 * Math.PI * 2 + Math.PI / 4 + Math.PI / 2, cx = x + Math.cos(a) * wr, cz = z + Math.sin(a) * wr, h = i < lit ? 2.6 - (lit - 1 - i) * 0.35 : 2.8;
+    S.push(cyl(0.34, 0.34, h, 12, cx, wy + 0.3 + h / 2, cz, 'red'), cyl(0.5, 0.5, 0.25, 12, cx, wy + 0.4, cz, 'gold'), tint(new THREE.TorusGeometry(0.36, 0.05, 4, 12).rotateX(Math.PI / 2).translate(cx, wy + 0.3 + h * 0.4, cz), 'gold'));
+    if (i < lit) { candleFlame(cx, wy + 0.3 + h, cz); halo(mix(P.yellow, P.peach, 0.3), 3.2, cx, wy + 0.8 + h, cz, 0.05, 0.3); }
+  }
+  if (lit) lamp(mix(P.peach, P.yellow, 0.4), 4, 18 + 6 * lit, 40, x, wy + 5, z, 0.2);
+  // a plate of Christmas cookies beside it
+  S.push(cyl(1.1, 0.9, 0.12, 14, x + 2.4, th + 0.06, z + 1.2, 'white'));
+  for (let i = 0; i < 5; i++) S.push(put(tint(starGeo(0.42, 0.22, 0.14).rotateX(-Math.PI / 2), i % 2 ? 'cookie' : 'gingerLight'), x + 2.4 + Math.cos(i * 1.3) * 0.5, th + 0.2 + i * 0.05, z + 1.2 + Math.sin(i * 1.3) * 0.5, i));
+}
+// a little Tiffany lamp on the side table by the armchair: a dome of coloured glass panels in lead, on a bronze stem.
+// The glass glows softly (kept under the bloom threshold) and the lamp gives only a gentle amber light.
+{
+  const x = TABLE.x - 1.1, z = TABLE.z + 1.1, y = 6.8;
+  S.push(tint(new THREE.SphereGeometry(0.75, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.45, 1).translate(x, y, z), 'copper'), cyl(0.1, 0.14, 3.0, 8, x, y + 1.5, z, 'copper'),
+    ball(0.22, x, y + 1.2, z, 'copper', 1), ball(0.18, x, y + 2.3, z, 'copper', 1));
+  const R = 1.8, sy = 0.92, cy = y + 2.85, rows = [[0.0, 0.36, 8], [0.38, 0.82, 12], [0.84, 1.26, 16]];
+  const glass = [[P.yellow, P.peach, P.yellow, P.peach], [P.green, P.red, P.green, P.peach], [P.teal, P.green, P.yellow, P.green]];
+  const parts = [];
+  rows.forEach(([t0, t1, n], r) => {
+    for (let i = 0; i < n; i++) {
+      const g = new THREE.SphereGeometry(R, 3, 2, i / n * Math.PI * 2 + 0.03, Math.PI * 2 / n - 0.06, t0 + 0.02, t1 - t0 - 0.04);
+      const c = glass[r][(i + r) % 4].clone().lerp(P.s0, 0.06), cnt = g.toNonIndexed().attributes.position.count, col = new Float32Array(cnt * 3);
+      const gg = g.toNonIndexed(); for (let k = 0; k < cnt; k++) col.set([c.r, c.g, c.b], k * 3);
+      gg.setAttribute('color', new THREE.BufferAttribute(col, 3)); gg.deleteAttribute('uv'); parts.push(gg);
+    }
+  });
+  const shade = new THREE.Mesh(mergeGeometries(parts).scale(1, sy, 1).translate(x, cy, z), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, color: 0xffffff }));
+  scene.add(shade);
+  // the lead behind the gaps, the bronze rim and the finial
+  S.push(tint(new THREE.SphereGeometry(R * 0.985, 24, 8, 0, Math.PI * 2, 0, 1.27).scale(1, sy, 1).translate(x, cy, z), 'dark'));
+  S.push(tint(new THREE.TorusGeometry(R * Math.sin(1.26), 0.09, 5, 32).rotateX(Math.PI / 2).translate(x, cy + R * Math.cos(1.26) * sy, z), 'copper'));
+  for (const t of [0.37, 0.83]) S.push(tint(new THREE.TorusGeometry(R * Math.sin(t) * 1.005, 0.05, 4, 32).rotateX(Math.PI / 2).translate(x, cy + R * Math.cos(t) * sy, z), 'copper'));
+  S.push(ball(0.22, x, cy + R * sy + 0.1, z, 'copper', 1));
+  animators.push((t, night) => { shade.material.color.setScalar(0.62 + 0.26 * night); });
+  lamp(mix(P.peach, P.yellow, 0.4), 4, 30, 45, x, y + 3.2, z);
+  halo(mix(P.peach, P.yellow, 0.4), 4.5, x, y + 3.3, z, 0.0, 0.1);
+}
+// candle arches (Schwibbogen) on two window sills: a carved arch with seven candles over a little winter scene
+function candleArch(w, uc, y0) {
+  const n = 2.6, p = [box(11, 0.6, 1.6, 0, 0.3, 0, 'beam'), tint(new THREE.TorusGeometry(4.9, 0.32, 6, 32, Math.PI).translate(0, 0.6, 0), 'woodDark'), tint(new THREE.TorusGeometry(4.3, 0.12, 4, 32, Math.PI).translate(0, 0.6, 0), 'woodDark')];
+  // the silhouette: a church, two houses, firs, Santa's sleigh in the sky
+  p.push(box(1.6, 1.8, 0.3, -1.8, 1.5, 0, 'woodDark'), tint(W.gable(1.9, 0.3, 1.0).translate(-1.8, 2.4, 0), 'woodDark'), box(0.6, 2.6, 0.3, -2.9, 1.9, 0, 'woodDark'), cone(0.45, 1.2, 4, -2.9, 3.8, 0, 'woodDark'));
+  p.push(box(1.4, 1.2, 0.3, 1.6, 1.2, 0, 'woodDark'), tint(W.gable(1.7, 0.3, 0.9).translate(1.6, 1.8, 0), 'woodDark'));
+  for (const fx of [-3.9, 0, 3.4]) p.push(cone(0.55, 1.6, 5, fx, 1.4, 0, 'woodDark'), cone(0.4, 1.1, 5, fx, 2.0, 0, 'woodDark'));
+  p.push(box(1.4, 0.35, 0.3, 0.6, 3.6, 0, 'woodDark'), box(0.5, 0.4, 0.3, -0.5, 3.75, 0, 'woodDark'), box(0.35, 0.35, 0.3, -1.3, 3.75, 0, 'woodDark'));
+  const cand = [];
+  for (let i = 0; i < 7; i++) { const a = Math.PI * (0.06 + i * 0.88 / 6), cx = Math.cos(a) * 4.9, cy = 0.6 + Math.sin(a) * 4.9; p.push(cyl(0.3, 0.3, 0.2, 8, cx, cy + 0.35, 0, 'gold'), cyl(0.16, 0.16, 0.9, 8, cx, cy + 0.9, 0, 'cream')); cand.push([cx, cy + 1.35]); }
+  S.push(wput(merged(p), w, uc, y0, n));
+  for (const [cx, cy] of cand) { const q = wallPt(w, uc + cx, y0 + cy, n); flame(q.x, q.y, q.z, 0.38, 0.9, mix(P.yellow, P.peach, 0.3), { jit: 0.02, day: 0.5, night: 1.4 }); }
+  const c = wallPt(w, uc, y0 + 3.5, n + 1); halo(mix(P.yellow, P.peach, 0.35), 14, c.x, c.y, c.z, 0.03, 0.28);
+  lamp(mix(P.yellow, P.peach, 0.35), 3, 28, 45, c.x, c.y, c.z);
+}
+candleArch('N', -24, WIN_N1.y0); candleArch('E', -17.5, WIN_E.y0);
+// plump cushions and a knitted blanket by the fire, and a basket of logs
+{
+  const cush = (x, z, ry, k, s = 1) => S.push(put(tint(new THREE.SphereGeometry(1.6 * s, 14, 10).scale(1.2, 0.55, 1.2), k), x, 0.85 * s, z, ry), put(ball(0.25 * s, 0, 1.45 * s, 0, 'gold', 0), x, 0, z, ry));
+  cush(-23.4, -3.4, 0.3, 'red'); cush(-22.2, -0.6, 1.1, acc('green', 0.3, 0.3), 0.9); cush(-24.6, -1.2, 2, 'cream', 0.85);
+  for (let i = 0; i < 4; i++) S.push(put(tint(new THREE.SphereGeometry(1, 12, 8).scale(2.6 - i * 0.1, 0.22, 1.8), i % 2 ? 'plaid' : 'red'), -20.2, 0.25 + i * 0.36, 2.6, 0.5 + i * 0.08));
+  const bx = -35, bz = -8.4; S.push(cyl(2.1, 1.8, 2.6, 14, bx, 1.3, bz, 'wood'), tint(new THREE.TorusGeometry(2.1, 0.18, 5, 18).rotateX(Math.PI / 2).translate(bx, 2.6, bz), 'woodDark'));
+  for (let i = 0; i < 6; i++) S.push(tint(new THREE.CylinderGeometry(0.5, 0.5, 4.6, 7).rotateZ(Math.PI / 2).rotateY(R(0, 3)).translate(bx + R(-0.7, 0.7), 2.8 + (i % 3) * 0.55, bz + R(-0.7, 0.7)), 'woodDark'));
+}
+
+// ---------- the light strings light the room: a few soft warm lights stand in for the hundreds of bulbs ----------
+// (the bulbs themselves only glow; these shimmer slowly in step with them so the room seems lit by the strings)
+for (const [x, y, z, I, d] of [[-28, 13, -27, 12, 24], [6, 13, -27, 12, 24], [37, 13, -14, 11, 22], [34, 13, 27, 11, 22], [-37, 13, -20, 10, 22], [-37, 13, 18, 10, 22],
+  [-24, 50, 0, 18, 30], [24, 50, 0, 18, 30], [0, 31, -20, 8, 26], [0, 31, 20, 8, 26]]) {
+  const l = new THREE.PointLight(mix(P.yellow, P.peach, 0.4), 0, d, 1.4); l.position.set(x, y, z); scene.add(l);
+  l.userData.fill = I;    // the bake lights the room from the bulbs themselves instead
+  const ph = rnd() * 6.28, sp = 0.5 + rnd() * 0.6;
+  animators.push((t, night) => { l.intensity = I * night * (0.82 + 0.18 * Math.sin(t * sp + ph)); });
+}
+
+// ---------- little things on the window sills ----------
+{
+  const e = wallPt('N', 17, WIN_N2.y0, 2.4);
+  S.push(cyl(0.9, 1.0, 0.5, 10, e.x, e.y + 0.25, e.z, 'woodDark'), cone(0.45, 1, 6, e.x, e.y + 1.3, e.z, 'pine'), cyl(0.85, 0.85, 0.12, 10, e.x, e.y + 0.6, e.z, 'snow'));
+  const glob = new THREE.Mesh(new THREE.SphereGeometry(1.0, 16, 12), new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.25, depthWrite: false })); glob.position.set(e.x, e.y + 1.45, e.z); scene.add(glob);
+  const gm = wallPt('N', 24, WIN_N2.y0, 2.2);
+  S.push(put(merged([box(1.0, 1.4, 0.3, 0, 1.0, 0, 'ginger'), ball(0.45, 0, 2.05, 0, 'ginger', 0), box(0.35, 1.0, 0.3, -0.35, 0.3, 0, 'ginger'), box(0.35, 1.0, 0.3, 0.35, 0.3, 0, 'ginger'), box(1.9, 0.35, 0.3, 0, 1.4, 0, 'ginger'), box(0.12, 0.12, 0.34, 0, 1.2, 0, 'white'), box(0.12, 0.12, 0.34, 0, 0.8, 0, 'white')]), gm.x, gm.y, gm.z, 0.2));
+  const s = wallPt('S', -35, WIN_S.y0, 2.4); S.push(cyl(1.2, 1, 1.6, 10, s.x, s.y + 0.8, s.z, 'red'), ball(1.3, s.x, s.y + 2.4, s.z, 'greenDark', 1));
+  for (let i = 0; i < 5; i++) S.push(ball(0.22, s.x + R(-1, 1), s.y + 2.4 + R(-0.8, 1), s.z + R(-1.2, 0.4), 'red', 0));
+}
+
+// ================= the kitchen =================
+{
+  // the range on the east wall: oven and firebox glowing, pots steaming, a stovepipe up through the ceiling
+  const su0 = 4, su1 = 20, sn = 9.5;
+  S.push(wbox('KE', su0, su1, 0, 10, LR + 0.3, sn, 'iron'), wbox('KE', su0 - 0.4, su1 + 0.4, 10, 10.6, LR + 0.3, sn + 0.4, 'dark'), wbox('KE', su0, su1, 0, 0.8, LR + 0.3, sn + 0.3, 'dark'));
+  S.push(wbox('KE', su0 + 1.2, su0 + 9, 2, 8, sn, sn + 0.3, 'dark'), wbox('KE', su0 + 10.5, su1 - 1.2, 4.5, 8.4, sn, sn + 0.3, 'dark'));
+  S.push(rod(wallPt('KE', su0 + 1.5, 8.6, sn + 0.8), wallPt('KE', su0 + 8.7, 8.6, sn + 0.8), 0.16, 'steel'), rod(wallPt('KE', su0 + 10.6, 3, sn + 0.8), wallPt('KE', su1 - 1.4, 3, sn + 0.8), 0.16, 'steel'));
+  const glowPlane = (u, y, w, h, color, d, nn) => { const g = new THREE.PlaneGeometry(w, h).rotateY(WL.KE.ry); const p = wallPt('KE', u, y, sn + 0.32); g.translate(p.x, p.y, p.z); scene.add(new THREE.Mesh(g, glowMat(color, d, nn))); };
+  glowPlane(su0 + 5.1, 5, 4.6, 3.2, mix(P.peach, P.yellow, 0.4), 0.7, 1.6);
+  glowPlane(su1 - 4.6, 6.4, 3.2, 2.4, mix(P.peach, P.red, 0.4), 0.9, 2.0);
+  const pipe = wallPt('KE', su1 - 3, 0, 4); S.push(cyl(1.0, 1.0, KH - 10.6, 10, pipe.x, 10.6 + (KH - 10.6) / 2, pipe.z, 'iron'));
+  for (const [u, r, h, k] of [[su0 + 3.5, 1.7, 2.6, 'copper'], [su0 + 8.5, 1.4, 2, 'red'], [su1 - 7.5, 1.1, 2.6, 'steel']]) {
+    const p = wallPt('KE', u, 10.6, 5.5); S.push(cyl(r, r * 0.92, h, 12, p.x, p.y + h / 2, p.z, k), cyl(r * 1.05, r * 1.05, 0.25, 12, p.x, p.y + h + 0.1, p.z, k), cyl(0.3, 0.3, 0.5, 6, p.x, p.y + h + 0.45, p.z, 'dark'));
+    steam(p.x, p.y + h + 0.6, p.z, 7, 1.5, 6, 0.24);
+  }
+  // blue and white tiles behind it, a rail of pans and ladles above
+  for (let u = su0 - 1, i = 0; u < su1 + 1; u += 2, i++) for (let y = 10.6, j = 0; y < 21; y += 2, j++) S.push(wbox('KE', u + 0.05, u + 1.95, y + 0.05, y + 1.95, LR - 0.1, LR + 0.3, (i + j) % 2 ? 'tileBlue' : 'white'));
+  S.push(rod(wallPt('KE', su0 - 1, 23, LR + 1.5), wallPt('KE', su1 + 1, 23, LR + 1.5), 0.15, 'copper'));
+  for (let i = 0; i < 7; i++) {
+    const u = su0 + i * 2.4, p = wallPt('KE', u, 23, LR + 1.6);
+    if (i % 2) S.push(rod(p, p.clone().setY(18.5), 0.12, 'steel'), wput(tint(new THREE.SphereGeometry(0.9, 10, 6, 0, 6.28, 0, 1.4), 'steel'), 'KE', u, 18, LR + 1.6));
+    else { const r = R(1.4, 2.2); S.push(rod(p, p.clone().setY(20.4), 0.1, 'copper'), wput(tint(new THREE.CylinderGeometry(r, r, 0.3, 16).rotateX(Math.PI / 2), 'copper'), 'KE', u, 20.4 - r, LR + 1.6)); }
+  }
+  // shelves of jars beside the stove
+  for (const y of [11, 16.5, 22]) { S.push(wbox('KE', -5, 2.5, y - 0.5, y, LR, LR + 4.2, 'beam')); for (let u = -4.2; u < 1.8; u += 1.8) { const p = wallPt('KE', u, y, LR + 2.3), r = R(0.6, 0.85), h = R(2, 3); S.push(cyl(r, r, h, 10, p.x, y + h / 2, p.z, 'glass'), cyl(r * 0.9, r * 0.9, h * 0.65, 10, p.x, y + h * 0.33, p.z, pick(ACCENTS)), cyl(r + 0.1, r + 0.1, 0.3, 10, p.x, y + h + 0.15, p.z, pick(['red', 'gold', 'woodDark']))); } }
+  // counters under the windows, a gingerbread house, a cookie jar, a kettle, canisters, a flour sack
+  const counter = (w, u0, u1) => {
+    S.push(wbox(w, u0, u1, 0, 9, LR + 0.3, 9, 'plank2'), wbox(w, u0 - 0.3, u1 + 0.3, 9, 9.8, LR + 0.3, 9.6, 'beam'));
+    for (let u = u0; u < u1 - 0.5; u += 4) S.push(wbox(w, u + 0.3, Math.min(u + 4, u1) - 0.3, 1, 8.4, 9, 9.15, 'plank'), wbox(w, u + 1.7, u + 2.3, 7, 7.5, 9.15, 9.5, 'gold'));
+  };
+  counter('KE', 22, IZ); counter('KN', HX + LR, 92);
+  const gh = wallPt('KE', 30, 9.8, 5.3);
+  S.push(put(merged([box(4, 3, 3, 0, 1.5, 0, 'ginger'), tint(W.gable(4.8, 3.6, 2.4).rotateY(Math.PI / 2).translate(0, 3, 0), 'white'), box(1, 1.6, 0.1, 0, 0.8, 1.5, 'gingerLight'), box(0.8, 0.8, 0.1, -1.2, 1.9, 1.51, acc('yellow', 0.1, 0.1)), box(0.8, 0.8, 0.1, 1.2, 1.9, 1.51, acc('yellow', 0.1, 0.1))]), gh.x, gh.y, gh.z, WL.KE.ry));
+  for (let i = 0; i < 10; i++) S.push(ball(0.22, gh.x + R(-1.6, 1.6), gh.y + 3.2 + R(0, 1.2), gh.z + R(-2.2, 2.2), pick(['red', acc('green', 0.2), acc('yellow', 0.1)]), 0));
+  const cj = wallPt('KE', 36, 9.8, 5); S.push(cyl(1.3, 1.3, 2.6, 12, cj.x, cj.y + 1.3, cj.z, 'cream'), cyl(1.0, 1.4, 0.6, 12, cj.x, cj.y + 2.9, cj.z, 'red'), ball(0.4, cj.x, cj.y + 3.4, cj.z, 'red', 0));
+  const kt = wallPt('KN', 58, 9.8, 5.3); S.push(tint(new THREE.SphereGeometry(1.6, 12, 8).scale(1, 0.85, 1).translate(kt.x, kt.y + 1.4, kt.z), 'red'), rod(V(kt.x + 1.3, kt.y + 1.4, kt.z), V(kt.x + 2.6, kt.y + 2.6, kt.z), 0.2, 'red'), tint(new THREE.TorusGeometry(1.0, 0.15, 4, 10, Math.PI).translate(kt.x, kt.y + 2.6, kt.z), 'dark'));
+  for (let i = 0; i < 3; i++) { const b = wallPt('KN', 84 + i * 2.6, 9.8, 4.8); S.push(cyl(0.9, 0.9, 2.4 - i * 0.4, 10, b.x, b.y + 1.2 - i * 0.2, b.z, pick(['cream', 'copper', 'glass'])), cyl(0.95, 0.95, 0.3, 10, b.x, b.y + 2.45 - i * 0.4, b.z, 'woodDark')); }
+  const fs = wallPt('KN', 88, 0, 11.5); S.push(tint(new THREE.CylinderGeometry(1.6, 1.9, 4, 8).translate(fs.x, 2, fs.z), 'cream'), ball(1.6, fs.x, 4, fs.z, 'cream', 0), cyl(0.5, 0.3, 0.8, 6, fs.x, 5.4, fs.z, 'cream'));
+  // a dresser of plates against the south wall, garlic and herbs hanging beside it
+  S.push(wbox('S', 56, 72, 0, 10, LR + 0.3, LR + 6.5, 'plank2'), wbox('S', 56, 72, 10, 10.6, LR + 0.3, LR + 7, 'beam'), wbox('S', 56.3, 71.7, 10.6, 24, LR + 0.3, LR + 1, 'plank'));
+  for (const y of [15, 19.6]) { S.push(wbox('S', 56.3, 71.7, y - 0.4, y, LR + 0.3, LR + 3, 'beam')); for (let u = 57.6; u < 71; u += 2.2) S.push(wput(tint(new THREE.CylinderGeometry(1.0, 1.0, 0.18, 16).rotateX(Math.PI / 2 - 0.25), pick(['white', acc('blue', 0.35, 0.3), 'cream', acc('red', 0.35, 0.3)])), 'S', u, y + 1.05, LR + 1.6)); }
+  for (let i = 0; i < 4; i++) { const p = wallPt('S', 75 + i * 1.8, 26, LR + 1.2); S.push(rod(p, p.clone().setY(22 - i * 0.4), 0.05, 'cork')); for (let j = 0; j < 4; j++) S.push(ball(0.5, p.x + R(-0.3, 0.3), 21.6 - i * 0.4 - j * 0.8, p.z + R(-0.3, 0.3), i % 2 ? 'cream' : 'greenDark', 0)); }
+  // the kitchen table: trays of gingerbread, a bowl, a rolling pin, flour, eggs, milk
+  const tx = 72, tz = 15, tw = 22, td = 12, th = 9;
+  S.push(boxAt(tx - tw / 2, tx + tw / 2, th - 0.8, th, tz - td / 2, tz + td / 2, 'wood'));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) S.push(boxAt(tx + sx * (tw / 2 - 1) - 0.5, tx + sx * (tw / 2 - 1) + 0.5, 0, th - 0.8, tz + sz * (td / 2 - 1) - 0.5, tz + sz * (td / 2 - 1) + 0.5, 'woodDark'));
+  for (const [cx, cz] of [[tx - 5, tz - 1.5], [tx + 1, tz + 1.5]]) {
+    S.push(boxAt(cx - 3.5, cx + 3.5, th, th + 0.2, cz - 2.5, cz + 2.5, 'steel'));
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) S.push(put(merged([box(1.0, 0.18, 1.3, 0, 0, 0, 'ginger'), cyl(0.42, 0.42, 0.18, 8, 0, 0, -0.95, 'ginger'), box(1.9, 0.18, 0.36, 0, 0, -0.35, 'ginger'), box(0.12, 0.2, 0.12, 0, 0.05, 0, 'white')]), cx - 2.2 + i * 2.2, th + 0.32, cz - 1.1 + j * 2.2, R(-0.2, 0.2)));
+  }
+  S.push(tint(new THREE.SphereGeometry(2.2, 14, 8, 0, 6.28, Math.PI / 2, Math.PI / 2).translate(tx + 7, th + 2.2, tz - 2), 'cream'), cyl(2.0, 2.0, 0.2, 14, tx + 7, th + 1.8, tz - 2, 'cookie'));
+  S.push(putE(merged([cyl(0.55, 0.55, 5, 10, 0, 0, 0, 'woodPale'), cyl(0.2, 0.2, 7.4, 6, 0, 0, 0, 'wood')]), tx + 6, th + 0.55, tz + 3, 0, 0.3, Math.PI / 2));
+  S.push(cyl(3, 3, 0.04, 16, tx + 4, th + 0.02, tz + 2.6, 'flour'));
+  for (let i = 0; i < 3; i++) S.push(tint(new THREE.SphereGeometry(0.45, 8, 6).scale(1, 1.3, 1).translate(tx - 9 + i * 0.9, th + 0.55, tz + 4), 'cream'));
+  S.push(cyl(0.7, 0.8, 3, 10, tx - 9.5, th + 1.5, tz - 4, 'white'), cyl(0.4, 0.6, 0.8, 10, tx - 9.5, th + 3.4, tz - 4, 'white'));
+  for (const sz of [-1, 1]) { const cz = tz + sz * (td / 2 + 2.5); S.push(boxAt(tx - 2.2, tx + 2.2, 5, 5.6, cz - 2.2, cz + 2.2, 'wood'), boxAt(tx - 2.2, tx + 2.2, 5.6, 12, cz + sz * 1.8 - 0.3, cz + sz * 1.8 + 0.3, 'wood')); for (const a of [-1.8, 1.8]) for (const b of [-1.8, 1.8]) S.push(boxAt(tx + a - 0.25, tx + a + 0.25, 0, 5, cz + b - 0.25, cz + b + 0.25, 'woodDark')); }
+  // the pendant lamp over the table, and the stove's glow
+  S.push(rod(V(tx, KH, tz), V(tx, 22, tz), 0.06, 'dark'), cone(3, 2.4, 12, tx, 21, tz, acc('red', 0.2, 0.3)));
+  const kb = new THREE.Mesh(new THREE.SphereGeometry(0.8, 10, 8), glowMat(mix(P.yellow, P.peach, 0.2), 0.8, 1.8)); kb.position.set(tx, 19.6, tz); scene.add(kb);
+  lamp(mix(P.yellow, P.peach, 0.35), 32, 90, 140, tx, 18.5, tz);
+  lamp(mix(P.peach, P.red, 0.3), 6, 60, 70, KX - 14, 5, 12, 0.3);
+  halo(mix(P.peach, P.yellow, 0.4), 16, KX - 11, 6, 12, 0.05, 0.25);
+  garland(wallPt('KE', 23, WIN_KE.y1 + 1.4, 2.6), wallPt('KE', 35, WIN_KE.y1 + 1.4, 2.6), 1.6, 1.1, 0.24);
+}
+
+// ================= outside =================
+{ // pines, keeping the view to the village open
+  const toVil = Math.atan2(VIL.z, VIL.x);
+  let n = 0;
+  for (let i = 0; i < 6000 && n < 700; i++) {
+    const a = rnd() * 6.28, r = 250 + Math.pow(rnd(), 0.8) * 4100, x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (Math.hypot(x - VIL.x, z - VIL.z) < 650) continue;
+    const along = x * Math.cos(toVil) + z * Math.sin(toVil), side = Math.abs(-x * Math.sin(toVil) + z * Math.cos(toVil));
+    if (along > 0 && along < 2700 && side < 160 + 0.2 * along) continue;
+    if (W.slopeAt(x, z, 20) > 0.6) continue;
+    const g = W.groundAt(x, z), h = 90 + rnd() * 120, Rr = h * (0.26 + rnd() * 0.06), k = rnd() < 0.5 ? 'pine' : 'pine2';
+    S.push(cyl(Rr * 0.08, Rr * 0.1, h * 0.25, 5, x, g + h * 0.12, z, 'woodDark'));
+    for (let j = 0; j < 3; j++) { const yb = g + h * (0.18 + j * 0.24), hh = h * 0.42, rr = Rr * (1 - j * 0.24); S.push(cone(rr, hh, 7, x, yb + hh / 2, z, k), cone(rr * 0.55, hh * 0.32, 7, x, yb + hh * 0.86, z, 'snow')); }
+    n++;
+  }
+}
+{ // the workshop village
+  const gv = W.groundAt(VIL.x, VIL.z) - 2, X = VIL.x, Z = VIL.z;
+  S.push(box(260, 110, 520, X, gv + 55, Z, D(mix(L.red, L.base, 0.3), mix(P.red, P.s0, 0.3))));
+  S.push(tint(W.gable(290, 550, 110).translate(X, gv + 110, Z), D(mix(L.maroon, L.text, 0.35), mix(P.maroon, P.base, 0.45))), tint(W.gable(270, 552, 92).translate(X, gv + 126, Z), 'snow'));
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 9; c++) { if (r === 0 && c === 4) continue; (rnd() < 0.25 ? DIM : GLOW).push(plain(new THREE.PlaneGeometry(26, 34).rotateY(-Math.PI / 2).translate(X - 131, gv + 30 + r * 45, Z - 220 + c * 55))); }
+  DIM.push(plain(new THREE.PlaneGeometry(50, 70).rotateY(-Math.PI / 2).translate(X - 131, gv + 35, Z)));
+  const tx = X - 150, tH = 230;
+  S.push(box(80, tH, 80, tx, gv + tH / 2, Z, D(mix(L.red, L.text, 0.15), mix(P.maroon, P.s0, 0.4))), tint(new THREE.ConeGeometry(70, 110, 4).rotateY(Math.PI / 4).translate(tx, gv + tH + 55, Z), D(mix(L.maroon, L.text, 0.35), mix(P.maroon, P.base, 0.45))));
+  scene.add(new THREE.Mesh(new THREE.CircleGeometry(30, 24).rotateY(-Math.PI / 2).translate(tx - 40.5, gv + tH - 50, Z), glowMat(mix(P.yellow, P.rose, 0.3).lerp(P.peach, 0.3), 0.35, 0.8)));
+  const tstar = new THREE.Mesh(starGeo(24, 10, 6).rotateY(Math.PI / 2), glowMat(P.yellow, 0.6, 1.1)); tstar.position.set(tx, gv + tH + 140, Z); scene.add(tstar);
+  for (let k = 0; k < 40; k++) bulb(V(X - 146, gv + 110 + 2 * Math.sin(k), Z - 270 + k * 13.8), 3.4);
+  for (let i = 0, n = 0; i < 400 && n < 16; i++) {
+    const a = rnd() * 6.28, r = 330 + rnd() * 380, x = X + Math.cos(a) * r, z = Z + Math.sin(a) * r;
+    if (x > X + 200) continue;
+    const g = W.groundAt(x, z) - 3, w = 70 + rnd() * 40, d = 60 + rnd() * 30, H = 60 + rnd() * 30, ry = Math.atan2(-x, -z) + (rnd() - 0.5) * 0.6;
+    const parts = [box(w, H, d, 0, H / 2, 0, pick(PASTEL)), tint(W.gable(w + 14, d + 14, w * 0.5).translate(0, H, 0), 'snow')];
+    if (rnd() < 0.6) parts.push(box(10, w * 0.6, 10, w * 0.25, H + w * 0.2, 0, 'redDeep'));
+    S.push(put(merged(parts), x, g, z, ry));
+    for (const lx of [-w / 4, w / 4]) for (const sz of [1, -1]) if (rnd() < 0.8) (rnd() < 0.3 ? DIM : GLOW).push(put(plain(new THREE.PlaneGeometry(15, 18).rotateY(sz > 0 ? 0 : Math.PI).translate(lx, H * 0.5, sz * (d / 2 + 0.5))), x, g, z, ry));
+    n++;
+  }
+  const vx = X - 380, vz = Z + 160, vg = W.groundAt(vx, vz);
+  for (let i = 0; i < 4; i++) S.push(cone(70 * (1 - i * 0.2), 90, 9, vx, vg + 40 + i * 55, vz, i % 2 ? 'treeA' : 'treeB'));
+  for (let i = 0; i < 90; i++) { const f = i / 90, y = vg + 45 + f * 210, a = f * Math.PI * 2 * 6, r = 70 * (1 - f * 0.8) * 0.92; bulb(V(vx + Math.cos(a) * r, y, vz + Math.sin(a) * r), 4.5, null, true); }
+  const vs = new THREE.Mesh(starGeo(18, 8, 5).rotateY(Math.PI / 2), glowMat(P.yellow, 0.6, 1.1)); vs.position.set(vx, vg + 280, vz); scene.add(vs);
+  halo(mix(P.peach, P.yellow, 0.4), 700, X - 200, gv + 120, Z, 0, 0.07);
+  animators.push((t) => { tstar.rotation.y = t * 0.3; vs.rotation.y = -t * 0.3; });
+}
+{ // snow falling outside (never inside)
+  const N = 3500, B = 560, pos = new Float32Array(N * 3), seed = new Float32Array(N);
+  const inside = (x, z) => x > -HX - 3 && x < KX + 3 && Math.abs(z) < HZ + 3;
+  const reset = (i, y) => { let x, z; do { x = (rnd() - 0.5) * B * 2; z = (rnd() - 0.5) * B * 2; } while (inside(x, z) || Math.hypot(x, z) > B); pos.set([x, y, z], i * 3); };
+  for (let i = 0; i < N; i++) { seed[i] = rnd() * 6.28; reset(i, -5 + rnd() * 160); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({ map: W.soft, color: L.base.clone(), size: 0.9, transparent: true, depthWrite: false });
+  const pts = new THREE.Points(g, mat); pts.frustumCulled = false; scene.add(pts);
+  animators.push((t, night, dt) => {
+    for (let i = 0; i < N; i++) {
+      const o = i * 3, s = seed[i];
+      pos[o] += (Math.sin(t * 0.6 + s) * 2.5 + 1.2) * dt; pos[o + 1] -= (5 + 3 * ((s * 7) % 1)) * dt; pos[o + 2] += Math.cos(t * 0.45 + s) * 2.5 * dt;
+      if (pos[o + 1] < -4 || inside(pos[o], pos[o + 2])) reset(i, 150 + rnd() * 10);
+    }
+    g.attributes.position.needsUpdate = true;
+    mat.color.copy(L.base).lerp(mix(P.text, P.lav, 0.4), night);
+  });
+}
+
+// ---------- softer windows, the Latte-to-Mocha switch (runs after the kit's own light update) ----------
+{
+  const winDay = mix(L.s1, L.sapph, 0.25), winNight = mix(P.yellow, P.peach, 0.25).multiplyScalar(1.1), dimDay = mix(L.s1, L.lav, 0.2), dimNight = mix(P.peach, P.maroon, 0.2).multiplyScalar(0.85);
+  const gDay = mix(L.base, L.rose, 0.2), gNight = mix(P.s0, P.s1, 0.5);
+  animators.push((t, night) => {
+    NM.value = smooth(0.12, 0.85, night);
+    W.hemi.groundColor.copy(gDay).lerp(gNight, night);
+    W.winMat.color.copy(winDay).lerp(winNight, night); W.winMatDim.color.copy(dimDay).lerp(dimNight, night);
+  });
+}
+
+// ---------- the camera: floats slowly round the room along the walls, looking in across it ----------
+// it rides a rounded loop just inside the shelves at about 2 m and looks at a point on a small loop round the middle
+// of the room a little ahead of itself, so its gaze sweeps over the fireplace, the workshop, the kitchen door and the tree
+{
+  const PERIOD = 360, ride = roundLoop(HX - 16, HZ - 15, 9, 0), gaze = roundLoop(15, 9, 5, 0);
+  const fixed = Q.has('shot') ? parseFloat(Q.get('shot')) : null, p = new THREE.Vector3(), l = new THREE.Vector3();
+  if (!Q.has('cam')) animators.push((t) => {
+    const u = fixed ?? (t / PERIOD) % 1;
+    ride.at(u * ride.len, p); gaze.at((u + 0.2) * gaze.len, l);
+    p.y = 19.5 + 2.5 * Math.sin(u * Math.PI * 4 + 0.6) + 0.15 * Math.sin(t * 0.5);
+    l.y = 11 + 2 * Math.sin(u * Math.PI * 6) + 0.3 * Math.sin(t * 0.17);
+    camera.position.copy(p); camera.up.set(0, 1, 0); camera.lookAt(l);
+  });
+}
+
+finishBulbs();
+// the cabin and what is in it are baked; the village and the woods outside keep the plain day/night material
+const inCabin = (v) => v.x > -70 && v.x < 120 && v.z > -60 && v.z < 60 && v.y < 80;
+const inside = (g) => { g.computeBoundingSphere(); return inCabin(g.boundingSphere.center); };
+const S_OUT = S.filter((g) => !inside(g)), S_IN = S.filter(inside), SM_OUT = SM.filter((g) => !inside(g)), SM_IN = SM.filter(inside);
+const flatMesh = new THREE.Mesh(mergeGeometries(S_IN), DUAL), smoothMesh = new THREE.Mesh(mergeGeometries(SM_IN), DUALS);
+flatMesh.userData.bake = 'flat'; smoothMesh.userData.bake = 'smooth';
+scene.add(flatMesh, smoothMesh);
+if (S_OUT.length) scene.add(new THREE.Mesh(mergeGeometries(S_OUT), dualMat({}, null)));
+if (SM_OUT.length) scene.add(new THREE.Mesh(mergeGeometries(SM_OUT), dualMat({ flatShading: false }, null)));
+if (bake) {
+  flatMesh.geometry = bakedGeometry(bake.flat); flatMesh.material = dualMat({}, 'flat');
+  smoothMesh.geometry = bakedGeometry(bake.smooth); smoothMesh.material = dualMat({ flatShading: false }, 'smooth');
+  bakeU.dynSky.value = bakeHead.dynSky ?? 0.3;
+  animators.push((t, night) => {
+    const s = W.sunDir; setBakeKeys((((Math.atan2(s.z, s.x) - 1.9) / (2 * Math.PI)) % 1 + 1) % 1);
+    bakeU.steadyK.value = 0.1 + 0.9 * night;
+    bakeU.fireK.value = fireLamp.intensity / 270;
+  });
+}
+if (Q.has('export')) exportBake();
+W.finish();
+
+// ---------- ?export=1: hand the static cabin to the Blender bake (tools/bake/serve.py saves it) ----------
+function exportBake() {
+  scene.updateMatrixWorld(true);
+  const isDyn = (o) => { for (let p = o; p; p = p.parent) if (p.userData.dyn) return true; return false; };
+  const head ={ parts: [], lamps: [], bulbs: null, fillI: 0 }, bufs = []; let off = 0;
+  const putF = (arr) => { const a = Float32Array.from(arr); bufs.push(a); const o = off; off += a.length; return [o, a.length]; };
+  const flick = new Map(LAMPS.map((e) => [e.l, e]));
+  const c = new THREE.Vector3();
+  scene.traverse((o) => {
+    if (o.isPointLight) {
+      if (o.userData.fill) { head.fillI += o.userData.fill * Math.pow(o.distance / 3, 0.6); return; }
+      const e = flick.get(o); if (!e) return;
+      const b = o.userData.bake ?? {};
+      head.lamps.push({ pos: b.pos ?? o.position.toArray(), soft: b.soft ?? 0.6, color: o.color.toArray(), I: e.night, dist: o.distance, decay: o.decay, fire: e.flick >= 0.2 });
+      return;
+    }
+    if (!o.isMesh || o.isInstancedMesh || !o.visible || isDyn(o)) return;
+    const m = o.material, g0 = o.geometry;
+    if (!g0.boundingSphere) g0.computeBoundingSphere();
+    c.copy(g0.boundingSphere.center).applyMatrix4(o.matrixWorld);
+    const terrain = !!g0.attributes.glow;
+    if (!terrain && !inCabin(c)) return;
+    let kind;
+    if (terrain) kind = 'terrain';
+    else if (o.userData.bake) kind = o.userData.bake;
+    else if (m.userData.glow) kind = 'glow';
+    else if (m.isMeshLambertMaterial && !m.transparent) kind = 'occ';
+    else return;                                          // glass, the lamp shade, sprites
+    const g = (g0.index ? g0.toNonIndexed() : g0.clone()).applyMatrix4(o.matrixWorld);
+    if (kind === 'terrain') { head.parts.push({ kind, pos: putF(g.attributes.position.array) }); return; }
+    const n = g.attributes.position.count, part = { kind, pos: putF(g.attributes.position.array) };
+    if (kind === 'glow') {
+      const gl = m.userData.glow; part.col = [gl.color.r * gl.night, gl.color.g * gl.night, gl.color.b * gl.night];
+      part.fire = LAMPS.some((e) => e.flick >= 0.2 && e.l.position.distanceTo(c) < 8);
+    } else {
+      const ca = g.attributes.color, cb = g.attributes.color2, col = new Float32Array(n * 3), col2 = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        col.set(ca ? [ca.getX(i), ca.getY(i), ca.getZ(i)] : [m.color.r, m.color.g, m.color.b], i * 3);
+        col2.set(cb ? [cb.getX(i), cb.getY(i), cb.getZ(i)] : [col[i * 3], col[i * 3 + 1], col[i * 3 + 2]], i * 3);
+      }
+      part.col = putF(col); part.col2 = putF(col2);
+      if (kind === 'smooth') part.nrm = putF(g.attributes.normal.array);
+    }
+    head.parts.push(part);
+  });
+  // the light-string bulbs: tiny lamps in their night colours, together as bright as the fill lights they replace
+  const bp = [], bc = [];
+  for (const b of BULBS) { const nc = BPAL[b.ci][1]; bp.push(b.p.x, b.p.y, b.p.z); bc.push(nc.r, nc.g, nc.b); }
+  head.bulbs = { pos: putF(bp), col: putF(bc), count: BULBS.length };
+  head.sunAz = 1.9;
+  const hj = new TextEncoder().encode(JSON.stringify(head)), hl = Math.ceil(hj.length / 4) * 4;
+  const out = new Uint8Array(8 + hl + off * 4);
+  new DataView(out.buffer).setUint32(0, hl, true);
+  out.set(hj, 8); out.fill(32, 8 + hj.length, 8 + hl);
+  let p = 8 + hl; for (const b of bufs) { out.set(new Uint8Array(b.buffer, b.byteOffset, b.byteLength), p); p += b.byteLength; }
+  fetch('/save/santahut_scene.bin', { method: 'POST', body: out }).then((r) => { document.title = r.ok ? 'EXPORTED ' + out.length : 'EXPORT FAILED'; });
+}
+window.W = W;   // debug handle for the browser console
+</script>
+</body></html>

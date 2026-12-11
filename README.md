@@ -110,6 +110,13 @@ Folders whose name starts with `_` (like `wallpapers\_todos`) are work folders a
 
   In the page, `?baked=0` turns the bake off for comparison, and `?debug=sun|sky|night` shows the baked values.
 
+  Santa's Hut Baked works the same way, per vertex for the whole cabin (sun through the windows at 16 times of day,
+  sky light, steady and flickering lamp light with the light-string bulbs as tiny lamps):
+  open `http://localhost:8768/3d/mocha-santahut-baked/index.html?export=1`, run
+  `blender -b --factory-startup --python tools\bake\bake_santahut.py` (`-- --quick` for a test) and
+  `python -I tools\bake\pack_santahut.py`. The `bake\*.bin` files are gzip-compressed; `?skyk=`, `?sunk=` and `?nightk=`
+  balance the baked light.
+
 ## Building the app
 
 `app\` is build output and is not in git: after a fresh clone, or after changing `source\`, build it yourself.
