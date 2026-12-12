@@ -9,7 +9,7 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <NoWarn>$(NoWarn);MSB3277</NoWarn>
     <ApplicationIcon>..\installer\app.ico</ApplicationIcon>
-    <Version>1.0.2</Version>
+    <Version>1.0.3</Version>
     <Product>Mocha Wallpaper</Product>
     <Description>Mocha Wallpaper</Description>
   </PropertyGroup>
