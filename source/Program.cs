@@ -68,11 +68,28 @@ class WallpaperWindow : NativeWindow
         base.WndProc(ref m);
     }
 
+    // async void: an exception escaping here would crash the whole app, so Start never lets one out.
     public async void Start()
+    {
+        try { await StartCore(); }
+        catch (Exception) when (closed)
+        {
+            // Rebuild closed this window while WebView2 was still starting (E_ABORT, e.g. a game switching
+            // display modes fires several DisplaySettingsChanged in a row). The replacement window takes over.
+        }
+        catch (Exception ex)
+        {
+            // The window stays on its plain background; the watchdog rebuilds if the desktop host went away.
+            Debug.WriteLine("MochaWallpaper: WebView2 start failed: " + ex);
+        }
+    }
+
+    async Task StartCore()
     {
         var dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MochaWallpaper", "WebView2");
         var env = await CoreWebView2Environment.CreateAsync(null, dataDir,
             new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required"));
+        if (closed) return;
         var c = await env.CreateCoreWebView2ControllerAsync(Handle);
         if (closed) { c.Close(); return; }
         ctl = c;

@@ -40,6 +40,8 @@ class TrayApp : ApplicationContext
     readonly NotifyIcon tray;
     readonly List<WallpaperWindow> windows = new();
     readonly System.Windows.Forms.Timer watchdog = new() { Interval = 2000 };
+    // Games switching display modes fire DisplaySettingsChanged several times in a row: rebuild once it settles.
+    readonly System.Windows.Forms.Timer displaySettle = new() { Interval = 1000 };
     readonly ToolStripMenuItem wallpapersMenu, pauseItem, autostartItem, fsItem;
     bool userPaused, fsPaused, busy;
     IntPtr host;
@@ -85,7 +87,8 @@ class TrayApp : ApplicationContext
         tray = new NotifyIcon { Icon = MakeIcon(), Text = "Mocha Wallpaper", Visible = true, ContextMenuStrip = menu };
         tray.DoubleClick += (_, _) => Next();
 
-        SystemEvents.DisplaySettingsChanged += (_, _) => Rebuild();
+        displaySettle.Tick += (_, _) => { displaySettle.Stop(); Rebuild(); };
+        SystemEvents.DisplaySettingsChanged += (_, _) => { displaySettle.Stop(); displaySettle.Start(); };
         watchdog.Tick += (_, _) => Watch();
         watchdog.Start();
         FillWallpaperMenu();
@@ -334,6 +337,7 @@ class TrayApp : ApplicationContext
     void ExitApp()
     {
         watchdog.Stop();
+        displaySettle.Stop();
         foreach (var w in windows) w.Close();
         tray.Visible = false;
         Desktop.RepaintStaticWallpaper();
