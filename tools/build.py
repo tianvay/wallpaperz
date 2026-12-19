@@ -818,6 +818,50 @@ def canal():
                  sizes=[7, 13], ax=[25, 70], ay=[15, 40], alpha=0.55)]))
 
 
+def fjord():
+    # source: ChatGPT photo (1672x941), upscaled with upscale.py; stars and everything moving are added here
+    src = TODO / 'fjord.png'
+    a, L = load(src)
+    AX = 805   # the water's mirror line (found by matching the mountains with their reflection)
+    # the open sky: smooth pixels connected to the top edge (the silhouettes' edges cut it off cleanly)
+    g = sum(nd.gaussian_gradient_magnitude(a[..., c], 1.5) for c in range(3))
+    lab, _ = nd.label((g < 6) & (YY < AX))
+    sky = nd.binary_opening(nd.binary_fill_holes(np.isin(lab, np.unique(lab[:5][lab[:5] > 0]))), iterations=2)
+    island = rect(1030, 780, 2070, 856)
+    water = (YY >= AX + 7) & ~island
+    # the sky as the still water mirrors it: stars shine in it a second time
+    refl = np.zeros_like(sky)
+    refl[AX:] = sky[AX - 1::-1][:H - AX]
+    refl &= water
+    clear = nd.binary_erosion(sky, iterations=12)
+    hi = sample(clear & (YY < 420), 190, 7)
+    lo = sample(clear & (YY >= 420) & (YY < 640), 45, 8)
+    rng = np.random.default_rng(3)
+    stars = [[x, y, int(rng.choice([1, 2, 2, 3, 4]))] for x, y in hi + lo]
+    mirrored = [[x, 2 * AX - y, s] for x, y, s in stars if 2 * AX - y < H]
+    calm = nd.binary_erosion(water, iterations=25) & ~nd.binary_dilation(island, iterations=60)
+    glow = calm & rect(880, AX, 1180, 1060)   # the afterglow's warm path on the water
+
+    def post(bg, scene):
+        return {'sky.png': sky_layer(sky | refl, H)}
+
+    return dict(
+        title='Mocha Fjord', src=src, recolor=V_SOFT, blend=0.25, post=post,
+        # mirror-calm water: no pixel warping; a breath of mist lies along the waterline
+        mask=dict(a=band(780, 850, 45) * 0.5),
+        scene=dict(skyMask=dict(src='sky.png', y=0), amp=dict(fog=0.35), fog=dict(color='lavender', speed=0.35), effects=[
+            dict(type='stars', layer='sky', points=stars, color='lavender', scale=0.75, alpha=1.3, spMin=0.3),
+            dict(type='stars', layer='sky', points=mirrored, color='lavender', scale=0.7, alpha=0.7, spMin=0.3),
+            dict(type='shootingStar', layer='sky', x0=300, x1=2200, y0=40, y1=380, every=[25, 70], color='rosewater'),
+            dict(type='glows', items=[dict(x=1110, y=745, r=320, color='peach', speed=0.2, alpha=0.12),
+                                      dict(x=1110, y=880, r=220, color='peach', speed=0.2, alpha=0.08)]),
+            # now and then a fish rings the still water; faint glints where the afterglow lies on it
+            dict(type='ripples', points=sample(calm & (YY > 900), 40, 5), every=[4, 10], persp=[AX, H], size=60, squash=0.2,
+                 color='lavender', shade='crust', alpha=0.35),
+            dict(type='glints', points=sample(glow, 300, 4), colors=['peach', 'rosewater'], count=10, size=10, alpha=0.45),
+            dict(type='glints', points=sample(calm, 600, 6), colors=['lavender', 'text'], count=14, size=9, alpha=0.3)]))
+
+
 def forge():
     # source: made with the local generator (FLUX.3 klein, 2560x1440), no upscaling needed
     src = TODO / 'forge.png'
@@ -1668,7 +1712,7 @@ def rnd_speed(i):   # a fixed spread of speeds so neighbouring lights never puls
     return round(0.6 + (i * 0.37) % 0.8, 2)
 
 
-SCENES = dict(laundromat=laundromat, planes=planes, manor=manor, sanctum=sanctum, market=market, bookshop=bookshop, canal=canal, forge=forge, tearoom=tearoom, airship=airship, city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
+SCENES = dict(fjord=fjord, laundromat=laundromat, planes=planes, manor=manor, sanctum=sanctum, market=market, bookshop=bookshop, canal=canal, forge=forge, tearoom=tearoom, airship=airship, city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
               attic=attic, temple=temple, greenhouse=greenhouse, mushrooms=mushrooms, **{'citadel-night': lambda: citadel(night=True)})
 
 INDEX = """<!doctype html>
