@@ -74,7 +74,12 @@ export function startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, 
   // ------------------------------------------------------------------------------------------ live text
   function countdown(sec) { sec = Math.max(0, Math.floor(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = sec % 60; return h ? `${h} h ${pad(m)} min` : `${pad(m)}:${pad(s)}`; }
   const lightText = () => {
-    const A = state.ayrton;
+    const A = state.ayrton, L = state.parl;
+    if (L) {
+      const who = L.commons.sitting && L.lords.sitting ? 'BEIDE HÄUSER TAGEN' : L.commons.sitting ? 'UNTERHAUS TAGT' : L.lords.sitting ? 'OBERHAUS TAGT' : '';
+      if (state.lit) return [`LEUCHTET · ${who}`, 'yellow'];
+      return [who ? `AUS · ${who} BEI TAGESLICHT` : 'AUS · KEINE SITZUNG', who ? 'subtext0' : 'overlay1'];
+    }
     if (!A.day) return [A.src === 'keine Verbindung' ? 'KALENDER NICHT ERREICHBAR' : 'KALENDER WIRD GELADEN', 'overlay1'];
     if (state.lit) return ['LEUCHTET · PARLAMENT TAGT', 'yellow'];
     if (!A.sitting) return ['AUS · HEUTE KEINE SITZUNG', 'overlay1'];
@@ -86,10 +91,12 @@ export function startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, 
   function liveSection(sec) {
     if (sec.live === 'ayrton') {
       const [s] = lightText(), A = state.ayrton;
-      return { ...sec, data: [['STATUS', s], ['QUELLE', A.sitting ? `${A.src} · Ende geschätzt` : A.src || '–']] };
+      return { ...sec, data: [['STATUS', s], ['QUELLE', state.parl ? 'Live-Anzeige des Parlaments' : A.sitting ? `${A.src} · Ende geschätzt` : A.src || '–']] };
     }
     if (sec.live === 'parlament') {
-      const A = state.ayrton;
+      const A = state.ayrton, L = state.parl;
+      const now = (H) => H.sitting ? `tagt · ${(H.text || '').slice(0, 34)}` : 'tagt nicht';
+      if (L) return { ...sec, data: [['UNTERHAUS', now(L.commons)], ['OBERHAUS', now(L.lords)], ['GRUNDFLÄCHE', '112.476 m² · 1.100 Räume']] };
       const s = !A.day ? 'Kalender wird geladen' : !A.sitting ? 'heute keine Sitzung' : state.sittingNow ? `tagt jetzt · bis ≈ ${hm(A.end)}` : `Sitzung ≈ ${hm(A.start)}–${hm(A.end)}`;
       return { ...sec, data: [['UNTERHAUS', s], ['GRUNDFLÄCHE', '112.476 m² · 1.100 Räume']] };
     }

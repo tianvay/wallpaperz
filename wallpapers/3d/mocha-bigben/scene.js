@@ -78,6 +78,19 @@ async function loadSittings(dayStr) {
   AYR.busy = false;
 }
 
+// Live, when the app runs: Parliament's annunciators say whether each House sits right now (source/ParliamentNow.cs,
+// "mocha:parliament", every two minutes). That replaces the estimate from the calendar while it is fresh.
+// ?sitting=commons|lords|none tests it outside the app.
+export const PARL = { at: 0, commons: null, lords: null };
+if (Q.has('sitting')) { const v = Q.get('sitting'); Object.assign(PARL, { test: true, commons: { sitting: v === 'commons', text: v === 'commons' ? 'TESTDEBATTE' : '' }, lords: { sitting: v === 'lords', text: v === 'lords' ? 'TESTDEBATTE' : '' } }); }
+else if (window.chrome && window.chrome.webview) {
+  window.chrome.webview.addEventListener('message', (m) => {
+    try { const o = JSON.parse(m.data); if (o && o.type === 'parliament') Object.assign(PARL, { at: Date.now(), commons: o.commons, lords: o.lords }); } catch (_) {}
+  });
+  const ask = () => window.chrome.webview.postMessage('mocha:parliament'); ask(); setInterval(ask, 2 * 6e4);
+}
+export const parlLive = () => PARL.test || (PARL.commons && Date.now() - PARL.at < 10 * 6e4);
+
 // ---------------------------------------------------------------------------------------------- sound in the air
 // every stroke sends a ring out from the belfry: lavender for the quarter bells, peach for Big Ben
 const rings = [];
@@ -210,9 +223,9 @@ function frame(tp, manual) {
   const lday = new Date(ms + off).toISOString().slice(0, 10), lhour = ((ms + off) / 36e5) % 24;
   if (AYR.day !== lday && !AYR.busy && (!AYR.failAt || Date.now() - AYR.failAt > 10 * 6e4)) loadSittings(lday);
   const forced = Q.get('ayrton');
-  const sittingNow = AYR.day === lday && AYR.sitting && lhour >= AYR.start && lhour < AYR.end;
+  const sittingNow = parlLive() ? !!(PARL.commons.sitting || PARL.lords.sitting) : AYR.day === lday && AYR.sitting && lhour >= AYR.start && lhour < AYR.end;
   const lit = forced ? forced === '1' : !!(sittingNow && sky.S.alt < -0.5);
-  state.lit = lit; state.sittingNow = !!sittingNow;
+  state.lit = lit; state.sittingNow = !!sittingNow; state.parl = parlLive() ? PARL : null;
   const ay = parts.ayrton.userData.light; ay.intensity += ((lit ? 60 : 0) - ay.intensity) * Math.min(1, dt * 2);
   M.lantern.emissiveIntensity = ay.intensity / 60 * 3 + 0.05;
 
@@ -221,7 +234,7 @@ function frame(tp, manual) {
   M.roof.userData.U.glow.value = 0.15 * lights; M.window.emissiveIntensity = 0.8 * lights;
   const cityInfo = updateCity(t, ms, lights, scene.fog); state.eye = cityInfo.eye; state.tide = cityInfo.tide;
   const lift = liftsNow(ms, off); state.lifts = lift;
-  if (TB.leaves) for (const h of TB.leaves) h.rotation.z = lift.k * 80 * rad;
+  TB.lift = lift.k; if (TB.leaves) for (const h of TB.leaves) h.rotation.z = lift.k * 80 * rad;
 
   // the story: sections take turns; layers float apart for the inside parts
   let tt = (t + SEC_START) % TOUR, i = 0;
@@ -236,6 +249,16 @@ function frame(tp, manual) {
   hourK += ((hm && !CAM ? 1 : 0) - hourK) * Math.min(1, dt * 0.6); state.hourMoment = hourK;
   const tl = START[i] + tt;   // the time in the loop: the tower opens just before the clockwork and closes after the bells
   ex = smooth(EXP[0] - 3, EXP[0] + 0.3, tl) * (1 - smooth(EXP[1] - 1.2, EXP[1] + 1.8, tl)) * (1 - smooth(0, 0.3, hourK)); state.explode = ex;
+  // the shaft opens: the walls facing the camera sink to the plinth while the tower stands exploded
+  {
+    const S = parts.schaft, q = S.getWorldQuaternion(new THREE.Quaternion()), tp = S.getWorldPosition(new THREE.Vector3());
+    const look = camera.position.clone().sub(tp).setY(0).normalize();
+    for (const w of S.userData.walls) {
+      const f = smooth(0.05, 0.45, w.userData.n.clone().applyQuaternion(q).dot(look));
+      w.userData.k += (ex * f - w.userData.k) * Math.min(1, dt * 2.5);
+      w.scale.y = 1 - 0.93 * w.userData.k; w.visible = w.scale.y > 0.02;
+    }
+  }
   for (const id in LAYERS) {
     const L = LAYERS[id], k = smooth(L.delay, L.delay + 0.55, ex);
     L.cur = k; L.group.position.y = L.lift * k;

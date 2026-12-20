@@ -228,20 +228,52 @@ export function buildTower() {
     const b = new Build();
     b.box(M.ashlar, W + 1.6, 3, W + 1.6, 0, 0, 0);
     b.box(M.ashlar, W + 0.8, 1.2, W + 0.8, 0, 3, 0);
-    b.box(M.stone, W - 0.6, 46, W - 0.6, 0, 4, 0);
     for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {   // corner buttresses, stepping back as they rise
       b.box(M.ashlar, 1.7, 46.25, 1.7, sx * (H - 0.5), 4, sz * (H - 0.5));   // tops clear of the shaft's top (z-fighting when exploded)
       for (let y = 10; y < 50; y += 10.5) { const c = new THREE.ConeGeometry(0.75, 1.4, 4); c.rotateY(Math.PI / 4); c.translate(0, 0.7, 0); b.add(M.plain, c, sx * (H + 0.3), y, sz * (H + 0.3)); }
     }
-    for (let y = 4; y < 50; y += 7.6) b.box(M.ashlar, W + 0.35, 0.45, W + 0.35, 0, y, 0);   // string courses
-    // lancet windows: two tall narrow lights per face and storey, a few lit at night (stair, offices)
+    const g = b.done(mk('schaft'));
+    // The shaft is hollow, as the real one: four walls 1.3 m thick, each its own group standing on the plinth, so the
+    // exploded view can lower the two walls facing the camera (scene.js) and show the inside. Each wall carries its
+    // string courses and lancet windows; the corners are hidden in the buttresses.
+    const T = 1.3, OUT = (W - 0.6) / 2, IN = OUT - T, walls = [];
     const winG = new THREE.BoxGeometry(0.62, 2.8, 0.2); winG.translate(0, 1.4, 0);
-    for (const ry of FACES) for (let y = 6.4; y < 46; y += 7.6) for (const x of [-1.6, 1.6]) {
-      const [wx, wz] = onFace(ry, x, H - 0.25); b.add(M.window, winG.clone(), wx, y, wz, ry);
-      const arch = new THREE.ConeGeometry(0.4, 0.6, 4); arch.rotateY(Math.PI / 4); arch.scale(1, 1, 0.35); arch.translate(0, 3.1, 0);
-      b.add(M.window, arch, wx, y, wz, ry);
+    for (const ry of FACES) {
+      const wb = new Build(), wg = new THREE.Group(); wg.position.y = 4; g.add(wg);
+      let [x, z] = onFace(ry, 0, OUT - T / 2); wb.box(M.stone, 2 * OUT - 1.6, 46, T, x, 0, z, ry);
+      [x, z] = onFace(ry, 0, IN - 0.01); wb.box(M.plain, 2 * IN, 46, 0.02, x, 0, z, ry);   // the plastered inner face
+      for (let y = 0; y < 46; y += 7.6) { [x, z] = onFace(ry, 0, (W + 0.35) / 2 - 0.3); wb.box(M.ashlar, W - 1.6, 0.45, 0.6, x, y, z, ry); }   // string courses
+      // lancet windows: two tall narrow lights per face and storey, a few lit at night (stair, offices)
+      for (let y = 2.4; y < 42; y += 7.6) for (const lx of [-1.6, 1.6]) {
+        const [wx, wz] = onFace(ry, lx, H - 0.25); wb.add(M.window, winG.clone(), wx, y, wz, ry);
+        const arch = new THREE.ConeGeometry(0.4, 0.6, 4); arch.rotateY(Math.PI / 4); arch.scale(1, 1, 0.35); arch.translate(0, 3.1, 0);
+        wb.add(M.window, arch, wx, y, wz, ry);
+      }
+      wb.done(wg);
+      const [nx, nz] = onFace(ry, 0, 1); wg.userData.n = new THREE.Vector3(nx, 0, nz); wg.userData.k = 0; walls.push(wg);
     }
-    b.done(mk('schaft'));
+    // Inside: the weight shaft in the middle, open on all sides (the clock's three weights run down it), and the
+    // stone stair winding up round it along the walls, flight by flight with a landing in each corner – 334 steps
+    // to the belfry, about 290 of them in the shaft.
+    const ins = new Build(), R0 = 3.15, RM = (R0 + IN) / 2, WD = IN - R0 + 0.05, RISE = 0.18;
+    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) ins.box(M.iron, 0.22, 46, 0.22, sx * 1.35, 4, sz * 1.35);
+    for (let y = 7.8; y < 50; y += 3.8) for (const ry of FACES) { const [x, z] = onFace(ry, 0, 1.35); ins.box(M.iron, 2.7, 0.14, 0.12, x, y, z, ry); }
+    const C = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, c]) => [a * RM, c * RM]);
+    let y = 4.2, steps = 0;
+    for (let lap = 0; y < 49.4; lap++) for (let k = 0; k < 4 && y < 49.4; k++) {
+      const [ax, az] = C[k], [bx, bz] = C[(k + 1) % 4], len = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / len, dz = (bz - az) / len, ry = Math.atan2(dx, dz);
+      ins.box(M.ashlar, WD, 0.25, WD, ax, y - 0.25, az);   // the corner landing
+      const n = 10, tr = (len - WD) / n;
+      for (let j = 0; j < n && y < 49.4; j++) {
+        y += RISE; steps++;
+        const u = WD / 2 + tr * (j + 0.5);
+        ins.add(M.ashlar, new THREE.BoxGeometry(WD, 0.22, tr + 0.04).translate(0, -0.22, 0), ax + dx * u, y, az + dz * u, ry);
+      }
+      y += RISE;
+    }
+    // a lamp on each landing wall, every other lap
+    ins.done(g, false);
+    Object.assign(g.userData, { walls, steps });
   }
 
   // ---- clock stage: the dial room's walls, the gables above, the clock faces (a separate part, they move out)

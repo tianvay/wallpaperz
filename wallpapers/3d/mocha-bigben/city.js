@@ -13,6 +13,7 @@ const BIN = await (await fetch('data/westminster.bin')).arrayBuffer();
 
 export const WEST = new THREE.Group(); WEST.rotation.y = -META.theta * rad; scene.add(WEST);
 export const RIVER = { y: META.water - 0.6 };
+const BRIDGE_ROADS = [];   // the road decks of the bridges, for the traffic (the map's streets stop at each bridge)
 export const live = { lampMats: [], windowMats: [], eye: null, traffic: null, routes: null, boats: [], water: null, flag: null };
 export const ZONE = META.whs ? META.whs.pts : null;   // the World Heritage Site's outline (Westminster frame, [x, z])
 export const ZONE_HA = META.whs ? META.whs.area / 1e4 : 0;
@@ -306,6 +307,7 @@ const bridgeGreen = mix(P.green, P.teal, 0.25).lerp(P.s1, 0.45);
     const nSpan = { lambeth: 5, jubilee: 6, rail: 9, waterloo: 5, road: 5 }[kind] || 5;
     const mat = kind === 'lambeth' ? red : kind === 'waterloo' ? concrete : kind === 'jubilee' ? white : kind === 'rail' ? steel : stone;
     const deckY = kind === 'jubilee' ? 2.2 : kind === 'rail' ? 1.8 : kind === 'waterloo' ? 1.4 : 0.4, thick = kind === 'waterloo' ? 2.4 : 1.4;
+    if (kind !== 'jubilee' && kind !== 'rail') BRIDGE_ROADS.push({ x: br.x, z: br.z, ang: br.ang, len: L, y: deckY, w: W });
     const bb = new Build();
     bb.box(mat, L + 8, thick, W, L / 2, deckY - thick, 0);
     bb.box(M.dark, L + 8, 0.06, W - 1, L / 2, deckY, 0);
@@ -623,14 +625,17 @@ export const TB = { lift: 0 };
     PLACES.towerbridge = new THREE.Vector3(br.x + Math.cos(br.ang) * mid, 30, br.z - Math.sin(br.ang) * mid);
     const px = Math.sin(br.ang), pz = Math.cos(br.ang);   // across the bridge (downstream side)
     TB.view = Math.atan2(-pz, -px); TB.at = [PLACES.towerbridge.x, PLACES.towerbridge.z]; TB.ang = br.ang;
+    // the whole bridge as a box for the HUD's outline: tower to tower and the shore towers, as wide as the main towers
+    TB.box = { pts: [[-4, -TD / 2 - 3], [L + 4, -TD / 2 - 3], [L + 4, TD / 2 + 3], [-4, TD / 2 + 3]].map(([u, v]) => [br.x + Math.cos(br.ang) * u + px * v, br.z - Math.sin(br.ang) * u + pz * v]), y0: META.water, y1: TOP + 20 };
+    BRIDGE_ROADS.push({ x: br.x, z: br.z, ang: br.ang, len: L, y: DECK, w: RW, gap: [T[0] + TW / 2 - 2, T[1] - TW / 2 + 2], tb: true });
     // the gothic tower: two halves either side of the road, joined above it; corner turrets, a steep roof
     const tower = (cx, w, d, y0, top, tr, big) => {
-      for (const sz of [-1, 1]) b.box(M.stone, w, top - y0, (d - RW) / 2, cx, y0, sz * (RW / 2 + (d - RW) / 4));
-      b.box(M.stone, w, top - (DECK + (big ? 11 : 7)), RW, cx, DECK + (big ? 11 : 7), 0);
+      for (const sz of [-1, 1]) b.box(M.ashlar, w, top - y0, (d - RW) / 2, cx, y0, sz * (RW / 2 + (d - RW) / 4));
+      b.box(M.ashlar, w, top - (DECK + (big ? 11 : 7)), RW, cx, DECK + (big ? 11 : 7), 0);
       for (const y of big ? [DECK + 11, HW + 41, top - 1] : [DECK + 7, top - 1]) b.box(M.ashlar, w + 0.6, 0.8, d + 0.6, cx, y, 0);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
         const x = cx + sx * (w / 2 - tr * 0.7), z = sz * (d / 2 - tr * 0.7);
-        b.cyl(M.stone, tr, tr, top + 4 - y0, x, y0, z, 8);
+        b.cyl(M.ashlar, tr, tr, top + 4 - y0, x, y0, z, 8);
         const c = new THREE.ConeGeometry(tr * 1.1, big ? 8 : 4, 8); c.translate(0, top + 4 + (big ? 4 : 2), 0); b.add(M.roof, c, x, 0, z);
         b.add(M.gold, new THREE.SphereGeometry(big ? 0.45 : 0.3, 8, 6), x, top + 4 + (big ? 8.2 : 4.2), z);
       }
@@ -723,11 +728,11 @@ export const ABBEY = {};
     const NW = 5.8, AW = 11.5, VAULT = 31, AISLE = 16;
     // nave and choir: the high central vessel, the aisles, the clerestory and aisle windows, the lead roofs
     for (const [xa, xb] of [[0, 82], [100, 128]]) {
-      b.box(M.stone, X(xb - xa), VAULT + 2, NW * 2, X((xa + xb) / 2), 0, 0);
+      b.box(M.ashlar, X(xb - xa), VAULT + 2, NW * 2, X((xa + xb) / 2), 0, 0);
       b.box(M.ashlar, X(xb - xa), 1, NW * 2 + 0.6, X((xa + xb) / 2), VAULT + 2, 0);
       ridgeX(b, M.roof, X(xa), X(xb), NW * 2 + 0.4, VAULT + 3, 8);
       for (const sz of [-1, 1]) {
-        b.box(M.stone, X(xb - xa - (xa ? 0 : 9)), AISLE, AW - NW, X((xa + xb + (xa ? 0 : 9)) / 2), 0, sz * (NW + AW) / 2);
+        b.box(M.ashlar, X(xb - xa - (xa ? 0 : 9)), AISLE, AW - NW, X((xa + xb + (xa ? 0 : 9)) / 2), 0, sz * (NW + AW) / 2);
         // a lean-to roof (rotated, the shape's x becomes -z: so the south one is drawn mirrored)
         const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(-sz * (AW - NW + 0.3), 0); sh.lineTo(0, 4.5); sh.closePath();
         const lg = new THREE.ExtrudeGeometry(sh, { depth: X(xb - xa - (xa ? 0 : 9)), bevelEnabled: false }); lg.rotateY(Math.PI / 2);
@@ -748,7 +753,7 @@ export const ABBEY = {};
     { const p = lancet(4, 7.5); p.rotateY(-Math.PI / 2); p.translate(-0.1, 0, 0); b.add(M.dark, p); }
     for (const sz of [-1, 1]) {   // the west towers, 68.7 m to the pinnacles
       const tz = sz * 8.7, TS = 9.4;
-      b.box(M.stone, TS, 56, TS, X(4.7), 0, tz);
+      b.box(M.ashlar, TS, 56, TS, X(4.7), 0, tz);
       for (const y of [16, 33, 44, 56]) b.box(M.ashlar, TS + 0.5, 0.8, TS + 0.5, X(4.7), y, tz);
       for (const [dx, dz, ry] of [[-TS / 2 - 0.05, 0, -Math.PI / 2], [0, sz * (TS / 2 + 0.05), sz > 0 ? 0 : Math.PI], [TS / 2 + 0.05, 0, Math.PI / 2]]) {
         win(b, 2.4, 8, X(4.7) + dx, 46, tz + dz, ry); win(b, 2, 6, X(4.7) + dx, 35, tz + dz, ry);
@@ -759,28 +764,28 @@ export const ABBEY = {};
     }
     // the transepts, the north rose window, the lantern over the crossing
     const tx = X(91), TWD = 18;
-    b.box(M.stone, TWD, VAULT + 2, 66, tx, 0, -3);
+    b.box(M.ashlar, TWD, VAULT + 2, 66, tx, 0, -3);
     ridgeZ(b, M.roof, -36, 30, TWD + 0.4, VAULT + 3, 8, tx);
     win(b, 5, 9, tx, 1, -36.08, Math.PI, M.dark);
     { const r = new THREE.CircleGeometry(5, 24); r.rotateY(Math.PI); r.translate(tx, 21, -36.06); b.add(M.window, r);
       const ring = new THREE.TorusGeometry(5.1, 0.35, 6, 32); ring.translate(tx, 21, -36.2); b.add(M.ashlar, ring);
       for (let k = 0; k < 8; k++) { const sp = new THREE.BoxGeometry(0.25, 10, 0.3); sp.rotateZ(k * Math.PI / 8); sp.translate(tx, 21, -36.2); b.add(M.ashlar, sp); } }
     for (const cx of [-1, 1]) for (const zz of [-36, 30]) pinnacle(b, tx + cx * (TWD / 2 - 0.6), 0, zz, 1.4, 44);
-    b.box(M.stone, 13, 14, 13, tx, VAULT + 2, 0); b.box(M.ashlar, 13.6, 0.8, 13.6, tx, VAULT + 16, 0);
+    b.box(M.ashlar, 13, 14, 13, tx, VAULT + 2, 0); b.box(M.ashlar, 13.6, 0.8, 13.6, tx, VAULT + 16, 0);
     for (const sx of [-1, 1]) { win(b, 2.2, 7, tx + sx * 6.55, VAULT + 6, -3, sx * Math.PI / 2); win(b, 2.2, 7, tx + sx * 6.55, VAULT + 6, 3, sx * Math.PI / 2);
       win(b, 2.2, 7, tx - 3, VAULT + 6, sx * 6.55, sx > 0 ? 0 : Math.PI); win(b, 2.2, 7, tx + 3, VAULT + 6, sx * 6.55, sx > 0 ? 0 : Math.PI); }
     for (const cx of [-1, 1]) for (const cz of [-1, 1]) pinnacle(b, tx + cx * 6, VAULT + 16, cz * 6, 0.7, 6);
     pyramidRoof(b, M.roof, tx, VAULT + 16.5, 0, 12, 12, 3.5);
     // the east end: Henry III's polygonal apse with its ring of chapels
-    b.cyl(M.stone, 6.4, 6.4, VAULT + 2, X(128), 0, 0, 8, Math.PI / 8);
+    b.cyl(M.ashlar, 6.4, 6.4, VAULT + 2, X(128), 0, 0, 8, Math.PI / 8);
     { const c = new THREE.ConeGeometry(6.8, 8, 8); c.rotateY(Math.PI / 8); c.translate(X(128), VAULT + 6, 0); b.add(M.roof, c); }
-    b.cyl(M.stone, 12.5, 12.5, AISLE, X(125), 0, 0, 10);
+    b.cyl(M.ashlar, 12.5, 12.5, AISLE, X(125), 0, 0, 10);
     { const c = new THREE.ConeGeometry(13, 4, 10); c.translate(X(125), AISLE + 2, 0); b.add(M.roof, c); }
     // Henry VII's Lady Chapel: lower, with octagonal turrets and ogee caps along its sides
     const lx0 = 137, lx1 = 158;
-    b.box(M.stone, X(lx1 - lx0), 25, 14, X((lx0 + lx1) / 2), 0, 0); ridgeX(b, M.roof, X(lx0), X(lx1), 14.4, 25, 5);
-    for (const sz of [-1, 1]) b.box(M.stone, X(lx1 - lx0), 17, 3.5, X((lx0 + lx1) / 2), 0, sz * 8.75);
-    b.cyl(M.stone, 7.4, 7.4, 25, X(lx1), 0, 0, 8, Math.PI / 8);
+    b.box(M.ashlar, X(lx1 - lx0), 25, 14, X((lx0 + lx1) / 2), 0, 0); ridgeX(b, M.roof, X(lx0), X(lx1), 14.4, 25, 5);
+    for (const sz of [-1, 1]) b.box(M.ashlar, X(lx1 - lx0), 17, 3.5, X((lx0 + lx1) / 2), 0, sz * 8.75);
+    b.cyl(M.ashlar, 7.4, 7.4, 25, X(lx1), 0, 0, 8, Math.PI / 8);
     { const c = new THREE.ConeGeometry(7.6, 5, 8); c.rotateY(Math.PI / 8); c.translate(X(lx1), 27.5, 0); b.add(M.roof, c); }
     for (let x = lx0 + 2; x <= lx1; x += 5.2) for (const sz of [-1, 1]) {
       b.cyl(M.ashlar, 0.9, 0.9, 28, X(x), 0, sz * 10.8, 8);
@@ -794,7 +799,7 @@ export const ABBEY = {};
     if (C) {
       const cb = new Build(), R = 9.3, cg = new THREE.Group(); cg.position.set(C.x, 0, C.z); WEST.add(cg);
       ABBEY.chapter = [C.x, C.z];
-      cb.cyl(M.stone, R, R, 19, 0, 0, 0, 8, Math.PI / 8);
+      cb.cyl(M.ashlar, R, R, 19, 0, 0, 0, 8, Math.PI / 8);
       { const c = new THREE.ConeGeometry(R * 1.04, 8, 8); c.rotateY(Math.PI / 8); c.translate(0, 23, 0); cb.add(M.roof, c); }
       for (let k = 0; k < 8; k++) {
         const a = k * Math.PI / 4, ap = R * Math.cos(Math.PI / 8) + 0.05;
@@ -963,6 +968,11 @@ const lightG = new THREE.SphereGeometry(0.22, 6, 4);
       cars.push({ r: R.length - 1, dir, off: rng() * L, v: 6 + rng() * 6, side: r.one ? (rng() - 0.5) * r.w * 0.5 : r.w * 0.25, bus: r.k === 'primary' && rng() < 0.14 });
     }
   }
+  for (const b of BRIDGE_ROADS) {   // over the bridges, 15 m onto the land at either end
+    const dx = Math.cos(b.ang), dz = -Math.sin(b.ang), c = [[b.x - dx * 15, b.z - dz * 15], [b.x + dx * (b.len + 15), b.z + dz * (b.len + 15)]], L = b.len + 30;
+    R.push({ c, cum: [0, L], L, w: b.w, one: false, y: b.y, gap: b.gap && [b.gap[0] + 15, b.gap[1] + 15] });
+    for (let i = 0, n = Math.floor(L / 16); i < n; i++) cars.push({ r: R.length - 1, dir: i % 2 ? 1 : -1, off: rng() * L, v: 6 + rng() * 5, side: b.w * 0.22, bus: rng() < 0.15 });
+  }
   const NB = cars.filter((c) => c.bus).length, NC = cars.length - NB;
   const buses = new THREE.InstancedMesh(busG, busMat, Math.max(1, NB)), cabs = new THREE.InstancedMesh(cabG, carMat, Math.max(1, NC));
   const col = new THREE.Color(), tones = [P.crust, P.s0, P.text, P.o1, P.blue, P.maroon, P.s2, P.lav];
@@ -1073,7 +1083,7 @@ export function eyeDay(ms) {
 }
 
 // ---------------------------------------------------------------------------------------------- every frame
-const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), v3 = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
+const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), v3 = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), zero = new THREE.Vector3(1e-4, 1e-4, 1e-4), up = new THREE.Vector3(0, 1, 0);
 const LED = [P.mauve, P.pink, P.red, P.peach, P.yellow, P.green, P.teal, P.sky, P.blue, P.lav];
 export function updateCity(t, ms, night, fog) {
   cityU.night.value = night; U.night.value = night; U.time.value = t;
@@ -1115,13 +1125,15 @@ export function updateCity(t, ms, night, fog) {
     let dx = (b[0] - a[0]) / seg, dz = (b[1] - a[1]) / seg; if (c.dir < 0) { dx = -dx; dz = -dz; }
     const lx = dz, lz = -dx;   // the driver's left
     const x = a[0] + (b[0] - a[0]) * u + lx * c.side, z = a[1] + (b[1] - a[1]) * u + lz * c.side;
+    // Tower Bridge open: the cars on the bascules are gone (they wait at the barriers, out of sight)
+    const gone = r.gap && TB.lift > 0.01 && s > r.gap[0] && s < r.gap[1], y = r.y || 0;
     q4.setFromAxisAngle(up, Math.atan2(-dz, dx));
-    m4.compose(v3.set(x, 0, z), q4, one);
+    m4.compose(v3.set(x, y, z), q4, gone ? zero : one);
     if (c.bus) RT.buses.setMatrixAt(ib++, m4); else RT.cabs.setMatrixAt(ic++, m4);
-    const half = c.bus ? 5.5 : 2.3, hy = c.bus ? 1.0 : 0.8;
+    const half = c.bus ? 5.5 : 2.3, hy = y + (c.bus ? 1.0 : 0.8);
     for (const sd of [-0.7, 0.7]) {
-      m4.makeTranslation(x + dx * half - dz * sd, hy, z + dz * half + dx * sd); RT.heads.setMatrixAt(il, m4);
-      m4.makeTranslation(x - dx * half - dz * sd, hy, z - dz * half + dx * sd); RT.tails.setMatrixAt(il, m4); il++;
+      m4.makeTranslation(x + dx * half - dz * sd, hy, z + dz * half + dx * sd); if (gone) m4.scale(zero); RT.heads.setMatrixAt(il, m4);
+      m4.makeTranslation(x - dx * half - dz * sd, hy, z - dz * half + dx * sd); if (gone) m4.scale(zero); RT.tails.setMatrixAt(il, m4); il++;
     }
   }
   RT.buses.instanceMatrix.needsUpdate = RT.cabs.instanceMatrix.needsUpdate = RT.heads.instanceMatrix.needsUpdate = RT.tails.instanceMatrix.needsUpdate = true;

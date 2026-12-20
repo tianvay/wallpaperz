@@ -15,6 +15,9 @@ const ALL = [
   { id: 'pendel', name: 'PENDEL UND HEMMUNG', short: 'PENDEL', anchor: [0, 49.6, 1.25], layers: ['uhrwerk'], explode: true, cam: { r: 30, y: 57 },
     text: 'Das Pendel ist 4,4 m lang und 310 kg schwer, ein Schlag alle zwei Sekunden. Feinregulierung mit alten Pennys: jeder lässt die Uhr am Tag 0,4 s schneller gehen.',
     data: [['SCHLAG', '2 s'], ['HEMMUNG', 'doppelte Schwerkraft-']] },
+  { id: 'treppe', name: 'IM SCHAFT', short: 'TREPPE', anchor: [0, 26, 0], layers: ['schaft'], explode: true, cam: { a: -Math.PI / 4, arc: 0.3, r: 72, h: 44, y: 26 },
+    text: 'Innen ist der Turm fast hohl: 334 Kalksteinstufen winden sich an den Wänden hinauf bis zur Glockenstube. In der Mitte läuft der offene Schacht, in dem die drei Gewichte des Uhrwerks hängen.',
+    data: [['STUFEN', '334 bis zu den Glocken'], ['WÄNDE', 'Ziegel, außen Anston-Kalkstein'], ['SEIT 2022', 'mit Aufzug']] },
   { id: 'ziffer', name: 'ZIFFERBLÄTTER', short: 'ZIFFERBLATT', anchor: 'dial', layers: ['ziffer'], cam: { r: 52, y: DIAL_Y },
     text: 'Vier Zifferblätter, je 7 m groß, aus 324 Stück Opalglas, nachts von hinten beleuchtet. Seit der Restaurierung wieder in Preußischblau und Gold.',
     data: [['MINUTENZEIGER', '4,2 m · Kupfer'], ['STUNDENZEIGER', '2,7 m · Rotguss']] },
@@ -73,7 +76,7 @@ const ALL = [
     text: "Die Südseite kippt um 10,62° nach hinten, damit der Turm von der Fleet Street aus nicht hinter der Kuppel von St Paul's steht. Ein Stahl-Megaframe trägt ihn, seine Diagonalen treffen sich alle sieben Etagen; Aufzüge und Technik sitzen im gelben Kern auf der Nordseite.",
     data: [['SPITZNAME', 'vom Stadtplaner Peter Rees'], ['UNTEN', 'sieben Etagen hoher offener Platz'], ['NACHBAR', '22 Bishopsgate · ≈ 90 m']] }] : []),
   ...(PLACES.towerbridge ? [{ id: 'towerbridge', name: 'TOWER BRIDGE', short: 'TOWER BRIDGE', anchor: [TB.at[0], 62, TB.at[1]], dur: 18,
-    cam: { c: TB.at, a: TB.view, arc: 0.4, r: 280, h: 40, y: 26 }, live: 'towerbridge',
+    cam: { c: TB.at, a: TB.view, arc: 0.4, r: 280, h: 40, y: 26 }, live: 'towerbridge', prism: TB.box && { ...TB.box, col: 'blue' },
     facts: { title: 'TOWER BRIDGE', sub: 'KLAPP- UND HÄNGEBRÜCKE // JONES · WOLFE BARRY', at: TB.at, where: 'ÜBER DIE THEMSE', strip: 'hours',
       hours: { label: 'AUSSTELLUNG · GLASBODEN', days: [[9.5, 18], [9.5, 18], [9.5, 18], [9.5, 18], [9.5, 18], [9.5, 18], [9.5, 18]], closed: ['12-24', '12-25', '12-26'], src: 'towerbridge.org.uk' },
       rows: [['ERÖFFNET', '30. Juni 1894'], ['TÜRME', '65 m · dazwischen 61 m'], ['STEGE', '≈ 42 m über Hochwasser'], ['KLAPPEN', 'je ≈ 1.070 t · in ≈ 5 min oben'], ['ÖFFNUNGEN', 'über 500 im Jahr']] },
@@ -87,7 +90,7 @@ const ALL = [
     data: [] },
 ];
 // the tour: the tower closed, then once exploded (clockwork and bells), closed again; then out over Westminster and the City
-const ORDER = ['turm', 'ziffer', 'inschrift', 'uhrwerk', 'pendel', 'glocke', 'viertel', 'ayrton', 'dach', 'westminster', 'abbey', 'victoria', 'parlament',
+const ORDER = ['turm', 'ziffer', 'inschrift', 'uhrwerk', 'pendel', 'treppe', 'glocke', 'viertel', 'ayrton', 'dach', 'westminster', 'abbey', 'victoria', 'parlament',
   'bruecke', 'eye', 'ramsay', 'h22', 'bsk', 'academy', 'luckycat', 'rgrhigh', 'terrace', 'leadenhall', 'towerbridge'];
 export const SECTIONS = ORDER.map((id) => ALL.find((x) => x.id === id)).filter(Boolean);
 
@@ -108,6 +111,8 @@ function bishopsgate() {
   const slice = (f0, f1) => clip(clip(top, uMin + f0 * (uMax - uMin), 1), uMin + f1 * (uMax - uMin), -1);
   const mid = ([a, b]) => (a + b) / 2, look = Math.atan2(-B.z, -B.x);   // the camera stands on the Westminster side
   const cam = (y, r = 150, da = 0.25) => ({ c: at, a: look + da, arc: 0.22, r, h: y + 14, y });
+  // for a venue at one end of the crown: the camera stands off that end, looking at it
+  const camAt = (y, P, r = 95, da = 0.3) => { const c = cen(P); return { c, a: Math.atan2(c[1] - mz, c[0] - mx) + da, arc: 0.2, r, h: y + 12, y }; };
   const cen = (P) => [P.reduce((q, p) => q + p[0], 0) / P.length, P.reduce((q, p) => q + p[1], 0) / P.length];   // each label sits on its own venue
   const sec = (o) => { const c = cen(o.prism.pts); return { dur: 13, group: 'bishopsgate', ...o, anchor: [c[0], (o.lv[0] + o.lv[1]) / 2, c[1]], facts: { at, where: 'CITY OF LONDON', ...o.facts } }; };
   return [
@@ -123,7 +128,7 @@ function bishopsgate() {
         rows: [['ERÖFFNET', '27. September 2023'], ['HÖHE', '254 m · The Shard: 244 m'], ['BESUCHER', '280 zugleich · ≈ 45 min'], ['BLICK', '300° · Eintritt frei'], ['RAUMHÖHE', '8,4 m']] },
       text: 'Londons höchste Aussichtsplattform, 254 m über der Straße und frei zugänglich – das war Bedingung für die Baugenehmigung. Darüber, in der gläsernen Krone, beginnen Gordon Ramsays Etagen.',
       data: [['AUFZUG', '8 m/s · 41 s bis hier'], ['DARÜBER', 'Level 59 – 61 · Ramsays Lokale']] }),
-    sec({ id: 'academy', name: 'GORDON RAMSAY ACADEMY', short: 'ACADEMY', lv: LV[59], cam: cam(mid(LV[59]), 120, -0.25), prism: { pts: slice(0.86, 1), y0: LV[59][0], y1: LV[59][1], col: 'red' },
+    sec({ id: 'academy', name: 'GORDON RAMSAY ACADEMY', short: 'ACADEMY', lv: LV[59], cam: camAt(mid(LV[59]), slice(0.86, 1)), prism: { pts: slice(0.86, 1), y0: LV[59][0], y1: LV[59][1], col: 'red' },
       facts: { title: 'RAMSAY ACADEMY', sub: 'KOCHSCHULE // NEBEN BREAD STREET KITCHEN', strip: 'day',
         rows: [['KURSE', 'für 8–10 Gäste · ab 16 Jahren'], ['KLASSIKER', 'Beef Wellington · halber Tag 110 £'], ['LAUT TIME OUT', 'höchste Kochschule Europas'], ['EBENE', 'Nordende der Krone']] },
       text: 'Die Kochschule am Nordende der Krone, neben Bread Street Kitchen: Kurse für acht bis zehn Gäste, vom Beef Wellington bis zum Sushi. Time Out nennt die Etage 58M – die Grafik des Hauses setzt die Academy neben Bread Street Kitchen.',
@@ -139,13 +144,13 @@ function bishopsgate() {
         rows: [['ERÖFFNET', 'Februar 2025'], ['PLÄTZE', '120 · Privatraum 18'], ['MITTAGSMENÜ', '3 Gänge · 35 £'], ['LUCKY CAT BAR', '60 Plätze · japanischer Whisky'], ['KURIOS', '477 Winkekatzen in einer Woche geklaut']] },
       text: "Londons höchstes Restaurant: offene Küche, Sushi-Bar und jeden Abend DJs. Durch die raumhohen Fenster sieht man Tower Bridge, The Shard und St Paul's. Nebenan die Lucky Cat Bar mit der größten Auswahl an japanischem Whisky der Gruppe.",
       data: [['BAR', 'bis 1 Uhr · Do–So bis 3 Uhr'], ['PRIVATRAUM', 'Spanferkel-Menü 185 £ p. P.'], ['BLICK', "Tower Bridge · Shard · St Paul's"]] }),
-    sec({ id: 'rgrhigh', name: 'RESTAURANT GORDON RAMSAY HIGH', short: 'LEVEL 60', lv: LV[60], cam: cam(mid(LV[60]), 120, -0.2), prism: { pts: slice(0.8, 1), y0: LV[60][0], y1: LV[60][1], col: 'teal' },
+    sec({ id: 'rgrhigh', name: 'RESTAURANT GORDON RAMSAY HIGH', short: 'LEVEL 60', lv: LV[60], cam: camAt(mid(LV[60]), slice(0.8, 1), 100, -0.3), prism: { pts: slice(0.8, 1), y0: LV[60][0], y1: LV[60][1], col: 'teal' },
       facts: { title: 'RAMSAY HIGH', sub: 'RESTAURANT GORDON RAMSAY HIGH // LEVEL 60', strip: 'hours',
         hours: { label: 'RESTAURANT GORDON RAMSAY HIGH', days: [null, null, [19, 23], [19, 23], [19, 23], [19, 23], [19, 23]], src: 'Guide Michelin' },
         rows: [['MICHELIN', '1 Stern · seit Februar 2026'], ['PLÄTZE', '12 an der Fenstertheke'], ['KÜCHENCHEF', 'James Goodyear'], ['MENÜ', 'Überraschung · 250 £ p. P.'], ['SITZUNG', 'eine pro Abend · ab 19 Uhr']] },
       text: 'Zwölf Plätze an einer Theke, die nicht zur Küche, sondern zum Fenster schaut. Ein Überraschungsmenü, eine Sitzung pro Abend – und seit Februar 2026 ein Michelin-Stern. Eine Hommage an Ramsays Drei-Sterne-Haus in der Royal Hospital Road.',
       data: [['VORBILD', 'Royal Hospital Road · 3 Sterne'], ['KÜCHE', 'Modern Cuisine (Michelin)']] }),
-    sec({ id: 'terrace', name: 'LUCKY CAT TERRACE', short: 'LEVEL 61', lv: LV[61], cam: cam(mid(LV[61]), 140, 0.6), prism: { pts: slice(0, 0.16), y0: LV[61][0], y1: LV[61][1], col: 'pink' },
+    sec({ id: 'terrace', name: 'LUCKY CAT TERRACE', short: 'LEVEL 61', lv: LV[61], cam: camAt(mid(LV[61]), slice(0, 0.16), 100, 0.3), prism: { pts: slice(0, 0.16), y0: LV[61][0], y1: LV[61][1], col: 'pink' },
       facts: { title: 'LUCKY CAT TERRACE', sub: 'LEVEL 61 // DIE BAR GANZ OBEN', strip: 'day',
         rows: [['EBENE', '61 · Südecke der Krone'], ['HÖHE', '≈ 272 m'], ['ERÖFFNET', '2025'], ['DACH', 'Schiebedach? Quellen uneins'], ['GEBÄUDE', '278 m · 62 Etagen']] },
       text: 'Die oberste Etage: die Terrassenbar von Lucky Cat. Zur Eröffnung war von einem Schiebedach die Rede; nach anderen Berichten kommt man in 22 Bishopsgate nirgends ins Freie.',

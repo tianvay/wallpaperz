@@ -393,6 +393,7 @@ B = collect(DET) + collect(TALL, outside_detail=True)
 seen = set(); B = [b for b in B if not (b['id'] in seen or seen.add(b['id']))]
 # built by hand in city.js: Westminster Abbey with its Chapter House, and the Leadenhall Building (the Cheesegrater)
 HAND = {364313092: 'Westminster Abbey', 363961396: 'Chapter House', 309413981: 'The Leadenhall Building'}
+HAND_ZONE = unary_union([b['g'].buffer(1) for b in B if b['id'] in HAND])
 parts = [b for b in B if b['part']]
 tree = shapely.STRtree([b['rp'] for b in parts])
 print('buildings + parts', len(B), 'parts', len(parts))
@@ -494,7 +495,7 @@ for b in B:
     if EXCLUDE.contains(b['rp']) or (eye is not None and eye.buffer(3).contains(b['rp'])): n_skip += 1; continue
     if river.buffer(-2).contains(b['rp']): n_skip += 1; continue          # boats and barges moored in the river
     if BRIDGE_ZONE.contains(b['rp']): n_skip += 1; continue
-    if b['id'] in HAND: continue
+    if b['id'] in HAND or HAND_ZONE.contains(b['rp']): continue   # their mapped parts too
     if not b['part']:
         # an outline whose parts are mapped is drawn by its parts only
         idx = tree.query(g)
