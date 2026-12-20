@@ -91,6 +91,10 @@ Folders whose name starts with `_` (like `wallpapers\_todos`) are work folders a
   `build.py`.
 - `build.py` holds one function per scene (masks, coordinates, effects). Run `python -I build.py beach` to rebuild one
   scene, or with no argument to rebuild all of them. Debug overlays of the masks go to `tools\_out\`.
+  A scene may add its own scripts (`scripts=[...]`, copied next to `engine.js`). Mocha Neuschwanstein uses this for
+  `tools\neuschwanstein\hud.js`: the exploded view's moving parts, labels, live data and the current weather at the
+  castle (loaded by the page from wttr.in, Open-Meteo as fallback, every 15 minutes). Test parameters: `?focus=n`,
+  `?wx=snow|rain|sleet|thunder|fog|clear`, `?t=ISO&speed=n`.
 - `dials\` holds the sources of the wallpapers that grew out of the smartwatch dials (Pixel Carte, Course du Soleil,
   Planétarium, Wortuhr, Calendrier). `python -I tools\dials\assemble.py` writes them to `wallpapers\uhren\mocha-<name>\index.html` and
   embeds the world land mask; `sh tools/dials/shot.sh <name> out.png "?t=2026-06-21T20:00"` takes a 2560x1440 headless

@@ -1708,18 +1708,100 @@ def laundromat():
                  sizes=[3, 6], ax=[10, 30], ay=[10, 30], alpha=0.45)]))
 
 
+def white_alpha(a):   # a 0..1 mask as white with that alpha (canvas compositing goes by alpha)
+    m = (np.clip(a, 0, 1) * 255).astype(np.uint8)
+    return Image.fromarray(np.dstack([np.full_like(m, 255)] * 3 + [m]), 'RGBA')
+
+
+NEU_PARTS = {   # name -> region of the picture it lies in (x0, y0, x1, y1), and the way it drifts when the view "breathes"
+    'dach': ((800, 0, 1610, 455), (0, -1)),
+    'torbau': ((180, 740, 722, 1200), (-1, 0.15)),
+    'palas': ((740, 300, 1790, 992), None),          # with the north tower; stays put like the rock
+    'fels': ((540, 993, 2160, 1430), None),
+    'ritterhaus': ((1790, 680, 2112, 1030), (0.55, 0)),
+    'viereckturm': ((2112, 480, 2268, 900), (0.8, -0.25)),
+    'kemenate': ([(2238, 740, 2510, 900), (2100, 900, 2510, 1010)], (1, 0)),   # with the slab it stands on
+}
+
+
+def neuschwanstein():
+    # source: ChatGPT exploded view (1672x941), upscaled with upscale.py; every label, line and number is drawn by hud.js
+    src = TODO / 'neuschwanstein.png'
+    dest = ROOT / 'wallpapers' / 'animated' / 'mocha-neuschwanstein'
+
+    def post(bg, scene):
+        L = bg.mean(2)
+        # the plain backdrop: smooth, dark pixels connected to the picture's edge
+        g = sum(nd.gaussian_gradient_magnitude(bg[..., c], 1.5) for c in range(3))
+        lab, _ = nd.label((g < 7) & (L < 70))
+        edge = np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))
+        void = nd.binary_opening(np.isin(lab, edge[edge > 0]), iterations=2)
+        fg = nd.binary_fill_holes(nd.binary_closing(~void, iterations=3))
+        lab, n = nd.label(fg)
+        sizes = nd.sum(fg, lab, range(1, n + 1))
+        fg = np.isin(lab, 1 + np.nonzero(sizes > 400)[0])
+        # a clean plate: the backdrop continued under every part that moves (normalized blur of the backdrop)
+        keep = void & ~nd.binary_dilation(fg, iterations=4)
+        k = keep.astype(float)
+        fill = np.zeros_like(bg)
+        for s in (300, 100, 30):   # coarse to fine: deep inside a large part only the wide blur has any backdrop to go by
+            w = nd.gaussian_filter(k, s)
+            f = np.stack([nd.gaussian_filter(bg[..., c] * k, s) for c in range(3)], 2) / (w[..., None] + 1e-9)
+            t = np.clip(w / 0.05, 0, 1)[..., None] if s < 300 else 1
+            fill = fill * (1 - t) + f * t
+        plate = bg.copy()
+        parts, files, alpha_all = [], {}, np.zeros((H, W))
+        for name, (region, drift) in NEU_PARTS.items():
+            box = np.zeros((H, W), bool)
+            for r in (region if isinstance(region, list) else [region]): box |= rect(*r)
+            m = fg & box
+            if drift:   # a moving part takes everything that is not backdrop with it (dark spire tips, its shadow slab)
+                lab, n = nd.label(~void & box)
+                sizes = nd.sum(lab > 0, lab, range(1, n + 1))
+                m = nd.binary_fill_holes(np.isin(lab, 1 + np.nonzero(sizes > 30)[0]))
+            ys, xs = np.nonzero(m)
+            bx0, by0, bx1, by1 = xs.min() - 4, ys.min() - 4, xs.max() + 5, ys.max() + 5
+            a = np.clip(nd.gaussian_filter(nd.binary_dilation(m, iterations=1).astype(float), 0.8) * 1.4, 0, 1)
+            e = (m & ~nd.binary_erosion(m, iterations=2)).astype(float)
+            e = np.clip(nd.gaussian_filter(e, 0.7) * 1.8, 0, 1)
+            crop = (slice(by0, by1), slice(bx0, bx1))
+            files[f'parts/{name}_edge.png'] = white_alpha(e[crop])
+            p = dict(name=name, x=int(bx0), y=int(by0), w=int(bx1 - bx0), h=int(by1 - by0))
+            if drift:   # a moving part: cut it out and remove it from the plate
+                rgba = np.dstack([bg[crop], a[crop] * 255]).clip(0, 255).astype(np.uint8)
+                files[f'parts/{name}.png'] = Image.fromarray(rgba, 'RGBA')
+                p['drift'] = drift
+                grow = nd.binary_dilation(m, iterations=6)
+                plate[grow] = fill[grow]
+            alpha_all = np.maximum(alpha_all, m)
+            parts.append(p)
+        dest.mkdir(parents=True, exist_ok=True)
+        Image.fromarray(plate.clip(0, 255).astype(np.uint8)).save(dest / 'background.jpg', quality=93)
+        (dest / 'parts').mkdir(exist_ok=True)
+        scene['parts'] = parts
+        files['void.png'] = white_alpha(soft(void & ~nd.binary_dilation(fg, iterations=3), 2))
+        debug(OUT / 'dbg_neuschwanstein_parts.jpg', Image.fromarray(bg.astype(np.uint8)), None, alpha_all, None, void)
+        return files
+
+    return dict(
+        title='Mocha Neuschwanstein', src=src, recolor=V_SOFT, blend=0.3, post=post, scripts=['neuschwanstein/hud.js'],
+        scene=dict(effects=[
+            dict(type='motes', x0=0, x1=2560, y0=0, y1=1440, count=40, colors=['lavender', 'teal', 'overlay2'],
+                 sizes=[2, 4], ax=[20, 60], ay=[20, 60], alpha=0.35)]))
+
+
 def rnd_speed(i):   # a fixed spread of speeds so neighbouring lights never pulse in step
     return round(0.6 + (i * 0.37) % 0.8, 2)
 
 
-SCENES = dict(fjord=fjord, laundromat=laundromat, planes=planes, manor=manor, sanctum=sanctum, market=market, bookshop=bookshop, canal=canal, forge=forge, tearoom=tearoom, airship=airship, city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
+SCENES = dict(neuschwanstein=neuschwanstein, fjord=fjord, laundromat=laundromat, planes=planes, manor=manor, sanctum=sanctum, market=market, bookshop=bookshop, canal=canal, forge=forge, tearoom=tearoom, airship=airship, city=city, mountains=mountains, tranquility=tranquility, beach=beach, street=street, dusk=dusk, citadel=citadel,
               attic=attic, temple=temple, greenhouse=greenhouse, mushrooms=mushrooms, **{'citadel-night': lambda: citadel(night=True)})
 
 INDEX = """<!doctype html>
 <html><head><meta charset="utf-8"><title>{title}</title>
 <style>html,body{{margin:0;height:100%;background:#11111b;overflow:hidden}}canvas{{position:fixed;inset:0;width:100vw;height:100vh;display:block}}</style>
 </head><body><canvas id="gl"></canvas><canvas id="fx"></canvas>
-<script src="scene.js"></script><script src="engine.js"></script></body></html>
+<script src="scene.js"></script><script src="engine.js"></script>{scripts}</body></html>
 """
 
 
@@ -1759,7 +1841,10 @@ def build(name):
         cutout(dest / fname, Image.fromarray(arr.clip(0, 255).astype(np.uint8)), lm, y0, y1)
     (dest / 'scene.js').write_text('window.SCENE = ' + json.dumps(scene, separators=(',', ':')) + ';\n', encoding='utf-8')
     shutil.copy(ENGINE, dest / 'engine.js')
-    (dest / 'index.html').write_text(INDEX.format(title=d['title']), encoding='utf-8')
+    for f in d.get('scripts', []):   # scene-specific scripts (overlays drawn on top of the engine)
+        shutil.copy(Path(__file__).parent / f, dest / Path(f).name)
+    tags = ''.join(f'<script src="{Path(f).name}"></script>' for f in d.get('scripts', []))
+    (dest / 'index.html').write_text(INDEX.format(title=d['title'], scripts=tags), encoding='utf-8')
     (dest / 'project.json').write_text(json.dumps(dict(file='index.html', preview='preview.jpg', title=d['title'], type='web'), indent=2), encoding='utf-8')
     pts = [(e['points'], (255, 255, 0)) for e in d['scene']['effects'] if e['type'] in ('stars',)]
     debug(OUT / f'dbg_{name}.jpg', bg, m.get('r'), m.get('g'), m.get('b'), m.get('a'), pts, d['fg'][0] if 'fg' in d else None)
