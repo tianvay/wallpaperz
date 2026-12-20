@@ -47,5 +47,9 @@ seasons, Advent candles...) must read it **from the system clock every time it d
   (`ripples` with a per-point size cap so rings never cross a bank or a stone).
 - Dark thresholds for cutting objects out can catch the night sky as well; check the sprite atlas over a bright
   colour before trusting it.
+- 3D kit (`kit3d.js`): `?speed=0` divides by zero in the camera path and renders black; freeze with `?speed=0.001&t=72000`
+  (a multiple of 3600, so `?tod=` still holds). `?grab` keeps the canvas readable and exposes `window.__kitFrame(now)` to
+  render frames by hand; `?fx=0` shows the old look for before/after shots. Screen-space AO must be applied before the
+  transparent things are drawn (the kit's scene pass does that), or fog sheets lose to the ground's contours beneath them.
 - The browser pane pauses animation while it is hidden. For a quick check, use a temporary test page that drives
   `requestAnimationFrame` itself, and delete it afterwards.

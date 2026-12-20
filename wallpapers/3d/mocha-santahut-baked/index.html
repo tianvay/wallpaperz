@@ -103,6 +103,7 @@ function terrainColor(x, y, z, up, c, n) {
 
 const W = createWorld({
   seed: 251224, height, keys: KEYS, tod: 0.78, sunAz: 1.9, fov: 64,
+  fx: { pbr: false, shadow: false },     // the light is baked in Blender: keep Lambert and the baked shadows, only tone mapping, MSAA and AO
   terrain: { size: 15000, seg: 420, color: (x, y, z, up, c) => terrainColor(x, y, z, up, c, 0) },
   water: null, path: () => [0, 0], center: new THREE.Vector3(0, 10, 0), hover: [3, 0],
   bloom: { threshold: 0.86, day: 0.16, night: 0.62 },
@@ -398,7 +399,7 @@ const roofY = (z) => RY - Math.abs(z) * KR;
   }
   S.push(box(2 * HX + 6, 2.6, 2.2, 0, RY - 1.6, 0, 'beam'));
   for (const x of [-25, 0, 25]) { S.push(box(2, 2, 2 * HZ, x, WT - 0.6, 0, 'beam')); S.push(box(1.4, RY - WT - 2.5, 1.4, x, (RY + WT) / 2 - 1.6, 0, 'beam')); }
-  S.push(boxAt(HX - 2, KX + 3, KH, KH + 1.8, KZ0 - 3, HZ + 3, 'roofIn'));
+  S.push(boxAt(HX - 1.9, KX + 3, KH, KH + 1.8, KZ0 - 3, HZ + 3, 'roofIn'));   // 1 cm behind the east window's post face (flush, it flickered)
   for (let z = KZ0 + 4; z < HZ - 2; z += 8) S.push(boxAt(HX, KX, KH - 1.4, KH, z, z + 1.4, 'beam'));
 }
 
@@ -429,7 +430,7 @@ const frostTex = (() => {
 const glassMat = new THREE.MeshBasicMaterial({ map: frostTex, transparent: true, depthWrite: false, side: THREE.DoubleSide, color: 0xffffff, opacity: 0.9 });
 function windowAt(o) {
   const { wall, u0, u1, y0, y1 } = o, uc = (u0 + u1) / 2, yc = (y0 + y1) / 2, F = 0.9;
-  S.push(wbox(wall, u0 - F, u0, y0 - F, y1 + F, -2, 2, 'woodDark'), wbox(wall, u1, u1 + F, y0 - F, y1 + F, -2, 2, 'woodDark'));
+  S.push(wbox(wall, u0 - F, u0, y0 - F, y1, -2, 2, 'woodDark'), wbox(wall, u1, u1 + F, y0 - F, y1, -2, 2, 'woodDark'));   // posts stop under the header (their faces were flush with it and flickered)
   S.push(wbox(wall, u0 - F - 0.5, u1 + F + 0.5, y1, y1 + F + 0.3, -2, 2.2, 'woodDark'));
   S.push(wbox(wall, u0 - F - 1, u1 + F + 1, y0 - F, y0, -2.2, 3.6, 'beam'));
   S.push(wbox(wall, u0 - 0.5, u1 + 0.5, y0 - 0.7, y0, -3.4, -2, 'woodDark'), wbox(wall, u0 - 0.4, u1 + 0.4, y0, y0 + 0.9, -3.4, -1.4, 'snow'));
@@ -607,13 +608,13 @@ const CHAIR = { x: -27, z: -20, ry: Math.PI / 4 };
     box(8.4, 11, 2.2, 0, 7.5, -3.3, 'redDeep'), box(6.6, 8, 1.2, 0, 9, -1.9, 'red'),
     tint(new THREE.CylinderGeometry(1.1, 1.1, 8.4, 10).rotateZ(Math.PI / 2).translate(0, 13, -3.3), 'redDeep'),
     box(1.9, 4.2, 8, 4.3, 5.5, 0.1, 'redDeep'), box(1.9, 4.2, 8, -4.3, 5.5, 0.1, 'redDeep'),
-    tint(new THREE.CylinderGeometry(1.15, 1.15, 8, 10).rotateX(Math.PI / 2).translate(4.3, 7.6, 0.1), 'red'),
-    tint(new THREE.CylinderGeometry(1.15, 1.15, 8, 10).rotateX(Math.PI / 2).translate(-4.3, 7.6, 0.1), 'red'),
+    tint(new THREE.CylinderGeometry(1.15, 1.15, 8.2, 10).rotateX(Math.PI / 2).translate(4.3, 7.6, 0.1), 'red'),
+    tint(new THREE.CylinderGeometry(1.15, 1.15, 8.2, 10).rotateX(Math.PI / 2).translate(-4.3, 7.6, 0.1), 'red'),   // arm rolls 1 cm longer than the arms (flush end caps flickered)
     box(5.5, 4.2, 1.4, 0, 7.4, -1.1, 'gold'),
   ];
   for (const sx of [-3.6, 3.6]) for (const sz of [-3.2, 3.2]) p.push(cyl(0.4, 0.3, 0.6, 6, sx, 0.3, sz, 'woodDark'));
   p.push(box(5.4, 0.5, 4.4, 1.2, 13.6, -3.0, 'plaid'), box(5.4, 7, 0.5, 1.2, 10.6, -4.7, 'plaid'), box(5.4, 0.5, 3, 1.2, 4.6, 3.6, 'plaid'), box(5.4, 3.6, 0.5, 1.2, 3.1, 5.0, 'plaid'));
-  for (let i = 0; i < 4; i++) p.push(box(0.35, 7.1, 0.55, -0.6 + i * 1.2, 10.6, -4.7, 'red'), box(0.35, 3.7, 0.55, -0.6 + i * 1.2, 3.1, 5.0, 'red'));
+  for (let i = 0; i < 4; i++) p.push(box(0.35, 7.1, 0.8, -0.6 + i * 1.2, 10.6, -4.7, 'red'), box(0.35, 3.7, 0.8, -0.6 + i * 1.2, 3.1, 5.0, 'red'));   // the stripes stand 1.5 cm proud of the plaid (2.5 mm flickered)
   const hat = [cone(1.25, 3.4, 10, 0, 1.7, 0, 'red'), tint(new THREE.TorusGeometry(1.2, 0.42, 6, 14).rotateX(Math.PI / 2), 'white'), ball(0.5, 0, 3.4, 0, 'white')];
   for (const g of hat) p.push(g.rotateZ(1.05).rotateY(0.5).translate(-4.0, 8.9, 1.8));
   for (const [bx, bz, r] of [[1.6, 7.2, 0.2], [4.2, 6.2, -0.5]]) p.push(put(box(1.4, 3.6, 1.6, 0, 1.8, 0, 'boot'), bx, 0, bz, r), put(box(1.4, 1.1, 2.6, 0, 0.55, 0.6, 'boot'), bx, 0, bz, r), put(box(1.6, 0.6, 1.8, 0, 3.4, 0, 'white'), bx, 0, bz, r));
