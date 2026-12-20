@@ -77,7 +77,7 @@ export function startHud({ state, camera, CITY, SECTIONS, WX, MW }) {
     if (sec.live === 'market') {
       const m = state.market; if (!m) return sec;
       const f = (d) => d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long', timeZone: 'UTC' });
-      return { ...sec, data: [['STATUS', m.on ? 'geöffnet · die Pyramide dreht sich' : 'nicht in der Saison'], ['TERMIN ' + m.y, `${f(m.open)} – ${f(m.close)}`]] };
+      return { ...sec, data: [['STATUS', m.now ? 'geöffnet · die Pyramide dreht sich' : m.on ? 'geschlossen · öffnet wieder' : 'nicht in der Saison'], ...(m.on ? [['HEUTE', m.hours]] : []), ['TERMIN ' + m.y, `${f(m.open)} – ${f(m.close)}`]] };
     }
     return sec;
   }

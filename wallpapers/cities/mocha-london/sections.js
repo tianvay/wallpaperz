@@ -233,13 +233,13 @@ function sights() {
       rows: [['FERTIG', '1994'], ['NUTZER', 'Secret Intelligence Service'], ['SPITZNAMEN', '„Legoland“ · „Babylon“'], ['IM FILM', 'Die Welt ist nicht genug · Skyfall'], ['LAGE', 'am Südufer, Vauxhall Bridge']] },
     text: 'Der Sitz des Auslandsgeheimdiensts: gestufte Terrassen aus hellem Beton und grünem Glas, die zur Themse hin abfallen, hinter Gärten und Wassergräben. In „Die Welt ist nicht genug“ (1999) wird er mit einer Rakete beschossen, in „Skyfall“ (2012) gesprengt – beides nur im Film.',
     data: [] });
-  const venue = (id, col, o) => { if (S[id]) one(id, { ...o, ay: S[id].h + 14, prism: { pts: S[id].pts, y0: 0, y1: S[id].h + 0.5, col }, cam: { c: S[id].at, a: Math.PI / 2 + 0.4, arc: 0.3, r: 170, h: 110, y: S[id].h / 2 } }); };
-  venue('fallow', 'green', { name: 'FALLOW', short: 'FALLOW',
+  const venue = (id, col, o) => { if (S[id]) one(id, { ...o, ay: S[id].h + 14, prism: { pts: S[id].pts, y0: 0, y1: S[id].h + 0.5, col }, cam: { c: S[id].at, a: Math.PI / 2 + 0.4, arc: 0.3, r: 170, h: 110, y: S[id].h / 2, ...(o.cam || {}) } }); };
+  venue('fallow', 'green', { name: 'FALLOW', short: 'FALLOW', cam: { c: [-681.6, -887.9], a: -1.2, arc: 0.2, r: 27, h: 4.5, y: 8 },   // the corner with the restaurant, from the street
     facts: { title: 'FALLOW', sub: "RESTAURANT // ST JAMES'S MARKET", where: 'ST JAMES’S · WESTMINSTER', strip: 'day',
       rows: [['GRÜNDER', 'Will Murray · Jack Croft'], ['HIER SEIT', '2021'], ['IDEE', 'nichts verschwenden'], ['ADRESSE', "2 St James's Market"], ['VON BIG BEN', '≈ 1,1 km']] },
     text: 'Will Murray und Jack Croft kochen nach dem Prinzip, möglichst nichts wegzuwerfen: ganze Tiere, ganze Fische, auch die Teile, die sonst im Abfall landen. Nach einer Zeit in der Heddon Street zogen sie 2021 an den St James’s Market, gleich unterhalb des Piccadilly Circus.',
     data: [] });
-  venue('kawan', 'peach', { name: 'KAWAN', short: 'KAWAN',
+  venue('kawan', 'peach', { name: 'KAWAN', short: 'KAWAN', cam: { a: 2.557, arc: 0.16, r: 15.5, h: 3.4, y: 4.4 },   // from across Macclesfield Street
     facts: { title: 'KAWAN', sub: 'MALAYSISCH // UNCLE ROGER', where: 'CHINATOWN · SOHO', strip: 'day',
       rows: [['VON', 'Nigel Ng · „Uncle Roger“'], ['KÜCHE', 'malaysisch'], ['ERÖFFNET', '2026'], ['ADRESSE', '12 Macclesfield Street'], ['VON BIG BEN', '≈ 1,3 km']] },
     text: '„Kawan“ heißt auf Malaiisch Freund. Das Restaurant des Comedians Nigel Ng, bekannt als Uncle Roger, liegt mitten in Chinatown, ein paar Schritte von der Shaftesbury Avenue.',

@@ -57,6 +57,10 @@ seasons, Advent candles...) must read it **from the system clock every time it d
 ## City wallpapers (`wallpapers\cities\`): the quality standard
 
 The three.js cities (London, Dresden) are built from OpenStreetMap by `tools\osm\<city>.py` and dressed in `city.js`.
+**A new city** (the user just names one, e.g. "Berlin"): follow `tools\osm\NEW_CITY.md` at once (sights, research
+briefs in parallel subagents, map, hand builds, `tools\osm\gentex.py` textures, checks). The first result must already
+be passable.
+
 The Dresden Kreuzkirche is the reference the user called "absolut wunderschön": every new city and every new sight
 starts at that level, never with generic map blocks.
 

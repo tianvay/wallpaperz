@@ -365,6 +365,11 @@ PALACE_ZONE = box(-95, -14, 52, 300)
 VT = None; CT = None
 # the palace's own outline (relation 1567699): every part inside it gets the Gothic dress, not only those in the box
 PAL_OUT = next((to_geom(e) for e in DET if e['type'] == 'relation' and e['id'] == 1567699), None)
+# built by hand in city.js (frame metres): the river front with its 35 bays, the two oriel towers of the centre, the
+# Speaker's and the Lord Chancellor's pavilions, the north and south returns, and Westminster Hall (way 367642704)
+HAND_PAL = unary_union([box(43.0, 42.0, 56.5, 248.6), box(43.0, 11.8, 66.6, 42.6), box(43.0, 247.9, 66.2, 278.6),
+                        box(0.2, 12.6, 54.4, 22.4), box(11.0, 268.6, 54.4, 277.9), box(43.4, 105.6, 56.2, 114.9), box(43.4, 176.1, 56.2, 185.4)]
+                       + [to_geom(e).buffer(0.3) for e in DET if e['type'] == 'way' and e['id'] in (367642704, 367642699, 367642700)])
 for e in DET:
     if e['type'] == 'way' and e['id'] == 367642689: VT = to_geom(e)
     if e['type'] == 'way' and e['id'] == 123557145: CT = to_geom(e)
@@ -401,7 +406,10 @@ seen = set(); B = [b for b in B if not (b['id'] in seen or seen.add(b['id']))]
 # built by hand in city.js: Westminster Abbey with its Chapter House, and the Leadenhall Building (the Cheesegrater)
 HAND = {364313092: 'Westminster Abbey', 363961396: 'Chapter House', 309413981: 'The Leadenhall Building',
         # the White Tower's oak stair (2016) and the Wardrobe Tower's stump, built with the keep
-        369135775: 'White Tower stair', 369136189: 'Wardrobe Tower'}
+        369135775: 'White Tower stair', 369136189: 'Wardrobe Tower',
+        # 22 Bishopsgate (its six mapped parts go to city.js), Fallow's house (2 St James's Market), Kawan's (12 Macclesfield
+        # Street) and its neighbour No. 13
+        717332347: '22 Bishopsgate Tower', 273759180: '2 St James\'s Market', 993439406: '12 Macclesfield Street', 993439410: '13 Macclesfield Street'}
 # and the landmarks of the City and the South Bank, found by a point inside each (lat, lon)
 HAND_LL = {"St Paul's Cathedral": (51.51385, -0.09835), 'The Shard': (51.50450, -0.08650), '30 St Mary Axe': (51.51448, -0.08033),
            '20 Fenchurch Street': (51.51130, -0.08350), 'White Tower': (51.50812, -0.07595), 'Tate Modern': (51.50775, -0.09935),
@@ -569,6 +577,9 @@ for b in B:
     if CT is not None and CT.buffer(4).contains(b['rp']) and (mh >= 24 or b['id'] == 123557145) and b['id'] != 123557145: continue
     wc = tagcol(t.get('building:colour') or t.get('colour'))
     rc = tagcol(t.get('roof:colour'))
+    if in_palace and not in_castle and not in_precinct:
+        g = unary_union([p for p in polys(g.difference(HAND_PAL)) if p.area > 1.5])
+        if g.is_empty: continue
     if in_palace:
         if t.get('building:part') == 'yes' and t.get('roof:colour') == '#ddbb55': rc = mx('yellow', 'peach', 0.35)
         wcol = STONE; rcol = PAL_ROOF if rc is None or (rc.mean() < 200) else STONE
@@ -646,6 +657,7 @@ for pp in palace_parts:
             mxp, mzp = (x0 + x1) / 2 + nx * 1.2, (z0 + z1) / 2 + nz * 1.2
             # an outer face: nothing of the palace as tall stands just in front of it
             q = Point(mxp, mzp)
+            if HAND_PAL.distance(Point((x0 + x1) / 2, (z0 + z1) / 2)) < 1.0: continue   # the cut against the hand-built front
             if any(palace_parts[i]['g'].contains(q) and palace_parts[i]['yw'] > yw - 3 for i in ptree.query(q)): continue
             ry = math.atan2(-uz, ux)
             # parapet: the face carried 1.4 m above the eaves, and its inner face
@@ -788,6 +800,8 @@ if L22:
         L22['outline'] = [[round(x, 2), round(z, 2)] for x, z in orient(up.simplify(0.3), 1.0).exterior.coords][:-1]
         print('22 Bishopsgate level-58 plate', round(up.area), 'm2')
         L22['pts'] = [[round(x, 2), round(z, 2)] for x, z in orient(g.simplify(0.3), 1.0).exterior.coords][:-1]
+        L22['parts'] = [{'id': b['id'], 'h': num(b['t'].get('height')), 'mh': num(b['t'].get('min_height')) or 0,
+                         'pts': [[round(x, 2), round(z, 2)] for x, z in orient(b['g'].simplify(0.2), 1.0).exterior.coords][:-1]} for b in p22]
         L22['shoulder'] = max([num(b['t'].get('height')) or 0 for b in p22 if (num(b['t'].get('height')) or 0) < L22['h'] - 2] or [0])
         print('22 Bishopsgate top part', len(L22['pts']), 'pts, shoulder', L22['shoulder'], 'area', round(g.area))
 print('landmarks', {k: {kk: vv for kk, vv in v.items() if kk != 'pts'} for k, v in LANDMARKS.items()})

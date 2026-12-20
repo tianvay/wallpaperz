@@ -22,3 +22,4 @@ installer/staging/
 # source images waiting for conversion (not part of the repository, see README)
 wallpapers/_todos/*
 !wallpapers/_todos/.gitkeep
+tools/osm/_research/

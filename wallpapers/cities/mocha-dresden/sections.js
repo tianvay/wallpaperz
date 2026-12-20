@@ -67,7 +67,7 @@ one('albertinum', { name: 'ALBERTINUM', short: 'ALBERTINUM', ay: 34, prismH: 28,
     rows: [['ZEUGHAUS', '1559 – 1563'], ['MUSEUM', '1884 – 1887 · nach König Albert'], ['SAMMLUNG', 'Romantik bis Gegenwart'], ['NACH 2002', 'Depot über der Flut'], ['WIEDERERÖFFNET', '2010']] },
   text: 'Das alte Zeughaus wurde unter König Albert zum Museum. Caspar David Friedrich, Otto Dix und Gerhard Richter hängen hier. Nach der Flut von 2002, als die Depots im Keller vollliefen, bekam der Innenhof ein Dach mit einem Archiv darüber – hochwassersicher.',
   data: [] });
-one('augustus', { bridge: 'augustus', name: 'AUGUSTUSBRÜCKE', short: 'AUGUSTUSBRÜCKE', ay: 8, dur: 16, live: 'pegel', cam: { a: 0.8, arc: 0.3, r: 260, h: 25, y: 2 },
+one('augustus', { bridge: 'augustus', name: 'AUGUSTUSBRÜCKE', short: 'AUGUSTUSBRÜCKE', ay: 8, dur: 16, live: 'pegel', cam: { a: 0.3, arc: 0.3, r: 230, h: 22, y: 2 },
   facts: { title: 'AUGUSTUSBRÜCKE', sub: 'SANDSTEINBÖGEN // WILHELM KREIS', where: 'ÜBER DIE ELBE', strip: 'pegel',
     rows: [['ERSTE BRÜCKE', 'um 1275 · Stein'], ['HEUTIGE', '1907 – 1910'], ['BÖGEN', 'neun · Elbsandstein'], ['SANIERT', '2017 – 2022'], ['STRASSENBAHN', 'Linien 4 · 8 · 9']] },
   text: 'An dieser Stelle führt seit dem Mittelalter eine Brücke über die Elbe – eine der ältesten in Mitteleuropa. Wilhelm Kreis ersetzte die barocke Brücke Pöppelmanns durch weniger, weitere Bögen, damit die Schiffe besser durchkamen. Seit der Sanierung gehört sie Straßenbahn, Rad und Fuß.',
@@ -82,9 +82,9 @@ one('kreuzkirche', { name: 'KREUZKIRCHE', short: 'KREUZKIRCHE', ay: 80, prismH: 
     rows: [['KIRCHE', 'Neubau ab 1764 · Weihe 1792'], ['TURM', '92 m'], ['KREUZCHOR', 'seit über 800 Jahren'], ['1945', 'ausgebrannt'], ['INNEN', 'Rauputz seit 1955']] },
   text: 'Die evangelische Hauptkirche der Stadt, Heimat des Dresdner Kreuzchors. Im Siebenjährigen Krieg von preußischen Kanonen zerstört und neu gebaut, 1945 ausgebrannt; innen ließ man den rauen Putz der Notzeit bewusst stehen.',
   data: [] });
-one('striezel', { name: 'STRIEZELMARKT', short: 'STRIEZELMARKT', ay: 18, dur: 16, live: 'market', cam: { a: Math.PI / 2 + 0.5, arc: 0.35, r: 170, h: 60, y: 6 },
+one('striezel', { name: 'STRIEZELMARKT', short: 'STRIEZELMARKT', ay: 18, dur: 16, live: 'market', cam: { a: -2.0, arc: 0.35, r: 160, h: 56, y: 6 },
   facts: { title: 'DRESDNER STRIEZELMARKT', sub: 'WEIHNACHTSMARKT // ALTMARKT', where: 'ALTMARKT', strip: 'market',
-    rows: [['ERSTMALS', '1434'], ['PYRAMIDE', 'Erzgebirgische Stufenpyramide · 14,62 m'], ['STOLLENFEST', 'Samstag vor dem 2. Advent'], ['BUDEN', '≈ 230'], ['NAME', 'vom „Striezel“, dem Stollen']] },
+    rows: [['ERSTMALS', '1434'], ['PYRAMIDE', 'Erzgebirgische Stufenpyramide · 14,62 m'], ['STOLLENFEST', 'Samstag vor dem 2. Advent'], ['STÄNDE', '216 · 2026 der 592. Markt'], ['NAME', 'vom „Striezel“, dem Stollen']] },
   text: 'Einer der ältesten Weihnachtsmärkte Deutschlands. Mitten darin dreht sich die erzgebirgische Stufenpyramide; zum Stollenfest wird ein riesiger Christstollen durch die Altstadt gefahren und angeschnitten. Außerhalb der Adventszeit ist der Altmarkt ein offener Platz.',
   data: [] });
 one('rathaus', { name: 'NEUES RATHAUS', short: 'RATHAUS', ay: 85, dur: 16, cam: { a: Math.PI / 2 - 0.5, arc: 0.35, r: 290, h: 70, y: 78 },
@@ -92,7 +92,7 @@ one('rathaus', { name: 'NEUES RATHAUS', short: 'RATHAUS', ay: 85, dur: 16, cam: 
     rows: [['BAUZEIT', '1905 – 1910'], ['ARCHITEKTEN', 'Karl Roth · Edmund Bräter'], ['TURM', '100,3 m mit Figur'], ['RATHAUSMANN', '5,05 m · Richard Guhr, 1908'], ['AUSSICHT', 'Rundgang in 68 m · 16 Tugenden']] },
   text: 'Auf dem Turm steht der vergoldete Rathausmann und streckt seine Hand segnend über die Stadt. Nach 1945 stand er auf dem ausgebrannten Turm über der Trümmerwüste – ein berühmtes Foto von Richard Peter. Vom Turm aus geht der Blick über die ganze Altstadt.',
   data: [] });
-one('waldschloesschen', { bridge: 'waldschloesschen', name: 'WALDSCHLÖSSCHENBRÜCKE', short: 'WALDSCHLÖSSCHEN', ay: 10, dur: 16, cam: { a: Math.PI + 0.5, arc: 0.3, r: 460, h: 130, y: 0 },
+one('waldschloesschen', { bridge: 'waldschloesschen', name: 'WALDSCHLÖSSCHENBRÜCKE', short: 'WALDSCHLÖSSCHEN', ay: 10, dur: 16, cam: { a: 0.15, arc: 0.3, r: 280, h: 30, y: 6 },
   facts: { title: 'WALDSCHLÖSSCHENBRÜCKE', sub: 'STAHLBOGEN // WELTERBE VERLOREN', where: 'ÜBER DIE ELBWIESEN', strip: 'pegel',
     rows: [['ERÖFFNET', '24. August 2013'], ['LÄNGE', '636 m · Bogen 148 m'], ['BÜRGERENTSCHEID', '2005 · 68 % dafür'], ['WELTERBE', 'am 25. Juni 2009 aberkannt'], ['KOSTEN', '≈ 180 Mio. €']] },
   text: 'Das Dresdner Elbtal stand seit 2004 auf der Welterbeliste der UNESCO. Die Stadt baute die Brücke über die Elbwiesen trotzdem, nach einem Bürgerentscheid – und verlor 2009 den Titel. Es war erst das zweite Mal, dass eine Stätte von der Liste gestrichen wurde.',

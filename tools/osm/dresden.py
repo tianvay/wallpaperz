@@ -185,7 +185,8 @@ for e in DET:
     if e['type'] in ('way', 'relation') and (t.get('leisure') in ('park', 'garden', 'pitch') or t.get('landuse') in ('grass', 'recreation_ground', 'meadow')):
         g = to_geom(e)
         if g is not None: greens.append(g)
-    if e['type'] == 'way' and t.get('amenity') == 'parking' and not t.get('building'):
+    if e['type'] == 'way' and t.get('amenity') == 'parking' and not t.get('building') \
+            and num(t.get('layer'), 0) >= 0 and t.get('parking') not in ('underground', 'multi-storey'):
         g = to_geom(e)
         if g is not None: paving.append(g)
     if e['type'] == 'node' and t.get('natural') == 'tree':
@@ -348,8 +349,9 @@ HAND_LL = {'Frauenkirche': (51.05186, 13.74157), 'Yenidze': (51.05893, 13.72668)
 SITE_ID = {'Semperoper': 242305584, 'Zwinger': 4283218, 'Residenzschloss': 5764, 'Hofkirche': 14879154, 'Kunstakademie': 5761,
            'Neues Rathaus': 5789, 'Kreuzkirche': 1087238064, 'Albertinum': 23059208, 'Langer Gang': 23057817, 'Japanisches Palais': 6169,
            'Kronentor': 192745235, 'Hausmannsturm': 23057821, 'Rathausturm': 23071426, 'Gläserne Manufaktur': 120520646, 'Ständehaus': 5760}
-# map parts replaced by city.js: the Kunstakademie's glass dome (the "Zitronenpresse", built there with its ribs and the Fama)
-HAND_ID = {23059005: 'Zitronenpresse'}
+# map outlines and parts replaced by city.js: the Brühlsche Terrasse's buildings, built by hand with the terrace itself
+# (the Kunstakademie with every part of it, its glass dome, the "Zitronenpresse", and the Sekundogenitur)
+HAND_ID = {23059005: 'Zitronenpresse', 5761: 'Kunstakademie', 23058986: 'Sekundogenitur'}
 def at_point(la, lo, parts=False):
     p = Point(loc(lo, la))
     hit = [b for b in B if b['part'] == parts and b['g'].buffer(1.5).contains(p)]

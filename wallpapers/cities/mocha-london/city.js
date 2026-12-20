@@ -415,7 +415,7 @@ cityMat.onBeforeCompile = (sh) => {
   const SH = (META.landmarks || {})['The Shard'];
   if (SH) { red.position.set(SH.x, (SH.h || 306) + 2, SH.z); WEST.add(red); } else { red.position.set(2630, 308, -420); scene.add(red); }
   live.shardLight = red;
-  // 22 Bishopsgate, the City's tallest tower (278 m, PLP Architecture, 2020). Its body comes from the map; on floors 58–61
+  // 22 Bishopsgate, the City's tallest tower (278 m, PLP Architecture, 2020). Its body is built below; on floors 58–61
   // a glass skin that follows the real outline 0.3 m out shows Gordon Ramsay's restaurants (Lucky Cat, Restaurant
   // Gordon Ramsay High, the bar and the academy): tall panes, slab edges, warm light inside after dark
   const BG = (META.landmarks || {})['22 Bishopsgate Tower'];
@@ -478,96 +478,109 @@ cityMat.onBeforeCompile = (sh) => {
   }
 }
 
-function mulberry(a) { return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-
-// ---------------------------------------------------------------------------------------------- Victoria Tower
-// the palace's south tower, 98.5 m to the base of its flagstaff (Barry, 1843–1860): a square of about 24 m with octagonal
-// turrets at the corners, the Sovereign's Entrance arch at its foot, the tall belfry-like windows of the archive floors
-// above, an openwork parapet, a low iron roof, and the flagstaff on top: the Union Flag flies every day since 2010
+// 22 Bishopsgate's body, built by hand from its six mapped parts (research_b22: PLP, City of London report 16/01150,
+// skyscrapercenter, photos): the spine to 278 m, the ring round it to 260 m, the north tip to 220 m, the south-east block
+// to 212 m, the podium wing; a flush curtain wall of storey-high units (≈ 1.5 × 4.15 m) in clear silver-blue glass with
+// the thin red line at every floor, two floors of dark plant louvres under each step; on Bishopsgate the double-height
+// colonnade of round columns under stacked canopies (8 and 17 m), the glass art box, Beleschenko's coloured canopies, the
+// uplit cornice; red aviation lights on the summit. Faces shared with a taller part are left to the taller one.
 {
-  const V = META.victoriaTower, g = new THREE.Group(); g.position.set(V.x, 0, V.z); WEST.add(g);
-  const b = new Build(), S = Math.min(V.w, V.l), H = 77, h2 = S / 2;
-  PLACES.victoria = new THREE.Vector3(V.x, 60, V.z);
-  b.box(M.stone, S - 1.2, H, S - 1.2, 0, 0, 0);
-  for (const y of [15, 33, 52, 74]) b.box(M.ashlar, S - 0.6, 0.8, S - 0.6, 0, y, 0);           // string courses
-  // the Sovereign's Entrance: a deep pointed arch on the south and west faces
-  const arch = new THREE.Shape(); arch.moveTo(-4, 0); arch.lineTo(-4, 9); arch.quadraticCurveTo(-4, 13.5, 0, 15); arch.quadraticCurveTo(4, 13.5, 4, 9); arch.lineTo(4, 0); arch.closePath();
-  const archG = new THREE.ShapeGeometry(arch, 8);
-  const mould = new THREE.Shape(); mould.moveTo(-5.2, 0); mould.lineTo(-5.2, 9.2); mould.quadraticCurveTo(-5.2, 14.6, 0, 16.4); mould.quadraticCurveTo(5.2, 14.6, 5.2, 9.2); mould.lineTo(5.2, 0); mould.lineTo(4, 0); mould.lineTo(4, 9); mould.quadraticCurveTo(4, 13.5, 0, 15); mould.quadraticCurveTo(-4, 13.5, -4, 9); mould.lineTo(-4, 0); mould.closePath();
-  const mouldG = new THREE.ExtrudeGeometry(mould, { depth: 0.6, bevelEnabled: false, curveSegments: 8 });
-  for (const ry of [0, -Math.PI / 2]) {   // +z face (south) and -x face (west)
-    const a = archG.clone(); a.translate(0, 0, h2 - 0.6 + 0.04); a.rotateY(ry); b.add(M.dark, a);
-    const m = mouldG.clone(); m.translate(0, 0, h2 - 0.6); m.rotateY(ry); b.add(M.ashlar, m);
-  }
-  // the archive floors' tall windows, three per face in two tiers
-  for (let f = 0; f < 4; f++) {
-    const ry = f * Math.PI / 2;
-    for (const [y0, hh] of [[36, 13], [56, 15]]) for (const dx of [-5.2, 0, 5.2]) {
-      const w = new THREE.Shape(); w.moveTo(-1.4, 0); w.lineTo(-1.4, hh - 2.2); w.quadraticCurveTo(-1.4, hh - 0.6, 0, hh); w.quadraticCurveTo(1.4, hh - 0.6, 1.4, hh - 2.2); w.lineTo(1.4, 0); w.closePath();
-      const wg = new THREE.ShapeGeometry(w, 6); wg.translate(dx, y0, h2 - 0.6 + 0.05); wg.rotateY(ry); b.add(M.window, wg);
-      const mullion = new THREE.BoxGeometry(0.2, hh - 1.6, 0.2); mullion.translate(dx, y0 + (hh - 1.6) / 2, h2 - 0.6 + 0.1); mullion.rotateY(ry); b.add(M.ashlar, mullion);
+  const BG = (META.landmarks || {})['22 Bishopsgate Tower'];
+  if (BG && BG.parts) {
+    const glass = towerGlass(mix(P.text, P.sky, 0.25), { mull: 1.5, floor: 4.15, lit: 0.62, fin: 0.03, mullCol: mix(P.text, P.sky, 0.3), stripe: mix(P.red, P.pink, 0.35) });
+    glass.metalness = 0.45; glass.roughness = 0.2;
+    const lv = (() => { const cv = document.createElement('canvas'); cv.width = 64; cv.height = 8; const g = cv.getContext('2d'); g.fillStyle = '#6a7088'; g.fillRect(0, 0, 64, 8); g.fillStyle = '#2c3142'; for (let x = 0; x < 64; x += 8) g.fillRect(x, 0, 4, 8); const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; })();
+    const louvre = new THREE.MeshStandardMaterial({ map: lv, color: 0xffffff, roughness: 0.6, metalness: 0.4 });
+    const roofM = new THREE.MeshStandardMaterial({ color: mix(P.o0, P.s0, 0.5), roughness: 0.8 });
+    const parts = BG.parts.slice().sort((a, b) => b.h - a.h);
+    const onEdge = (P2, x, z) => { for (let i = 0; i < P2.length; i++) { const [ax, az] = P2[i], [bx, bz] = P2[(i + 1) % P2.length], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1; const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)); if (Math.hypot(ax + dx * t - x, az + dz * t - z) < 0.4) return true; } return false; };
+    const inside = (P2, x, z) => { let c = false; for (let i = 0, j = P2.length - 1; i < P2.length; j = i++) { const [xi, zi] = P2[i], [xj, zj] = P2[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
+    const G = { glass: [[], [], []], louvre: [[], [], []] };
+    const quad = (k, a, b2, y0, y1, u0, u1, nx, nz) => {
+      const [pos, uv, nor] = G[k];
+      for (const [p, u, y] of [[a, u0, y0], [b2, u1, y0], [b2, u1, y1], [a, u0, y0], [b2, u1, y1], [a, u0, y1]]) { pos.push(p[0], y, p[1]); uv.push(u, y / (k === 'glass' ? 49.8 : 1)); nor.push(nx, 0, nz); }
+    };
+    const caps = [];
+    for (const [pi, pt] of parts.entries()) {
+      const pts = pt.pts, n = pts.length, cx = pts.reduce((a, q) => a + q[0], 0) / n, cz = pts.reduce((a, q) => a + q[1], 0) / n;
+      let area = 0; for (let i = 0; i < n; i++) { const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % n]; area += ax * bz - bx * az; }
+      const ccw = area > 0;
+      let run = 0;
+      for (let i = 0; i < n; i++) {
+        const a = pts[i], b2 = pts[(i + 1) % n], L = Math.hypot(b2[0] - a[0], b2[1] - a[1]); if (L < 0.2) continue;
+        let nx = (b2[1] - a[1]) / L, nz = -(b2[0] - a[0]) / L; if (!ccw) { nx = -nx; nz = -nz; }
+        const mx = (a[0] + b2[0]) / 2, mz = (a[1] + b2[1]) / 2;
+        // a face shared with a taller part, or standing inside one, is that part's business
+        if (parts.slice(0, pi).some((q) => q.h > pt.h && (onEdge(q.pts, mx, mz) || inside(q.pts, mx + nx * 0.5, mz + nz * 0.5)))) { run += L; continue; }
+        const A = a, B = b2;
+        const top = pt.h, lou = pt.h < 270 && pt.h > 100 ? top - 8.3 : top;
+        // winding: the quad must face out (nx, nz)
+        const cross = (B[0] - A[0]) * nz - (B[1] - A[1]) * nx;
+        const [p0, p1] = cross > 0 ? [A, B] : [B, A];
+        const [u0, u1] = cross > 0 ? [run / 45, (run + L) / 45] : [(run + L) / 45, run / 45];
+        quad('glass', p0, p1, pt.mh, lou, u0, u1, nx, nz);
+        if (lou < top) quad('louvre', p0, p1, lou, top, u0 * 45 / 1.2, u1 * 45 / 1.2, nx, nz);
+        run += L;
+      }
+      const sh = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
+      const cg = new THREE.ShapeGeometry(sh); cg.rotateX(-Math.PI / 2); cg.translate(0, pt.h, 0); caps.push(cg);
     }
+    for (const [k, mat] of [['glass', glass], ['louvre', louvre]]) {
+      const [pos, uv, nor] = G[k]; if (!pos.length) continue;
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; WEST.add(m);
+    }
+    const cm = new THREE.Mesh(mergeGeometries(caps.map((g) => strip(g))), roofM); cm.receiveShadow = true; WEST.add(cm);
+    // the open glass frame on the summit: the skin runs on 7 m above the roof of the spine as a screen of glass fins on a
+    // steel frame, open to the sky (b2203, b2204)
+    { const sp = parts.find((q) => q.h > 270), fb = new Build(), H0 = sp.h, H1 = sp.h + 7;
+      const scr = new THREE.MeshStandardMaterial({ color: mix(P.text, P.sky, 0.3), roughness: 0.15, metalness: 0.5, transparent: true, opacity: 0.45, side: THREE.DoubleSide, emissive: mix(P.yellow, P.text, 0.6), emissiveIntensity: 0 });
+      scr.userData.k = 0.25; live.windowMats.push(scr);
+      const n = sp.pts.length;
+      for (let i = 0; i < n; i++) { const [ax, az] = sp.pts[i], [bx, bz] = sp.pts[(i + 1) % n], L = Math.hypot(bx - ax, bz - az), ry = Math.atan2(-(bz - az), bx - ax);
+        fb.box(M.steel, 0.5, H1 - H0, 0.5, ax, H0, az);
+        const pg = new THREE.PlaneGeometry(L, H1 - H0 - 0.6); pg.translate(L / 2, (H1 - H0) / 2, 0); pg.rotateY(ry); pg.translate(ax, H0, az); fb.add(scr, pg);
+        const rim = new THREE.BoxGeometry(L, 0.6, 0.5); rim.translate(L / 2, 0.3, 0); rim.rotateY(ry); rim.translate(ax, H1 - 0.6, az); fb.add(M.steel, rim);
+        for (let t = 3; t < L - 1; t += 3) fb.box(M.steel, 0.15, H1 - H0, 0.15, ax + (bx - ax) * t / L, H0, az + (bz - az) * t / L); }
+      fb.done(WEST); }
+    // the base on Bishopsgate (the faces looking west): round columns of the double-height colonnade, canopies at 8 and
+    // 17 m, the uplit cornice over them, the glass art box, the coloured glass canopies over the doors
+    const b = new Build(), ring = parts.find((q) => q.h > 255 && q.h < 270 && q.mh === 0) || parts[1];
+    const conc = boxMat({ color: mix(P.text, P.o2, 0.3), rough: 0.8 });
+    const cornice = boxMat({ color: mix(P.text, P.peach, 0.15), rough: 0.7 }); live.flood.push([cornice, 0.9]);
+    const colours = [P.blue, P.yellow, P.peach, P.red, P.green].map((c) => new THREE.MeshStandardMaterial({ color: c, transparent: true, opacity: 0.75, emissive: c, emissiveIntensity: 0, roughness: 0.2 }));
+    for (const m of colours) { m.userData.k = 0.5; live.windowMats.push(m); }
+    let ci = 0;
+    for (const pt of [ring, parts.find((q) => q.h === 278)]) {
+      const pts = pt.pts, n = pts.length;
+      let area = 0; for (let i = 0; i < n; i++) { const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % n]; area += ax * bz - bx * az; }
+      for (let i = 0; i < n; i++) {
+        const a = pts[i], c = pts[(i + 1) % n], L = Math.hypot(c[0] - a[0], c[1] - a[1]); if (L < 6) continue;
+        let nx = (c[1] - a[1]) / L, nz = -(c[0] - a[0]) / L; if (area < 0) { nx = -nx; nz = -nz; }
+        if (nx > -0.55) continue;   // Bishopsgate lies to the west
+        const ry = Math.atan2(nx, nz), ux = (c[0] - a[0]) / L, uz = (c[1] - a[1]) / L;
+        for (let s = 2.5; s < L - 1; s += 7.5) b.cyl(conc, 0.62, 0.62, 16.6, a[0] + ux * s + nx * 3.2, 0, a[1] + uz * s + nz * 3.2, 14);
+        for (const [y, dpt, th] of [[8.0, 4.6, 0.6], [17.0, 6.0, 0.9]]) { const g = new THREE.BoxGeometry(L, th, dpt); g.translate(0, th / 2, dpt / 2); g.rotateY(ry - Math.PI / 2 + Math.PI / 2); b.add(y > 10 ? cornice : conc, g, (a[0] + c[0]) / 2, y, (a[1] + c[1]) / 2, 0); }
+        if (L > 15 && ci < 3) {
+          // the art box: a black-framed glass box from the first floor to the third, and coloured canopy panes by the door
+          const g = new THREE.BoxGeometry(10, 8, 3.4); g.translate(0, 4, 1.7); g.rotateY(ry); b.add(M.window, g, (a[0] + c[0]) / 2, 8.6, (a[1] + c[1]) / 2);
+          for (let k = 0; k < 6; k++) { const pg = new THREE.BoxGeometry(1.5, 0.05, 2.4); pg.translate(-4.5 + k * 1.6, 0, 1.4); pg.rotateY(ry); b.add(colours[k % 5], pg, a[0] + ux * (L * 0.25) , 4.6, a[1] + uz * (L * 0.25)); }
+          ci++;
+        }
+      }
+    }
+    b.done(WEST);
+    // red aviation lights on the summit corners and the shoulders
+    const red = new THREE.MeshBasicMaterial({ color: P.red, transparent: true, opacity: 0.0 });
+    for (const pt of parts.filter((q) => q.h > 200)) {
+      const pts = pt.pts; const step = Math.max(1, Math.floor(pts.length / 4));
+      for (let i = 0; i < pts.length; i += step) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.6, 6, 4), red); m.position.set(pts[i][0], pt.h + 0.8, pts[i][1]); WEST.add(m); }
+    }
+    live.b22red = red;
   }
-  // octagonal corner turrets, carried above the parapet and capped with pinnacles
-  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-    const x = sx * (h2 - 1.6), z = sz * (h2 - 1.6);
-    b.cyl(M.stone, 2.6, 2.6, 90, x, 0, z, 8);
-    b.cyl(M.ashlar, 2.9, 2.9, 1, x, 89.5, z, 8);
-    const c = new THREE.ConeGeometry(2.4, 8, 8); c.translate(0, 94.5, 0); b.add(M.stone, c, x, 0, z);
-    b.add(M.gold, new THREE.SphereGeometry(0.45, 8, 6), x, 98.8, z);
-  }
-  // the openwork parapet with small pinnacles between the turrets
-  for (let f = 0; f < 4; f++) {
-    const ry = f * Math.PI / 2;
-    const par = new THREE.BoxGeometry(S - 6, 2.4, 0.7); par.translate(0, H + 1.2, h2 - 0.9); par.rotateY(ry); b.add(M.ashlar, par);
-    for (let k = -3; k <= 3; k++) { const pn = new THREE.ConeGeometry(0.45, 3.2, 4); pn.translate(k * 2.6, H + 4, h2 - 0.9); pn.rotateY(ry); b.add(M.ashlar, pn); }
-  }
-  // the low iron roof and the flagstaff
-  const roofG = new THREE.ConeGeometry((S - 3) / Math.SQRT2, 9, 4); roofG.rotateY(Math.PI / 4); roofG.translate(0, H + 4.5, 0); b.add(M.roof, roofG);
-  b.cyl(M.iron, 0.55, 0.22, 34, 0, H + 8, 0, 8);
-  b.add(M.gold, new THREE.SphereGeometry(0.6, 8, 6), 0, H + 42.4, 0);
-  b.done(g);
-  // the Union Flag (11 × 5.5 m), waving
-  const cv = document.createElement('canvas'); cv.width = 240; cv.height = 120; const x2 = cv.getContext('2d');
-  const blue = '#' + mix(P.blue, P.base, 0.55).getHexString(), redC = '#' + mix(P.red, P.maroon, 0.3).getHexString(), whiteC = '#' + P.text.getHexString();
-  x2.fillStyle = blue; x2.fillRect(0, 0, 240, 120);
-  x2.strokeStyle = whiteC; x2.lineWidth = 24; x2.beginPath(); x2.moveTo(0, 0); x2.lineTo(240, 120); x2.moveTo(240, 0); x2.lineTo(0, 120); x2.stroke();
-  x2.strokeStyle = redC; x2.lineWidth = 8; x2.beginPath(); x2.moveTo(0, 0); x2.lineTo(240, 120); x2.moveTo(240, 0); x2.lineTo(0, 120); x2.stroke();
-  x2.fillStyle = whiteC; x2.fillRect(100, 0, 40, 120); x2.fillRect(0, 40, 240, 40);
-  x2.fillStyle = redC; x2.fillRect(108, 0, 24, 120); x2.fillRect(0, 48, 240, 24);
-  const ft = new THREE.CanvasTexture(cv); ft.colorSpace = THREE.SRGBColorSpace;
-  const fg = new THREE.PlaneGeometry(11, 5.5, 24, 6); fg.translate(5.5, 0, 0);
-  const flag = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ map: ft, side: THREE.DoubleSide, roughness: 0.8 }));
-  flag.position.set(0.3, H + 38.6, 0); flag.castShadow = true; g.add(flag);
-  live.flag = { mesh: flag, base: Float32Array.from(fg.attributes.position.array) };
 }
 
-// ---------------------------------------------------------------------------------------------- the Central Tower
-// the octagon over the Central Lobby, Barry's ventilation tower: a lantern of tall traceried windows and a stone spire, 91 m
-{
-  const C = META.centralTower, b = new Build(), R = 8.2, y0 = 24.5;
-  PLACES.central = new THREE.Vector3(C.x, 60, C.z);
-  b.cyl(M.stone, R, R, 34, C.x, y0, C.z, 8, Math.PI / 8);
-  b.cyl(M.ashlar, R + 0.5, R + 0.5, 1.0, C.x, y0 + 34, C.z, 8, Math.PI / 8);
-  for (let f = 0; f < 8; f++) {   // a tall window in each face
-    const a = f * Math.PI / 4, ap = R * Math.cos(Math.PI / 8) + 0.04;
-    const w = new THREE.Shape(); w.moveTo(-1.5, 0); w.lineTo(-1.5, 14); w.quadraticCurveTo(-1.5, 16.4, 0, 17.4); w.quadraticCurveTo(1.5, 16.4, 1.5, 14); w.lineTo(1.5, 0); w.closePath();
-    const wg = new THREE.ShapeGeometry(w, 6); wg.translate(0, y0 + 10, ap); wg.rotateY(a); wg.translate(C.x, 0, C.z); b.add(M.window, wg);
-    const mu = new THREE.BoxGeometry(0.18, 16, 0.2); mu.translate(0, y0 + 18, ap + 0.06); mu.rotateY(a); mu.translate(C.x, 0, C.z); b.add(M.ashlar, mu);
-    // pinnacles at the corners of the octagon
-    const ca = a + Math.PI / 8, cx = C.x + Math.sin(ca) * (R + 0.2), cz = C.z + Math.cos(ca) * (R + 0.2);
-    b.cyl(M.ashlar, 0.6, 0.6, 6, cx, y0 + 31, cz, 6);
-    const pn = new THREE.ConeGeometry(0.7, 6, 6); pn.translate(0, y0 + 40, 0); b.add(M.ashlar, pn, cx, 0, cz);
-  }
-  // the spire with crockets up its ribs and a gilt finial
-  const sp = new THREE.CylinderGeometry(0.25, R * 0.78, 32, 8); sp.rotateY(Math.PI / 8); sp.translate(0, y0 + 35 + 16, 0); b.add(M.stone, sp, C.x, 0, C.z);
-  for (let f = 0; f < 8; f++) for (let k = 1; k < 7; k++) {
-    const t = k / 7, rr = R * 0.78 * (1 - t) + 0.25 * t, a = f * Math.PI / 4 + Math.PI / 8;
-    b.add(M.ashlar, new THREE.ConeGeometry(0.35, 1.0, 4), C.x + Math.sin(a) * rr, y0 + 35 + 32 * t, C.z + Math.cos(a) * rr);
-  }
-  b.add(M.gold, new THREE.SphereGeometry(0.5, 8, 6), C.x, y0 + 35 + 32.4, C.z);
-  b.done(WEST);
-}
+function mulberry(a) { return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 // ---------------------------------------------------------------------------------------------- shared for the landmarks
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -594,13 +607,14 @@ function pyramidRoof(b, mat, x, y, z, w, d, h) { const c = new THREE.ConeGeometr
 // at night the office floors glow evenly (brighter under the ceiling), whole office blocks of 6–12 m left dark here and
 // there. Far off the grid fades to its mean instead of shimmering. opts: { mull, floor, mullCol, lit (share of offices on) }
 function towerGlass(col, opts = {}) {
-  const { mull = 1.5, floor = 4.2, lit = 0.8, mullCol = mix(P.text, P.o2, 0.3), fin = 0.07, hfin = 0 } = opts;   // fin: the mullions' share of a bay (vertical louvres: wide); hfin: horizontal brise-soleil blades per metre
+  const { mull = 1.5, floor = 4.2, lit = 0.6, mullCol = mix(P.text, P.o2, 0.3), fin = 0.07, hfin = 0, stripe = null, detail = null, dSize = [6, 8.3] } = opts;   // detail: a generated facade texture laid over the grid, dSize metres a tile   // stripe: a thin coloured line on every floor line   // fin: the mullions' share of a bay (vertical louvres: wide); hfin: horizontal brise-soleil blades per metre
   const m = new THREE.MeshStandardMaterial({ color: col, roughness: 0.18, metalness: 0.6 });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.night = cityU.night; sh.uniforms.mullCol = { value: mullCol };
+    if (detail) { detail.wrapS = detail.wrapT = THREE.RepeatWrapping; sh.uniforms.detailMap = { value: detail }; }
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW2; varying vec3 vN2;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW2 = (modelMatrix * vec4(position, 1.0)).xyz; vN2 = normalize(mat3(modelMatrix) * normal);');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW2; varying vec3 vN2; uniform float night; uniform vec3 mullCol;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW2; varying vec3 vN2; uniform float night; uniform vec3 mullCol;' + (detail ? '\nuniform sampler2D detailMap;' : ''))
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       { float side = step(abs(vN2.y), 0.7);
         vec2 g = vec2(abs(vN2.x) > abs(vN2.z) ? vW2.z : vW2.x, vW2.y) / vec2(${mull.toFixed(2)}, ${floor.toFixed(2)});
@@ -610,15 +624,493 @@ function towerGlass(col, opts = {}) {
         float slab = mix(sp, smoothstep(0.0, fw.y, f.y) * (1.0 - smoothstep(sp - fw.y, sp, f.y)), aa.y);
         float mu = mix(${fin.toFixed(2)}, 1.0 - smoothstep(${(fin / 2).toFixed(3)}, ${(fin / 2).toFixed(3)} + 0.03 + fw.x, min(f.x, 1.0 - f.x)), aa.x);
         ${hfin ? `{ float hb = vW2.y * ${hfin.toFixed(2)}, hw = fwidth(hb); float bl = mix(0.3, 1.0 - smoothstep(0.0, 0.3 + hw, abs(fract(hb) - 0.5) * 2.0 - 0.4), clamp(1.0 - hw * 2.0, 0.0, 1.0)); mu = max(mu, bl * 0.8); }` : ''}
+        ${detail ? `{ vec3 dt = texture2D(detailMap, vec2(abs(vN2.x) > abs(vN2.z) ? vW2.z : vW2.x, vW2.y) / vec2(${dSize[0].toFixed(2)}, ${dSize[1].toFixed(2)})).rgb; diffuseColor.rgb *= mix(vec3(1.0), dt * 1.8, 0.6 * side); }` : ''}
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.45, slab * side);
+        ${stripe ? `{ float st = (1.0 - smoothstep(0.0, fw.y * 1.2 + 0.008, abs(f.y - sp - 0.01))) * aa.y; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${stripe.r.toFixed(3)}, ${stripe.g.toFixed(3)}, ${stripe.b.toFixed(3)}), st * 0.9 * side); }` : ''}
         diffuseColor.rgb = mix(diffuseColor.rgb, mullCol, mu * ${fin > 0.2 ? '0.85' : '0.55'} * side);
         // the offices: blocks of 4–8 mullion bays per floor, most of them lit
-        float blk = floor(id.x / (2.0 + 3.0 * step(0.5, fract(id.y * 0.37)))), h = fract(sin(dot(vec2(blk, id.y), vec2(12.9898, 78.233))) * 43758.5453);
-        float on = mix(${lit.toFixed(2)}, mix(0.15, 1.0, step(1.0 - ${lit.toFixed(2)}, h)), aa.y) * (0.8 + 0.25 * fract(h * 7.3));
+        float blk = floor(id.x / (4.0 + 4.0 * step(0.5, fract(id.y * 0.37)))), h = fract(sin(dot(vec2(blk, id.y), vec2(12.9898, 78.233))) * 43758.5453);
+        float on = mix(${lit.toFixed(2)} * 0.6, mix(0.16, 1.0, step(1.0 - ${lit.toFixed(2)}, h)), aa.y) * (0.8 + 0.25 * fract(h * 7.3));
         float ceil_ = mix(0.75, 0.55 + 0.6 * smoothstep(sp, 1.0, f.y), aa.y);
-        totalEmissiveRadiance += vec3(1.0, 0.9, 0.74) * on * ceil_ * (1.0 - slab) * (1.0 - mu * 0.8) * night * 0.26 * side; }`);
+        totalEmissiveRadiance += vec3(1.0, 0.84, 0.62) * on * ceil_ * (1.0 - slab) * (1.0 - mu * 0.8) * night * 0.38 * side;
+        diffuseColor.rgb *= 1.0 - 0.6 * night * side; }`);   // after dark the glass goes dark and the offices light it
   };
+  // each set of options compiles its own program (three.js would otherwise share the first one: same function source)
+  const key = 'tg' + JSON.stringify([mull, floor, lit, fin, hfin, mullCol.getHex(), stripe && stripe.getHex(), detail && detail.uuid, dSize]);
+  m.customProgramCacheKey = () => key;
   return m;
+}
+
+// ---------------------------------------------------------------------------------------------- the Palace of Westminster
+// Barry and Pugin, 1840–1870, built by hand from research_palace (Wikipedia, Historic England 1226284, Thornbury's Old
+// and New London 1878, OpenStreetMap's parts, photos). The map keeps the inner ranges round the courts; built here are
+// what one sees: the river front of 35 bays (hexagonal buttresses with statues and crocketed pinnacles, a four-light
+// window per storey, the sovereigns' arms in the bands between, a pierced parapet with an angel's niche over each bay,
+// the steep cast-iron roofs with their cresting, flèches and chimneys), the two oriel towers of the centre, the Speaker's
+// (north) and the Lord Chancellor's (south) pavilions 11 m forward with their corner turrets, the north and south
+// returns, Westminster Hall (1097, Herland's roof of 1393) with its twin-towered north gable, the Victoria Tower and the
+// Central Tower. All in the Westminster frame: x towards the river, z south; the river front stands at x = 54.4.
+const winTex = (tr, emit) => {
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 256; const g = cv.getContext('2d');
+  g.fillStyle = emit ? '#000' : '#c9b08c'; g.fillRect(0, 0, 128, 256);
+  const lw = 128 / 4, rows = tr + 1, rh = 256 / rows;
+  for (let i = 0; i < 4; i++) for (let r = 0; r < rows; r++) {
+    const x = i * lw + 4, y = r * rh + 5, w = lw - 8, h = rh - 9;
+    g.fillStyle = emit ? `rgba(255,${200 + (r * 13 + i * 7) % 40},${130 + (i * 23) % 50},1)` : (r === 0 ? '#46506e' : '#525d7e');
+    g.beginPath(); g.moveTo(x, y + h); g.lineTo(x, y + 6); g.quadraticCurveTo(x, y, x + w / 2, y); g.quadraticCurveTo(x + w, y, x + w, y + 6); g.lineTo(x + w, y + h); g.closePath(); g.fill();
+    if (!emit) { g.strokeStyle = 'rgba(160,170,200,0.35)'; g.lineWidth = 1; for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(x, y + h * k / 4); g.lineTo(x + w, y + h * k / 4); g.stroke(); } }
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+};
+const winMats = {};
+const winMat = (tr, on) => {
+  const key = tr + (on ? 'a' : 'b');
+  if (!winMats[key]) {
+    const m = new THREE.MeshStandardMaterial({ map: winTex(tr, false), emissiveMap: winTex(tr, true), emissive: mix(P.yellow, P.peach, 0.4), emissiveIntensity: 0, roughness: 0.35, metalness: 0.2 });
+    m.userData.k = on ? 0.95 : 0.03; live.windowMats.push(m); winMats[key] = m;
+  }
+  return winMats[key];
+};
+// the pierced parapet: quatrefoils in squares, cut out of a band; the cresting on the iron ridges: fleurs on a rail
+const cut = (draw, w, h) => { const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d'); draw(g); const t = new THREE.CanvasTexture(cv); t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
+const parTex = cut((g) => {
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 64); g.globalCompositeOperation = 'destination-out';
+  for (const cx of [32, 96]) { for (const [dx, dy] of [[-9, 0], [9, 0], [0, -9], [0, 9]]) { g.beginPath(); g.arc(cx + dx, 34 + dy, 9.5, 0, 7); g.fill(); } }
+}, 128, 64);
+const parM = new THREE.MeshStandardMaterial({ color: mix(P.text, P.rose, 0.45).lerp(P.yellow, 0.1), alphaMap: parTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85 });
+parM.onBeforeCompile = (sh) => { sh.uniforms.night = cityU.night; sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float night;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * night * 0.3;'); };
+const crestTex = cut((g) => {
+  g.fillStyle = '#fff'; g.fillRect(0, 54, 64, 10);
+  for (const cx of [16, 48]) { g.fillRect(cx - 2, 18, 4, 40); g.beginPath(); g.arc(cx, 16, 7, 0, 7); g.fill(); g.beginPath(); g.arc(cx - 8, 30, 5, 0, 7); g.arc(cx + 8, 30, 5, 0, 7); g.fill(); }
+  g.fillRect(0, 40, 64, 3);
+}, 64, 64);
+const crestM = new THREE.MeshStandardMaterial({ color: mix(P.crust, P.blue, 0.25), alphaMap: crestTex, alphaTest: 0.5, side: THREE.DoubleSide, metalness: 0.6, roughness: 0.45 });
+// plain lancets (their shapes carry no 0..1 UVs): dark glass, softly lit after dark
+const glowWinM = new THREE.MeshStandardMaterial({ color: mix(P.crust, P.blue, 0.2), roughness: 0.35, metalness: 0.2, emissive: mix(P.yellow, P.peach, 0.45), emissiveIntensity: 0 });
+glowWinM.userData.k = 0.45; live.windowMats.push(glowWinM);
+const winMat2 = () => glowWinM;
+const vParM = parM;
+{
+  const stoneCol = mix(P.text, P.rose, 0.45).lerp(P.yellow, 0.1);
+  const PS = boxMat({ map: tex('pal_stone'), tile: [5.6, 6.2], color: stoneCol, bump: 0.05 });          // panelled walls
+  const PA = boxMat({ map: tex('ashlar'), tile: [3.2, 3.2], color: stoneCol.clone().multiplyScalar(1.03), bump: 0.03 });   // mouldings, pinnacles
+  const PR = boxMat({ map: tex('pal_roof'), tile: [3.6, 3.6], color: mix(P.text, P.blue, 0.3).lerp(P.o2, 0.25), rough: 0.5, metal: 0.3, bump: 0.03 });
+  const lead = boxMat({ map: tex('stp_lead'), tile: [3.0, 3.0], color: mix(P.text, P.o1, 0.45), rough: 0.6, metal: 0.25, bump: 0.02 });
+  const statueM = boxMat({ map: tex('ashlar'), tile: [1.5, 1.5], color: stoneCol.clone().multiplyScalar(0.85), bump: 0.02 });
+  live.flood.push([PS, 0.34], [PA, 0.34], [statueM, 0.3]);
+  // four-light windows (cusped heads, stone mullions, transoms) on a canvas; a few lit after dark
+  const bandPlane = (mat, L, h, rep) => { const g = new THREE.PlaneGeometry(L, h); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * rep); g.translate(L / 2, h / 2, 0); return g; };
+
+  const b = new Build();
+  const rng = makeRng(77);
+  // a face: x along it from 0 to L, y up, z out of the wall (0 = the wall's plane); placed at o = [x, z], turned by ry
+  // (ry = PI/2: the face looks to +x and runs towards -z). opts: but (buttress positions; their ends are the corners),
+  // rows ([sill, height, transoms]), H (cornice), pin (pinnacle tops), skip (x ranges without bays: the oriels)
+  function face(o, ry, L, opts) {
+    const { rows = [[1.5, 2.3, 0], [6.0, 4.4, 2], [12.8, 3.6, 1]], H = 21, pin = 28.2, bands = [4.9, 11.4, 17.3], niches = true, turretEnds = false } = opts;
+    let but = opts.but; if (!but) { const n = Math.max(1, Math.round(L / (opts.bay || 5.6))); but = []; for (let i = 0; i <= n; i++) but.push(L * i / n); }
+    const put = (mat, g, x, y, z) => { g.translate(x, y, z); b.add(mat, g, o[0], 0, o[1], ry); };
+    const box = (mat, w, h, d, x, y, z) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(0, h / 2, 0); put(mat, g, x, y, z); };
+    // plinth, string courses, the cornice
+    box(PA, L, 1.1, 0.5, L / 2, 0, 0.2);
+    for (const y of bands) box(PA, L, 0.28, 0.32, L / 2, y, 0.14);
+    box(PA, L, 0.55, 0.5, L / 2, H - 0.55, 0.2);
+    // the pierced parapet with its coping, both faces
+    const pg = bandPlane(parM, L, 1.45, L / 2.8); put(parM, pg, 0, H, 0.05);
+    box(PA, L, 0.25, 0.55, L / 2, H + 1.45, 0.05);
+    for (let i = 0; i + 1 < but.length; i++) {
+      const u0 = but[i], u1 = but[i + 1], w = u1 - u0, c = (u0 + u1) / 2;
+      if (opts.skip && opts.skip.some(([a, z]) => c > a && c < z)) continue;
+      if (w < 2.2) continue;
+      const ww = Math.min(2.3, w * 0.42);
+      for (const [sill, h, tr] of rows) {
+        const lit = rng() < 0.22;
+        const wg = new THREE.PlaneGeometry(ww, h); wg.translate(0, h / 2, 0); put(winMat(tr, lit), wg, c, sill, 0.02);
+        // reveal, mullions, transoms, hood mould with its drops
+        box(PA, 0.16, h, 0.3, c - ww / 2 - 0.08, sill, 0.12); box(PA, 0.16, h, 0.3, c + ww / 2 + 0.08, sill, 0.12);
+        box(PA, ww + 0.32, 0.16, 0.34, c, sill - 0.16, 0.14);
+        for (let k = 1; k < 4; k++) box(PA, 0.09, h, 0.12, c - ww / 2 + ww * k / 4, sill, 0.07);
+        for (let k = 1; k <= tr; k++) box(PA, ww, 0.1, 0.12, c, sill + h * k / (tr + 1), 0.07);
+        box(PA, ww + 0.7, 0.2, 0.36, c, sill + h + 0.12, 0.16);
+        box(PA, 0.16, 0.5, 0.3, c - ww / 2 - 0.27, sill + h - 0.3, 0.16); box(PA, 0.16, 0.5, 0.3, c + ww / 2 + 0.27, sill + h - 0.3, 0.16);
+      }
+      // the sovereigns' arms in the band over the principal floor: three shields, the middle one gilt
+      for (const [k, y] of [[0, bands[1] - 0.1], [1, bands[2] - 1.0]]) for (let s = -1; s <= 1; s++) {
+        const g = new THREE.CylinderGeometry(0.34, 0.34, 0.12, 6); g.rotateX(Math.PI / 2); put(s || k ? PA : M.gold, g, c + s * 0.95, y + 0.55, 0.12);
+      }
+      // the angel's niche over the bay: a small gabled tabernacle rising through the parapet, a gilt shield in it
+      if (niches) {
+        box(PA, 0.95, 1.9, 0.45, c, H + 0.2, 0.18);
+        const gb = new THREE.ConeGeometry(0.7, 1.1, 4); gb.rotateY(Math.PI / 4); gb.scale(1, 1, 0.5); gb.translate(0, 0.55, 0); put(PA, gb, c, H + 2.1, 0.18);
+        const sh = new THREE.BoxGeometry(0.34, 0.42, 0.06); put(M.gold, sh, c, H + 1.0, 0.43);
+        for (const s of [-1, 1]) { const cn = new THREE.ConeGeometry(0.12, 0.9, 4); put(PA, cn, c + s * 0.62, H + 2.1, 0.12); }
+      }
+    }
+    // the buttresses: hexagonal shafts with statues in niches, crocketed pinnacles above the parapet
+    for (let i = 0; i < but.length; i++) {
+      const u = but[i], end = i === 0 || i === but.length - 1;
+      if (end && turretEnds) continue;
+      const r = end ? 0.85 : 0.58, top = H + 1.7;
+      const sg = new THREE.CylinderGeometry(r, r, top, 6); sg.rotateY(Math.PI / 6); sg.translate(0, top / 2, 0); put(PS, sg, u, 0, r * 0.55);
+      for (const y of [bands[0] + 0.5, bands[1] + 1.4]) {
+        const st = new THREE.CylinderGeometry(0.14, 0.2, 1.55, 6); st.translate(0, 0.78, 0); put(statueM, st, u, y, r * 0.55 + r * 0.82);
+        const hd = new THREE.SphereGeometry(0.13, 6, 4); put(statueM, hd, u, y + 1.68, r * 0.55 + r * 0.82);
+        const cnp = new THREE.ConeGeometry(0.3, 0.9, 6); put(PA, cnp, u, y + 2.25, r * 0.55 + r * 0.8);
+      }
+      const pt = pin - top, sh2 = new THREE.CylinderGeometry(r * 0.75, r * 0.85, pt * 0.32, 6); sh2.translate(0, pt * 0.16, 0); put(PA, sh2, u, top, r * 0.55);
+      const sp = new THREE.ConeGeometry(r * 0.8, pt * 0.62, 6); sp.translate(0, pt * 0.32 + pt * 0.31, 0); put(PA, sp, u, top, r * 0.55);
+      for (let k = 1; k <= 3; k++) for (let s = 0; s < 3; s++) {   // crockets up the spirelet
+        const a = s * 2.094 + k, t = k / 4, rr = r * 0.8 * (1 - t) + 0.08;
+        const cr = new THREE.ConeGeometry(0.11, 0.3, 4); cr.rotateZ(-0.9); cr.rotateY(a); cr.translate(Math.cos(a) * rr, top + pt * 0.32 + pt * 0.62 * t, Math.sin(a) * rr + r * 0.55); put(PA, cr, u, 0, 0);
+      }
+      const fn = new THREE.SphereGeometry(0.12, 6, 4); put(PA, fn, u, pin + 0.02, r * 0.55);
+    }
+  }
+  // a steep iron roof along x or z, with cresting on the ridge
+  function roofX(x0, x1, zc, d, y, rise, crest = true) {
+    ridgeX(b, PR, x0, x1, d, y, rise, zc);
+    if (crest) { const g = bandPlane(crestM, x1 - x0, 0.9, (x1 - x0) / 1.3); b.add(crestM, g, x0, y + rise - 0.05, zc); }
+  }
+  function roofZ(z0, z1, xc, d, y, rise, crest = true) {
+    ridgeZ(b, PR, z0, z1, d, y, rise, xc);
+    if (crest) { const g = bandPlane(crestM, z1 - z0, 0.9, (z1 - z0) / 1.3); b.add(crestM, g, xc, y + rise - 0.05, z1, Math.PI / 2); }
+  }
+  // an octagonal corner turret, its crocketed cap and a gilt vane
+  function turret(x, z, r, h, cap) {
+    b.cyl(PA, r, r, h, x, 0, z, 8, Math.PI / 8);
+    b.cyl(PA, r + 0.22, r + 0.22, 0.4, x, h - 1.4, z, 8, Math.PI / 8);
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + Math.PI / 8, g = new THREE.PlaneGeometry(0.28, 1.0); g.translate(0, 0.5, r + 0.02); g.rotateY(a); b.add(M.window, g, x, h - 3.2, z); }
+    const c = new THREE.ConeGeometry(r * 1.02, cap, 8); c.rotateY(Math.PI / 8); c.translate(0, h + cap / 2, 0); b.add(PA, c, x, 0, z);
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, cr = new THREE.ConeGeometry(0.12, 0.35, 4); cr.rotateZ(-0.9); cr.rotateY(-a); b.add(PA, cr, x + Math.cos(a) * r * 0.55, h + cap * 0.45, z + Math.sin(a) * r * 0.55); }
+    b.add(M.gold, new THREE.SphereGeometry(0.16, 6, 4), x, h + cap + 0.1, z);
+    b.cyl(M.iron, 0.04, 0.04, 1.1, x, h + cap + 0.2, z, 4);
+  }
+
+  // ---- the river front: 206 m of wings and centre between the pavilions, its buttresses as the map has them
+  const FX = 54.4, BZ = [248.4, 243.8, 238.6, 233.0, 227.8, 222.6, 217.2, 211.9, 206.7, 201.4, 196.1, 190.7, 185.2,
+    176.4, 170.6, 165.1, 159.5, 153.7, 148.1, 142.3, 136.8, 131.3, 125.4, 120.0, 114.3, 106.0, 100.5, 95.6, 90.0, 84.5, 79.2, 73.9, 68.6, 63.3, 57.9, 52.6, 47.1, 42.4];
+  const RD = 11.4, RH = 21;
+  b.box(PS, RD, RH, 248.4 - 42.4, FX - RD / 2, 0, (248.4 + 42.4) / 2);
+  face([FX, 248.4], Math.PI / 2, 206, { but: BZ.map((z) => 248.4 - z), skip: [[63.2, 72.2], [134.1, 142.6]],
+    pin: 28.2 });
+  // the centre between the oriel towers stands a little higher, its pinnacles to 29.5 m (OSM)
+  roofZ(42.6, 105.8, FX - RD / 2 - 0.2, RD - 0.6, RH - 0.3, 6.6);
+  roofZ(114.7, 176.3, FX - RD / 2 - 0.2, RD - 0.6, RH - 0.3, 7.4);
+  roofZ(185.4, 248.2, FX - RD / 2 - 0.2, RD - 0.6, RH - 0.3, 6.6);
+  // flèches (louvred iron ventilators) and stone chimney stacks along the ridges
+  for (const z of [62, 92, 128, 162, 198, 232]) {
+    const x = FX - RD / 2 - 0.2, y = RH - 0.3 + 6.6;
+    b.cyl(M.iron, 0.75, 0.75, 2.2, x, y - 0.4, z, 6);
+    for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3, g = new THREE.BoxGeometry(0.9, 0.08, 0.06); g.translate(0, 0, 0.78); g.rotateY(a); for (const yy of [0.4, 0.8, 1.2, 1.6]) { const gg = g.clone(); b.add(M.dark, gg, x, y - 0.4 + yy, z); } }
+    const c = new THREE.ConeGeometry(0.85, 3.4, 6); c.translate(0, 1.7, 0); b.add(PR, c, x, y + 1.8, z);
+    b.add(M.gold, new THREE.SphereGeometry(0.14, 6, 4), x, y + 5.3, z);
+  }
+  for (const z of [50, 77, 100, 120, 145, 170, 190, 214, 240]) {
+    const x = FX - RD + 2.2;
+    b.box(PA, 1.4, 5.2, 2.6, x, RH + 1.5, z);
+    for (const dz of [-0.75, 0, 0.75]) b.cyl(PA, 0.24, 0.24, 0.7, x, RH + 6.7, z + dz, 8);
+  }
+  // the two oriel towers of the centre: a bay window over two storeys on the river face, corner turrets, iron pyramids
+  for (const [z0, z1] of [[105.8, 114.6], [176.3, 185.2]]) {
+    const zc = (z0 + z1) / 2, w = z1 - z0, x0 = 43.8, TH = 31.5;
+    b.box(PS, FX - x0, TH, w, (FX + x0) / 2, 0, zc);
+    face([FX, z1], Math.PI / 2, w, { but: [0, w], rows: [[1.5, 2.3, 0], [6.0, 4.4, 2], [12.8, 3.6, 1], [19.2, 3.8, 1], [24.6, 3.4, 1]], bands: [4.9, 11.4, 17.3, 23.4], H: TH, pin: TH, turretEnds: true, niches: false });
+    // the oriel: a canted bay of three lights' widths, from the principal floor up through two storeys
+    const ow = 4.2, od = 1.4;
+    b.box(PS, od, 13.6, ow, FX + od / 2, 5.4, zc);
+    for (const [sill, h] of [[6.2, 4.6], [12.9, 4.4]]) {
+      const wg = new THREE.PlaneGeometry(ow - 0.8, h); wg.translate(0, h / 2, 0); b.add(winMat(1, rng() < 0.4), wg, FX + od + 0.02, sill, zc, Math.PI / 2);
+      for (let k = 1; k < 4; k++) b.box(PA, 0.12, h, 0.1, FX + od + 0.05, sill, zc - (ow - 0.8) / 2 + (ow - 0.8) * k / 4);
+    }
+    const corb = new THREE.ConeGeometry(ow * 0.72, 2.6, 4); corb.rotateY(Math.PI / 4); corb.rotateZ(Math.PI); corb.scale(od / ow * 1.4, 1, 1); b.add(PA, corb, FX + od / 2, 4.1, zc);
+    b.box(PA, od + 0.4, 0.8, ow + 0.4, FX + od / 2, 19.0, zc);
+    for (const [x, z] of [[x0, z0], [x0, z1], [FX, z0], [FX, z1]]) turret(x + (x > 50 ? 0.4 : -0.4), z + (z === z0 ? -0.4 : 0.4), 0.95, TH + 1.6, 4.0);
+    pyramidRoof(b, PR, (FX + x0) / 2, TH, zc, FX - x0 - 0.8, w - 0.8, 4.6);
+    b.add(M.gold, new THREE.SphereGeometry(0.3, 8, 6), (FX + x0) / 2, TH + 4.7, zc);
+    b.cyl(M.iron, 0.05, 0.05, 2.4, (FX + x0) / 2, TH + 4.9, zc, 4);
+  }
+
+  // ---- the pavilions: two towers (to 30.5 m, iron pyramids to 33, turrets to 36 m) linked by a lower range at 23 m
+  for (const [za, zb, side] of [[12.3, 42.4, -1], [248.2, 278.2, 1]]) {
+    const x0 = 43.0, x1 = za < 100 ? 66.1 : 65.6, T = 30.5;
+    const t1 = [za, za + 8.9], t2 = [zb - 8.9, zb];
+    for (const [z0, z1] of [t1, t2]) {
+      const zc = (z0 + z1) / 2, w = z1 - z0;
+      b.box(PS, x1 - x0, T, w, (x0 + x1) / 2, 0, zc);
+      face([x1, z1], Math.PI / 2, w, { but: [0, w], rows: [[1.5, 2.3, 0], [6.0, 4.4, 2], [12.8, 3.6, 1], [19.2, 3.8, 1], [24.6, 3.4, 1]], bands: [4.9, 11.4, 17.3, 23.4], H: T, pin: T, turretEnds: true, niches: false });
+      pyramidRoof(b, PR, (x0 + x1) / 2 + 4, T, zc, (x1 - x0) - 9, w - 0.6, 3.6);
+      for (const [x, z] of [[x1 - 8.9, z0], [x1 - 8.9, z1], [x1, z0], [x1, z1]]) turret(x + (x > x1 - 1 ? 0.3 : 0), z + (z === z0 ? -0.3 : 0.3), 0.95, T + 1.6, 3.9);
+    }
+    const lz0 = t1[1], lz1 = t2[0];
+    b.box(PS, x1 - x0, 23, lz1 - lz0, (x0 + x1) / 2, 0, (lz0 + lz1) / 2);
+    face([x1 - 0.6, lz1], Math.PI / 2, lz1 - lz0, { bay: 4.1, H: 21.5, pin: 26.5 });
+    roofZ(lz0, lz1, x1 - 6, 11.0, 21.4, 4.6);
+    // the outer end (north face of the Speaker's House, south face of the Chancellor's): bays to the corner
+    const zo = side < 0 ? za : zb;
+    face(side < 0 ? [x1, zo] : [x0, zo], side < 0 ? Math.PI : 0, x1 - x0, { bay: 5.0, H: T, pin: T + 2, rows: [[1.5, 2.3, 0], [6.0, 4.4, 2], [12.8, 3.6, 1], [19.2, 3.8, 1], [24.6, 3.4, 1]], bands: [4.9, 11.4, 17.3, 23.4], niches: false });
+    // and its river-side flank towards the front of the wings
+    const zf = side < 0 ? zb : za;
+    face(side < 0 ? [FX, zf] : [x1, zf], side < 0 ? 0 : Math.PI, x1 - FX, { but: [0, x1 - FX], H: T, pin: T, turretEnds: true, niches: false, rows: [[6.0, 4.4, 2], [12.8, 3.6, 1], [19.2, 3.8, 1]] });
+  }
+
+  // ---- the north return on Bridge Street (to the Elizabeth Tower) and the south return on Victoria Tower Gardens
+  b.box(PS, 42.8, RH, 9.0, (0.2 + 43) / 2, 0, 13.1 + 4.5);
+  face([43, 13.1], Math.PI, 42.8, { bay: 5.6 });
+  roofX(0.2, 43, 17.6, 8.6, RH - 0.3, 5.4);
+  b.box(PS, 31.7, RH, 7.9, (11.3 + 43) / 2, 0, 276.9 - 3.95);
+  face([11.3, 276.9], 0, 31.7, { bay: 5.6 });
+  roofX(11.3, 43, 273.0, 7.6, RH - 0.3, 5.0);
+
+  // ---- Westminster Hall: 73 m long, its walls to 14 m, the lead roof to 28 m, buttresses on 11.5 m centres; the north
+  // front a crocketed gable over the great window between two square battlemented towers (22 m); a louvre on the ridge
+  {
+    const g = new THREE.Group(); g.position.set(-42.0, 0, 55.6); g.rotation.y = -0.058; WEST.add(g);
+    const h = new Build(), W = 24.6, Lh = 80.0, E = 14, R = 28;
+    h.box(PA, W, E, Lh - 2, 0, 0, 2 + (Lh - 2) / 2);
+    ridgeZ(h, lead, 2.4, Lh - 0.2, W + 0.8, E, R - E, 0);
+    // the louvre lantern on the ridge
+    h.cyl(lead, 1.6, 1.6, 2.8, 0, R - 0.6, Lh / 2, 6); h.add(lead, new THREE.ConeGeometry(1.9, 4.2, 6).translate(0, 2.1, 0), 0, R + 2.2, Lh / 2); h.add(M.gold, new THREE.SphereGeometry(0.22, 6, 4), 0, R + 6.5, Lh / 2);
+    // buttresses down the sides with pinnacles, high traceried windows between
+    for (let z = 10; z < Lh - 4; z += 11.5) for (const s of [-1, 1]) {
+      h.box(PA, 1.4, E + 1.2, 1.6, s * (W / 2 + 0.7), 0, z);
+      pinnacle(h, s * (W / 2 + 0.7), E + 1.2, z, 0.55, 3.4, PA);
+      win(h, 3.0, 6.4, s * (W / 2 + 0.03), 6.5, z + 5.75, s * Math.PI / 2, winMat2());
+    }
+    h.box(PA, W + 0.6, 0.5, Lh - 2, 0, E - 0.5, 2 + (Lh - 2) / 2);
+    // the north front: gable wall, great window, porch, the two towers
+    const gs = new THREE.Shape(); gs.moveTo(-W / 2, 0); gs.lineTo(W / 2, 0); gs.lineTo(W / 2, E); gs.lineTo(0, R + 0.6); gs.lineTo(-W / 2, E); gs.closePath();
+    const gg = new THREE.ExtrudeGeometry(gs, { depth: 1.2, bevelEnabled: false }); gg.translate(0, 0, 1.2); h.add(PS, gg);
+    win(h, 10.5, 15.5, 0, 8.0, 1.18, Math.PI, winMat2());
+    for (let k = -3; k <= 3; k++) if (k) h.box(PA, 0.22, 13.5, 0.25, k * 1.4, 8.0, 1.12);
+    for (const y of [12.5, 17.0]) h.box(PA, 9.6, 0.2, 0.25, 0, y, 1.12);
+    const door = lancet(4.2, 7.0); door.rotateY(Math.PI); door.translate(0, 0, 1.16); h.add(M.dark, door);
+    h.box(PA, 6.2, 0.6, 1.0, 0, 7.4, 0.7);
+    for (const [cx, cz, cw, cd, th] of [[-10.9, 3.4, 8.6, 8.4, 22], [10.9, 4.6, 8.0, 7.2, 27]]) {
+      h.box(PS, cw, th, cd, cx, 0, cz);
+      for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; for (let k = -2; k <= 2; k++) { const gm = new THREE.BoxGeometry(0.9, 1.1, 0.5); gm.translate(k * (cw / 5), th + 0.55, cd / 2 - 0.25); gm.rotateY(a); h.add(PA, gm, cx, 0, cz); } }
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) pinnacle(h, cx + sx * (cw / 2 - 0.4), th, cz + sz * (cd / 2 - 0.4), 0.42, 3.2, PA);
+      for (const y of [5, 11, 16.5]) win(h, 1.3, 3.0, cx, y, cz - cd / 2 - 0.03, Math.PI, winMat2());
+    }
+    pinnacle(h, 0, R + 0.4, 1.8, 0.6, 4.2, PA);
+    h.done(g);
+    live.flood.push([lead, 0.05]);
+  }
+  // ---- St Stephen's Hall (on the site of the medieval chapel of the Commons) and St Stephen's Porch, the public way in from
+  // Old Palace Yard (OSM ways 367642699, 367642700 and their parts): the hall 28 × 13.5 m, walls to 20 m between
+  // buttresses with crocketed pinnacles to 29 m, tall traceried windows, a steep iron roof to 28 m; the porch in front of it
+  // and of Westminster Hall's south end, its west front a great pointed arch under a huge window between two square
+  // towers whose iron pyramids rise from 24 to 34 m, a gabled niche turret on the apex
+  {
+    const s = new Build(), X0 = -34.5, X1 = -6.2, Z0 = 137.6, Z1 = 151.0, HW = 20;
+    s.box(PS, X1 - X0, HW, Z1 - Z0, (X0 + X1) / 2, 0, (Z0 + Z1) / 2);
+    roofX(X0, X1, (Z0 + Z1) / 2, Z1 - Z0 + 0.6, HW - 0.3, 8.3);
+    for (const [z, sgn] of [[Z0, -1], [Z1, 1]]) {
+      s.box(PA, X1 - X0, 0.5, 0.4, (X0 + X1) / 2, HW - 0.6, z + sgn * 0.2);
+      for (let x = X0 + 1.0; x < X1; x += 5.55) { s.box(PA, 1.3, HW + 1.0, 1.3, x, 0, z + sgn * 0.65); pinnacle(s, x, HW + 1.0, z + sgn * 0.65, 0.5, 8.0, PA); }
+      for (let x = X0 + 3.8; x < X1 - 1; x += 5.55) { win(s, 3.2, 8.5, x, 9.0, z + sgn * 0.03, sgn > 0 ? 0 : Math.PI, winMat2()); s.box(PA, 3.8, 0.3, 0.3, x, 8.7, z + sgn * 0.15);
+        for (const d of [-0.8, 0, 0.8]) s.box(PA, 0.14, 6.5, 0.18, x + d, 9.0, z + sgn * 0.08);
+        win(s, 2.2, 3.4, x, 2.0, z + sgn * 0.03, sgn > 0 ? 0 : Math.PI, winMat2()); }
+    }
+    // the porch: the block, its roof, the west front
+    const PX0 = -63.5, PX1 = X0, PZ0 = 133.2, PZ1 = 151.8, PH = 24;
+    s.box(PS, PX1 - PX0, PH - 2, PZ1 - PZ0, (PX0 + PX1) / 2, 0, (PZ0 + PZ1) / 2);
+    roofX(PX0 + 4, PX1, (PZ0 + PZ1) / 2, PZ1 - PZ0 - 2, PH - 2.3, 6.3);
+    for (const z of [PZ0, PZ1]) for (let x = PX0 + 9; x < PX1 - 2; x += 7.5) { s.box(PA, 1.2, PH, 1.2, x, 0, z + (z > 140 ? 0.6 : -0.6)); pinnacle(s, x, PH, z + (z > 140 ? 0.6 : -0.6), 0.45, 5.0, PA); win(s, 2.6, 7.0, x + 3.7, 10.0, z + (z > 140 ? 0.03 : -0.03), z > 140 ? 0 : Math.PI, winMat2()); }
+    for (const [tz, sz] of [[135.6, -1], [148.4, 1]]) {   // the two towers of the west front
+      s.box(PS, 5.4, PH, 5.4, PX0 + 2.2, 0, tz); for (const y of [7, 13, 18.5]) s.box(PA, 5.7, 0.35, 5.7, PX0 + 2.2, y, tz);
+      for (const y of [8, 14]) win(s, 1.2, 3.6, PX0 - 0.53, y, tz, -Math.PI / 2, winMat2());
+      for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; for (let k = -1; k <= 1; k++) s.box(PA, 0.8, 1.0, 0.5, PX0 + 2.2 + Math.sin(a) * 2.5 + Math.cos(a) * k * 1.8, PH, tz + Math.cos(a) * 2.5 - Math.sin(a) * k * 1.8, a); }
+      pyramidRoof(s, PR, PX0 + 2.2, PH, tz, 4.6, 4.6, 10);
+      s.box(M.gold, 0.12, 1.6, 0.12, PX0 + 2.2, PH + 10, tz);
+      for (const dz of [-2.3, 2.3]) pinnacle(s, PX0 - 0.3, PH, tz + dz, 0.35, 3.5, PA);
+    }
+    { const gs = new THREE.Shape(); gs.moveTo(-4.4, 0); gs.lineTo(4.4, 0); gs.lineTo(0, 6.0); gs.closePath(); const gg = new THREE.ExtrudeGeometry(gs, { depth: 1.0, bevelEnabled: false }); gg.rotateY(-Math.PI / 2); gg.translate(PX0 + 0.5, PH - 2, 142.0); s.add(PS, gg); }
+    s.box(PA, 1.4, 6, 1.4, PX0 + 0.2, PH + 1.5, 142.0); pyramidRoof(s, PR, PX0 + 0.2, PH + 7.5, 142.0, 1.6, 1.6, 3.0);
+    s.box(statueM, 0.7, 2.0, 0.5, PX0 - 0.6, PH + 2.0, 142.0);
+    s.box(PS, 1.2, PH - 2, 7.4, PX0 + 0.2, 0, 142.0);                       // the face between the towers, forward of the block
+    win(s, 6.6, 9.5, PX0 - 0.42, 11.0, 142.0, -Math.PI / 2, winMat2());     // the great west window
+    for (const d of [-2.2, -1.1, 0, 1.1, 2.2]) s.box(PA, 0.4, 8.8, 0.2, PX0 - 0.45, 11.0, 142.0 + d);
+    s.box(PA, 0.4, 0.25, 6.4, PX0 - 0.45, 15.8, 142.0);
+    { const d = lancet(4.6, 8.6); d.rotateY(-Math.PI / 2); d.translate(PX0 - 0.43, 0, 142.0); s.add(M.dark, d); const m = lancet(5.8, 9.6); m.rotateY(-Math.PI / 2); m.translate(PX0 - 0.41, 0, 142.0); s.add(PA, m); }
+    s.box(PA, 1.2, 0.5, 7.4, PX0 - 0.2, 10.0, 142.0);
+    s.done(WEST);
+  }
+  // ---- the river terrace: the paved deck between the front and the river wall, the granite parapet with piers at the
+  // lamp standards, benches along the wall
+  {
+    const t = new Build(), TX0 = 54.4, TX1 = 66.0, Z0 = 42.4, Z1 = 248.2;
+    const pave = boxMat({ map: tex('ashlar'), tile: [2.4, 2.4], color: mix(P.text, P.o1, 0.4), rough: 0.9, bump: 0.01 });
+    t.box(pave, TX1 - TX0, 0.08, Z1 - Z0, (TX0 + TX1) / 2, 0, (Z0 + Z1) / 2);
+    t.box(PA, 0.7, 1.05, Z1 - Z0, TX1 + 0.05, 0, (Z0 + Z1) / 2); t.box(PA, 0.95, 0.18, Z1 - Z0, TX1 + 0.05, 1.05, (Z0 + Z1) / 2);
+    for (let z = Z0 + 1.2; z < Z1; z += 14) { t.box(PA, 1.25, 1.45, 1.25, TX1 + 0.05, 0, z); }
+    const bench = boxMat({ color: mix(P.peach, P.o0, 0.55), rough: 0.8, bump: 0, pat: 'wood' });
+    for (let z = Z0 + 8; z < Z1 - 4; z += 14) { t.box(bench, 0.6, 0.45, 2.4, TX1 - 1.0, 0, z); t.box(bench, 0.12, 0.5, 2.4, TX1 - 0.7, 0.45, z); }
+    t.done(WEST);
+  }
+  b.done(WEST);
+}
+
+// ---------------------------------------------------------------------------------------------- Victoria Tower
+// the palace's south-west tower: 98.5 m to the base of the flagstaff (Barry, 1843–1860), the body 22.1 m square with
+// octagonal turrets at the corners (25.9 m over all, OSM). The Sovereign's Entrance, a 15 m arch, on the south and west
+// faces; two stages of three tall two-light windows under crocketed ogee hoods, niche bands, an open arcade, the pierced
+// parapet at 77 m; the turrets break into openwork lanterns and spirelets to 96 m; the dark iron roof rises 4.9 m with a
+// gilt railing, four arched iron ribs carry a gilt crown, and the flagstaff (Union Flag daily since 2010) reaches 120 m
+{
+  const V = META.victoriaTower, g = new THREE.Group(); g.position.set(V.x, 0, V.z); WEST.add(g);
+  const stoneCol = mix(P.text, P.rose, 0.45).lerp(P.yellow, 0.1);
+  const VS = boxMat({ map: tex('pal_stone'), tile: [7.4, 8.0], color: stoneCol, bump: 0.05 });
+  const VA = boxMat({ map: tex('ashlar'), tile: [3.2, 3.2], color: stoneCol, bump: 0.03 });
+  const VR = boxMat({ map: tex('pal_roof'), tile: [3.0, 3.0], color: mix(P.s0, P.green, 0.2).lerp(P.crust, 0.3), rough: 0.5, metal: 0.45 });
+  live.flood.push([VS, 0.4], [VA, 0.4]);
+  const b = new Build(), B = 22.1, h2 = B / 2, H = 77, TR = 10.5;
+  PLACES.victoria = new THREE.Vector3(V.x, 60, V.z);
+  b.box(VS, B, H, B, 0, 0, 0);
+  for (let f = 0; f < 4; f++) {
+    const ry = f * Math.PI / 2;
+    const P4 = (mat, geo, x, y, z) => { geo.translate(x, y, z); b.add(mat, geo, 0, 0, 0, ry); };
+    const bx = (mat, w, h, d, x, y, z) => { const geo = new THREE.BoxGeometry(w, h, d); geo.translate(0, h / 2, 0); P4(mat, geo, x, y, z); };
+    // string courses at the stage breaks, the intermediate shafts either side of the windows
+    for (const y of [22, 35.5, 39, 45.5, 59, 63, 68.5, 73.5]) bx(VA, B - 1, 0.4, 0.5, 0, y, h2);
+    for (const x of [-4.4, 4.4]) bx(VA, 0.5, H - 22, 0.45, x, 22, h2 + 0.1);
+    // the two window stages: three tall two-light windows under ogee hoods with crockets
+    for (const [y0, hh] of [[23.5, 11.0], [47, 11.2]]) for (const dx of [-2.9, 0, 2.9]) {
+      const wg = lancet(2.0, hh); wg.translate(dx, y0, h2 + 0.03); b.add(winMat2(), wg, 0, 0, 0, ry);
+      bx(VA, 0.12, hh - 0.8, 0.14, dx, y0, h2 + 0.08);
+      for (const y of [y0 + hh * 0.33, y0 + hh * 0.66]) bx(VA, 2.0, 0.12, 0.14, dx, y, h2 + 0.08);
+      const og = new THREE.ConeGeometry(1.35, 2.4, 4); og.rotateY(Math.PI / 4); og.scale(1, 1, 0.25); og.translate(dx, y0 + hh + 1.0, h2 + 0.2); b.add(VA, og, 0, 0, 0, ry);
+      const fi = new THREE.ConeGeometry(0.16, 0.8, 4); fi.translate(dx, y0 + hh + 2.5, h2 + 0.25); b.add(VA, fi, 0, 0, 0, ry);
+    }
+    // niche bands: small arcaded niches with statues; the open arcade under the parapet
+    for (const [y0, hh] of [[39.6, 5.4], [63.4, 4.8]]) for (let k = -6; k <= 6; k++) {
+      const ng = lancet(0.9, hh - 0.6); ng.translate(k * 1.35, y0, h2 + 0.02); b.add(M.dark, ng, 0, 0, 0, ry);
+      bx(VA, 0.18, hh - 0.6, 0.3, k * 1.35 + 0.67, y0, h2 + 0.12);
+      if (k % 2 === 0) { const st = new THREE.CylinderGeometry(0.16, 0.22, 1.7, 6); st.translate(k * 1.35, y0 + 0.9, h2 + 0.15); b.add(VA, st, 0, 0, 0, ry); }
+    }
+    for (let k = -4; k <= 4; k++) { const ag = lancet(1.3, 3.8); ag.translate(k * 2.0, 69.2, h2 + 0.02); b.add(M.dark, ag, 0, 0, 0, ry); }
+    // the pierced parapet and its pinnacles; a gilt-tipped pinnacle at mid-face
+    const pg = new THREE.PlaneGeometry(B - 4, 2.0); const uv = pg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 6); pg.translate(0, H + 1.0, h2 - 0.2); b.add(vParM, pg, 0, 0, 0, ry);
+    bx(VA, B - 4, 0.3, 0.6, 0, H + 2.0, h2 - 0.2);
+    for (const x of [-5.5, 0, 5.5]) { const pn = new THREE.ConeGeometry(0.32, x ? 3.0 : 4.6, 4); pn.translate(x, H + 2.3 + (x ? 1.5 : 2.3), h2 - 0.2); b.add(VA, pn, 0, 0, 0, ry); if (!x) { const ball = new THREE.SphereGeometry(0.22, 6, 4); ball.translate(0, H + 7.0, h2 - 0.2); b.add(M.gold, ball, 0, 0, 0, ry); } }
+    // the statues round the arch and the royal arms over it
+    if (f === 0 || f === 3) {
+      const shG = new THREE.BoxGeometry(3.2, 2.6, 0.25); shG.translate(0, 18.6, h2 + 0.14); b.add(M.gold, shG, 0, 0, 0, ry);
+      for (const x of [-6.2, 6.2]) for (const y of [4, 10]) { const st = new THREE.CylinderGeometry(0.28, 0.36, 2.6, 6); st.translate(x, y, h2 + 0.45); b.add(VA, st, 0, 0, 0, ry); const cn = new THREE.ConeGeometry(0.55, 1.6, 6); cn.translate(x, y + 3.6, h2 + 0.45); b.add(VA, cn, 0, 0, 0, ry); }
+    }
+  }
+  // the Sovereign's Entrance: a deep moulded arch 15 m high on the south (+z) and west (-x) faces
+  const arch = new THREE.Shape(); arch.moveTo(-4.2, 0); arch.lineTo(-4.2, 9.8); arch.quadraticCurveTo(-4.2, 13.8, 0, 15); arch.quadraticCurveTo(4.2, 13.8, 4.2, 9.8); arch.lineTo(4.2, 0); arch.closePath();
+  const archG = new THREE.ShapeGeometry(arch, 10);
+  const mould = new THREE.Shape(); mould.moveTo(-5.6, 0); mould.lineTo(-5.6, 10); mould.quadraticCurveTo(-5.6, 15.4, 0, 16.8); mould.quadraticCurveTo(5.6, 15.4, 5.6, 10); mould.lineTo(5.6, 0); mould.lineTo(4.2, 0); mould.lineTo(4.2, 9.8); mould.quadraticCurveTo(4.2, 13.8, 0, 15); mould.quadraticCurveTo(-4.2, 13.8, -4.2, 9.8); mould.lineTo(-4.2, 0); mould.closePath();
+  const mouldG = new THREE.ExtrudeGeometry(mould, { depth: 0.9, bevelEnabled: false, curveSegments: 10 });
+  for (const ry of [0, -Math.PI / 2]) {
+    const a = archG.clone(); a.translate(0, 0, h2 + 0.04); a.rotateY(ry); b.add(M.dark, a);
+    const m = mouldG.clone(); m.translate(0, 0, h2 - 0.2); m.rotateY(ry); b.add(VA, m);
+    const gate = new THREE.PlaneGeometry(7.6, 5.4); gate.translate(0, 2.7, h2 + 0.08); gate.rotateY(ry); b.add(M.gold, gate);
+  }
+  // octagonal corner turrets: shafts to the parapet, two-storey openwork lanterns, crocketed spirelets with gilt finials
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const x = sx * TR, z = sz * TR, r = 2.45;
+    b.cyl(VS, r, r, H, x, 0, z, 8, Math.PI / 8);
+    for (const y of [22, 39, 59, 73.5]) b.cyl(VA, r + 0.2, r + 0.2, 0.45, x, y, z, 8, Math.PI / 8);
+    for (const [y0, hh] of [[H, 5.6], [H + 6.1, 4.8]]) {
+      b.cyl(VA, r * 0.92, r * 0.92, 0.5, x, y0, z, 8, Math.PI / 8);
+      for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4 + Math.PI / 8, px = Math.cos(a) * r * 0.85, pz = Math.sin(a) * r * 0.85; b.box(VA, 0.3, hh, 0.3, x + px, y0 + 0.5, z + pz); }
+      b.cyl(M.dark, r * 0.55, r * 0.55, hh, x, y0 + 0.5, z, 8);
+      b.cyl(VA, r * 0.95, r * 0.92, 0.6, x, y0 + hh, z, 8, Math.PI / 8);
+    }
+    const sp = new THREE.ConeGeometry(r * 0.9, 7.0, 8); sp.rotateY(Math.PI / 8); sp.translate(0, H + 11.6 + 3.5, 0); b.add(VA, sp, x, 0, z);
+    for (let k = 1; k <= 4; k++) for (let s = 0; s < 8; s++) { const a = s * Math.PI / 4, t = k / 5, rr = r * 0.9 * (1 - t) + 0.1; const cr = new THREE.ConeGeometry(0.13, 0.4, 4); cr.rotateZ(-0.9); cr.rotateY(-a); b.add(VA, cr, x + Math.cos(a) * rr, H + 11.6 + 7.0 * t, z + Math.sin(a) * rr); }
+    b.add(M.gold, new THREE.SphereGeometry(0.4, 8, 6), x, H + 18.9, z);
+    b.cyl(M.gold, 0.06, 0.06, 1.2, x, H + 19.2, z, 4);
+  }
+  // the iron roof, its gilt railing, the crown of four arched ribs, and the flagstaff
+  pyramidRoof(b, VR, 0, H + 0.2, 0, B - 3.4, B - 3.4, 4.9);
+  for (let f = 0; f < 4; f++) {
+    const ry = f * Math.PI / 2, L = B - 3.4;
+    for (let k = 0; k <= 16; k++) { const pg = new THREE.BoxGeometry(0.06, 1.8, 0.06); pg.translate(-L / 2 + L * k / 16, H + 1.1, L / 2); b.add(M.gold, pg, 0, 0, 0, ry); }
+    const rail = new THREE.BoxGeometry(L, 0.1, 0.1); rail.translate(0, H + 2.0, L / 2); b.add(M.gold, rail, 0, 0, 0, ry);
+  }
+  {
+    const top = H + 14.0, c = new THREE.Vector3(0, top, 0);
+    for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const a = new THREE.Vector3(sx * 7.4, H + 2.0, sz * 7.4), m = new THREE.Vector3(sx * 4.2, H + 11.2, sz * 4.2);
+      const crv = new THREE.QuadraticBezierCurve3(a, m, c);
+      b.add(M.gold, new THREE.TubeGeometry(crv, 14, 0.22, 6, false));
+      for (let k = 1; k < 7; k++) { const p = crv.getPoint(k / 7); b.add(M.gold, new THREE.ConeGeometry(0.12, 0.5, 4), p.x, p.y + 0.3, p.z); }
+    }
+    b.add(M.gold, new THREE.TorusGeometry(1.4, 0.14, 6, 16).rotateX(Math.PI / 2), 0, H + 9.8, 0);
+    b.add(M.gold, new THREE.SphereGeometry(0.7, 10, 8), 0, top + 0.3, 0);
+  }
+  b.cyl(M.iron, 0.5, 0.2, 43, 0, H + 0.5, 0, 8);
+  b.add(M.gold, new THREE.SphereGeometry(0.55, 8, 6), 0, H + 43.6, 0);
+  b.done(g);
+  // the Union Flag (11 × 5.5 m), waving
+  const cv = document.createElement('canvas'); cv.width = 240; cv.height = 120; const x2 = cv.getContext('2d');
+  const blue = '#' + mix(P.blue, P.base, 0.55).getHexString(), redC = '#' + mix(P.red, P.maroon, 0.3).getHexString(), whiteC = '#' + P.text.getHexString();
+  x2.fillStyle = blue; x2.fillRect(0, 0, 240, 120);
+  x2.strokeStyle = whiteC; x2.lineWidth = 24; x2.beginPath(); x2.moveTo(0, 0); x2.lineTo(240, 120); x2.moveTo(240, 0); x2.lineTo(0, 120); x2.stroke();
+  x2.strokeStyle = redC; x2.lineWidth = 8; x2.beginPath(); x2.moveTo(0, 0); x2.lineTo(240, 120); x2.moveTo(240, 0); x2.lineTo(0, 120); x2.stroke();
+  x2.fillStyle = whiteC; x2.fillRect(100, 0, 40, 120); x2.fillRect(0, 40, 240, 40);
+  x2.fillStyle = redC; x2.fillRect(108, 0, 24, 120); x2.fillRect(0, 48, 240, 24);
+  const ft = new THREE.CanvasTexture(cv); ft.colorSpace = THREE.SRGBColorSpace;
+  const fg = new THREE.PlaneGeometry(11, 5.5, 24, 6); fg.translate(5.5, 0, 0);
+  const flag = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ map: ft, side: THREE.DoubleSide, roughness: 0.8 }));
+  flag.position.set(0.3, H + 39.6, 0); flag.castShadow = true; g.add(flag);
+  live.flag = { mesh: flag, base: Float32Array.from(fg.attributes.position.array) };
+}
+
+// ---------------------------------------------------------------------------------------------- the Central Tower
+// the octagon over the Central Lobby (Barry's ventilation tower, 91 m; 60 ft across, Thornbury): over the map's drum a
+// lantern of tall two-light windows on every face (25–49 m), pinnacled shafts standing free at its corners, a stone
+// pyramid with lucarnes, an open upper lantern, and the crocketed spire with a gilt crown finial
+{
+  const C = META.centralTower, b = new Build(), A = 8.6, y0 = 25;
+  const stoneCol = mix(P.text, P.rose, 0.45).lerp(P.yellow, 0.1);
+  const CS = boxMat({ map: tex('pal_stone'), tile: [5.0, 6.0], color: stoneCol, bump: 0.05 });
+  const CA = boxMat({ map: tex('ashlar'), tile: [3.0, 3.0], color: stoneCol, bump: 0.03 });
+  live.flood.push([CS, 0.38], [CA, 0.38]);
+  const R = A / Math.cos(Math.PI / 8), side = 2 * A * Math.tan(Math.PI / 8);
+  PLACES.central = new THREE.Vector3(C.x, 60, C.z);
+  b.cyl(CS, R, R, 24, C.x, y0, C.z, 8, Math.PI / 8);
+  for (const y of [y0, y0 + 11.5, y0 + 23.2]) b.cyl(CA, R + 0.3, R + 0.3, 0.5, C.x, y, C.z, 8, Math.PI / 8);
+  for (let f = 0; f < 8; f++) {
+    const a = f * Math.PI / 4;
+    for (const dx of [-side * 0.22, side * 0.22]) {
+      const wg = lancet(1.25, 19.0); wg.translate(dx, y0 + 2.6, A + 0.04); wg.rotateY(a); b.add(winMat2(), wg, C.x, 0, C.z);
+      for (const yy of [6.8, 11.0, 15.2]) { const tr = new THREE.BoxGeometry(1.3, 0.12, 0.12); tr.translate(dx, y0 + 2.6 + yy, A + 0.08); tr.rotateY(a); b.add(CA, tr, C.x, 0, C.z); }
+      const mu = new THREE.BoxGeometry(0.1, 18, 0.12); mu.translate(dx, y0 + 2.6 + 9, A + 0.08); mu.rotateY(a); b.add(CA, mu, C.x, 0, C.z);
+    }
+    // a gable over each face, crocketed, with a finial
+    const gb = new THREE.ConeGeometry(side * 0.62, 3.6, 4); gb.rotateY(Math.PI / 4); gb.scale(1, 1, 0.18); gb.translate(0, y0 + 24 + 1.8, A - 0.1); gb.rotateY(a); b.add(CA, gb, C.x, 0, C.z);
+    // the free-standing corner shafts with their pinnacles, tied to the lantern by small flying arches
+    const ca = a + Math.PI / 8, sx = C.x + Math.sin(ca) * (R + 1.6), sz = C.z + Math.cos(ca) * (R + 1.6);
+    b.cyl(CA, 0.55, 0.62, 24.5, sx, y0, sz, 6);
+    pinnacle(b, sx, y0 + 24.5, sz, 0.55, 6.2, CA);
+    strut(b, CA, V3(sx, y0 + 20.5, sz), V3(C.x + Math.sin(ca) * R, y0 + 22.5, C.z + Math.cos(ca) * R), 0.18);
+  }
+  // the stone pyramid with four lucarnes, the upper lantern and its pinnacles
+  const py = new THREE.CylinderGeometry(3.9, R * 0.98, 6.0, 8); py.rotateY(Math.PI / 8); py.translate(0, y0 + 24.5 + 3.0, 0); b.add(CS, py, C.x, 0, C.z);
+  for (let f = 0; f < 4; f++) { const a = f * Math.PI / 2 + Math.PI / 4; const lg = new THREE.BoxGeometry(1.6, 2.2, 1.2); lg.translate(0, y0 + 26.4, A * 0.62); lg.rotateY(a); b.add(CA, lg, C.x, 0, C.z); const lc = new THREE.ConeGeometry(1.1, 1.6, 4); lc.rotateY(Math.PI / 4); lc.translate(0, y0 + 29.3, A * 0.62); lc.rotateY(a); b.add(CA, lc, C.x, 0, C.z); }
+  const UL = 3.6, ul0 = y0 + 29.5;
+  b.cyl(CA, UL / Math.cos(Math.PI / 8), UL / Math.cos(Math.PI / 8), 9.0, C.x, ul0, C.z, 8, Math.PI / 8);
+  for (let f = 0; f < 8; f++) {
+    const a = f * Math.PI / 4;
+    for (const dx of [-0.42, 0.42]) { const wg = lancet(0.62, 6.6); wg.translate(dx, ul0 + 1.2, UL + 0.03); wg.rotateY(a); b.add(M.dark, wg, C.x, 0, C.z); }
+    const ca = a + Math.PI / 8, px = C.x + Math.sin(ca) * (UL / Math.cos(Math.PI / 8) + 0.5), pz = C.z + Math.cos(ca) * (UL / Math.cos(Math.PI / 8) + 0.5);
+    pinnacle(b, px, ul0, pz, 0.32, 11.5, CA);
+  }
+  // the spire: crockets up its eight ribs, the gilt crown finial at 91 m
+  const s0 = ul0 + 9.0, sh = 88.6 - s0;
+  const sp = new THREE.CylinderGeometry(0.2, UL * 0.95, sh, 8); sp.rotateY(Math.PI / 8); sp.translate(0, s0 + sh / 2, 0); b.add(CS, sp, C.x, 0, C.z);
+  for (let f = 0; f < 8; f++) for (let k = 1; k < 12; k++) {
+    const t = k / 12, rr = (UL * 0.95 * (1 - t) + 0.2 * t) / Math.cos(Math.PI / 8) + 0.05, a = f * Math.PI / 4 + Math.PI / 8;
+    const cr = new THREE.ConeGeometry(0.16, 0.5, 4); cr.rotateZ(-0.8); cr.rotateY(-a + Math.PI / 2); b.add(CA, cr, C.x + Math.sin(a) * rr, s0 + sh * t, C.z + Math.cos(a) * rr);
+  }
+  b.add(M.gold, new THREE.TorusGeometry(0.42, 0.1, 6, 12).rotateX(Math.PI / 2), C.x, 88.9, C.z);
+  b.add(M.gold, new THREE.SphereGeometry(0.4, 8, 6), C.x, 89.5, C.z);
+  b.cyl(M.gold, 0.06, 0.06, 1.4, C.x, 89.8, C.z, 4); b.box(M.gold, 0.7, 0.1, 0.1, C.x, 90.6, C.z);
+  b.done(WEST);
 }
 
 // ---------------------------------------------------------------------------------------------- Tower Bridge
@@ -945,7 +1437,7 @@ export const LEADENHALL = {};
     PLACES.leadenhall = new THREE.Vector3(Lh.x, 120, Lh.z); LEADENHALL.at = [Lh.x, Lh.z]; LEADENHALL.south = Math.atan2(ax[1], ax[0]);
     const H = Lh.h || 224.5, D = Lh.l, Wd = Lh.w, Y0 = 30, CORE = 8, tn = Math.tan(10.62 * rad), b = new Build();
     const zN = -D / 2 + CORE, zs = (y) => D / 2 - y * tn;
-    const glass = towerGlass(mix(P.blue, P.s1, 0.55).lerp(P.text, 0.12));
+    const glass = towerGlass(mix(P.blue, P.s1, 0.55).lerp(P.text, 0.12), { lit: 0.55, detail: tex('lead_glass'), dSize: [12, 16.6] });   // generated curtain wall behind the bracing
     const frame = boxMat({ color: mix(P.text, P.o1, 0.35), rough: 0.5, metal: 0.5, bump: 0, tile: [1, 1], pat: 'paint', col2: mix(P.o1, P.s1, 0.4) });
     const yellow = boxMat({ color: mix(P.yellow, P.peach, 0.2), rough: 0.6, metal: 0.2, bump: 0, tile: [1, 1], pat: 'paint', col2: mix(P.peach, P.s1, 0.4) });
     const orange = boxMat({ color: mix(P.peach, P.red, 0.25), rough: 0.6, metal: 0.2, bump: 0, tile: [1, 1], pat: 'paint', col2: mix(P.maroon, P.s1, 0.4) });
@@ -1004,57 +1496,165 @@ const brick = boxMat({ map: tex('ashlar'), tile: [1.6, 1.2], color: mix(P.maroon
 const leadM = boxMat({ color: mix(P.o0, P.blue, 0.18), rough: 0.5, metal: 0.5, bump: 0, tile: [1, 1], pat: 'lead', col2: mix(P.text, P.o2, 0.4) });
 function lit(col, k = 1) { const m = new THREE.MeshStandardMaterial({ color: P.crust, roughness: 0.4, emissive: col, emissiveIntensity: 0 }); m.userData.k = k; live.windowMats.push(m); return m; }
 
-// St Paul's Cathedral: Christopher Wren, 1675–1710. Laid out in real metres (west front at u = 0, the dome over the
-// crossing at u = 84) and scaled onto the map's outline. The dome: drum with a ring of 32 columns, the attic, the lead
-// dome, the lantern, the golden ball and cross at 111 m.
+// St Paul's Cathedral: Christopher Wren, 1675–1710, built in real metres from research_stp (Bell's Cathedrals, Old and
+// New London, stpauls.co.uk, OSM way 369161987 and its parts, photos stp00–stp11). The group's origin is the centre of the
+// dome over the crossing, local +x runs east along the axis (13° off the map's x), +z south. A Latin cross of Portland
+// stone: the two-storey walls with coupled Corinthian pilasters below and Composite above, round-arched windows below
+// and pedimented aedicules above (the upper storey a screen wall in front of the flying buttresses), cornices and the
+// balustrade of 1718; the west front with its two-storey portico of paired columns (12 below, 8 above), the pediment with
+// St Paul on the apex and the two baroque towers to their gilt pineapples at 67.5 m, the clock in the south-west one; the
+// semicircular transept porticoes; the dome: stylobate, the peristyle of 32 columns with 8 filled bays, the Stone Gallery
+// at 53 m, the attic, the ribbed lead dome to 85 m, the Golden Gallery, the lantern, and the gilt ball and cross at 111 m.
+// At night warm floodlight on the stone; the windows only faintly lit.
 {
   const L = LM["St Paul's Cathedral"];
   if (L) {
-    const { g, len, wid } = siteGroup(L, true), b = new Build(), win2 = lit(mix(P.yellow, P.peach, 0.4), 0.7);
-    const inner = new THREE.Group(); inner.position.x = -len / 2; inner.scale.set(len / 158, 1, wid / 75); g.add(inner);
-    const U = 84;
-    b.box(portland, 56, 30, 37, 14 + 28, 0, 0);                    // the nave
-    b.box(portland, 52, 30, 37, 98 + 26, 0, 0);                    // the choir
-    b.box(portland, 28, 30, 75, U, 0, 0);                          // the transepts
-    b.cyl(portland, 12, 12, 26, 150, 0, 0, 16);                    // the apse
-    for (const sz of [-1, 1]) b.cyl(portland, 7, 7, 20, U, 0, sz * 37.5, 12);   // the transept porticoes
-    ridgeX(b, leadM, 14, 150, 22, 30, 5); ridgeZ(b, leadM, -37.5, 37.5, 22, 30, 5, U);
-    for (let u = 18; u < 148; u += 7) if (Math.abs(u - U) > 16) for (const sz of [-1, 1]) for (const y of [6, 18]) win(b, 2.4, 5.5, u, y, sz * 18.56, sz > 0 ? 0 : Math.PI, win2);
-    for (const sz of [-1, 1]) {                                     // the west towers
-      const v = sz * 19.5;
-      b.box(portland, 12, 40, 12, 8, 0, v);
-      b.cyl(portland, 5.2, 5.2, 16, 8, 40, v, 12);
-      for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; b.cyl(portland, 0.45, 0.45, 13, 8 + Math.cos(a) * 5.9, 40.5, v + Math.sin(a) * 5.9, 6); }
-      const cap = new THREE.SphereGeometry(5, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2); cap.scale(1, 1.3, 1); b.add(leadM, cap, 8, 56, v);
-      b.cyl(M.gold, 0.6, 0.15, 5, 8, 62, v, 6);
+    const g = new THREE.Group(); g.position.set(1630.1, 0, -1657.6); g.rotation.y = 13 * Math.PI / 180; WEST.add(g);
+    const b = new Build();
+    const ST = boxMat({ map: tex('stp_portland'), tile: [4.2, 4.2], color: mix(P.text, P.yellow, 0.14).lerp(P.o2, 0.12), rough: 0.8, bump: 0.025 });
+    const SD = boxMat({ map: tex('stp_portland'), tile: [4.2, 4.2], color: mix(P.text, P.yellow, 0.1).lerp(P.o1, 0.4), rough: 0.85, bump: 0.025 });   // shaded recesses
+    const LD = boxMat({ map: tex('stp_lead'), tile: [3.2, 3.2], color: mix(P.text, P.o1, 0.42).lerp(P.peach, 0.06), rough: 0.55, metal: 0.3, bump: 0.02 });
+    const glow = lit(mix(P.yellow, P.peach, 0.4), 0.22), dark = M.dark, gold = M.gold;
+    live.flood.push([ST, 0.42], [SD, 0.3], [LD, 0.3]);
+    const C = (mat, r0, r1, h, x, y, z, seg = 10) => b.cyl(mat, r0, r1, h, x, y, z, seg);
+    const statue = (x, y, z, s = 1) => { C(ST, 0.32 * s, 0.42 * s, 1.7 * s, x, y, z, 6); const hd = new THREE.SphereGeometry(0.22 * s, 6, 5); b.add(ST, hd, x, y + 1.9 * s, z); };
+    const arch = (w, h) => { const s = new THREE.Shape(), r = w / 2; s.moveTo(-r, 0); s.lineTo(-r, h - r); s.absarc(0, h - r, r, Math.PI, 0, true); s.lineTo(r, 0); s.closePath(); return new THREE.ShapeGeometry(s, 8); };
+    const H1 = 17.5, H2 = 31.3;
+    // ---- one elevation from A to B (outward normal (-dz, dx) of A→B)
+    const face = (A, B, opt = {}) => {
+      const dx = B[0] - A[0], dz = B[1] - A[1], Lf = Math.hypot(dx, dz), ry = Math.atan2(-dz / Lf, dx / Lf);
+      const put = (mat, geo) => b.add(mat, geo, A[0], 0, A[1], ry);
+      const bx = (mat, x0, x1, y0, y1, z0, z1) => { const q = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); q.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); put(mat, q); };
+      bx(SD, 0, Lf, 0, 1.8, 0, 0.45);                                         // the rusticated plinth
+      bx(ST, 0, Lf, 14.8, 16.9, 0, 0.5); bx(ST, -0.4, Lf + 0.4, 16.9, H1, -0.1, 1.15);   // lower entablature and cornice
+      bx(ST, 0, Lf, H1, 18.8, 0, 0.3);                                        // the upper pedestal course
+      bx(ST, 0, Lf, 28.9, 30.8, 0, 0.45); bx(ST, -0.4, Lf + 0.4, 30.8, H2, -0.1, 1.05);  // upper entablature and cornice
+      if (!opt.noBal) { bx(ST, 0, Lf, H2, H2 + 0.3, 0, 0.6); bx(ST, 0, Lf, H2 + 1.35, H2 + 1.6, 0, 0.6);   // the balustrade of 1718
+        for (let x = 0.4; x < Lf - 0.2; x += 0.55) { const c = new THREE.CylinderGeometry(0.12, 0.16, 1.05, 5); c.translate(x, H2 + 0.82, 0.3); put(ST, c); } }
+      const n = Math.max(1, Math.round(Lf / (opt.bay || 8.6))), bw = Lf / n;
+      for (let i = 0; i <= n; i++) { const x = i * bw;                         // coupled pilasters at every bay line
+        for (const d of [-0.75, 0.75]) { const xx = Math.min(Lf - 0.5, Math.max(0.5, x + d)); bx(ST, xx - 0.5, xx + 0.5, 1.8, 14.8, 0, 0.38); bx(ST, xx - 0.55, xx + 0.55, 13.9, 14.8, 0, 0.5); bx(ST, xx - 0.45, xx + 0.45, 18.8, 28.9, 0, 0.32); bx(ST, xx - 0.52, xx + 0.52, 28.0, 28.9, 0, 0.44); } }
+      for (let i = 0; i < n; i++) { const x = (i + 0.5) * bw; if (opt.skip && opt.skip(x)) continue;
+        const a = arch(2.6, 6.2); a.translate(x, 5.0, 0.06); put(glow, a);    // the round-arched window
+        bx(ST, x - 1.6, x + 1.6, 4.6, 5.0, 0, 0.3); bx(ST, x - 0.35, x + 0.35, 10.6, 11.6, 0, 0.3);   // sill, keystone
+        bx(ST, x - 1.9, x + 1.9, 11.9, 13.6, 0, 0.18);                         // the garland panel
+        bx(SD, x - 1.25, x + 1.25, 20.0, 25.4, 0, 0.08);                        // the upper aedicule (blind in the screen walls)
+        for (const d of [-1.5, 1.5]) bx(ST, x + d - 0.22, x + d + 0.22, 19.6, 25.6, 0, 0.3);
+        const pd = new THREE.ConeGeometry(2.0, 1.1, 3); pd.rotateY(Math.PI / 6); pd.scale(1, 1, 0.22); pd.translate(x, 26.25, 0.3); put(ST, pd);
+        bx(ST, x - 1.9, x + 1.9, 25.6, 25.75, 0, 0.45); }
+    };
+    // ---- the volumes (real plan: west end u −85.6, nave and choir 37 m wide, transepts to ±35, apse to u 70)
+    const vol = (u0, u1, v0, v1, h = H2) => b.box(ST, u1 - u0, h, v1 - v0, (u0 + u1) / 2, 0, (v0 + v1) / 2);
+    vol(-85.6, -60, -27.3, 27.3); vol(-60, -18.6, -18.5, 18.5); vol(-18.6, 18.6, -35, 35); vol(18.6, 57, -18.5, 18.5);
+    { const ap = new THREE.CylinderGeometry(13, 13, H2, 20, 1, false, 0, Math.PI); ap.translate(0, H2 / 2, 0); b.add(ST, ap, 57, 0, 0); }
+    // the elevations, south side west to east, then mirrored to the north
+    const S = [[[-85.6, 27.3], [-60, 27.3]], [[-60, 27.3], [-60, 18.5], { bay: 9 }], [[-60, 18.5], [-18.6, 18.5]], [[-18.6, 18.5], [-18.6, 35]],
+      [[-18.6, 35], [18.6, 35], { skip: (x) => Math.abs(x - 18.6) < 8 }], [[18.6, 35], [18.6, 18.5]], [[18.6, 18.5], [57, 18.5]]];
+    for (const [A, B, o] of S) { face(A, B, o); face([B[0], -B[1]], [A[0], -A[1]], o); }
+    face([-85.6, -27.3], [-85.6, 27.3], { skip: (x) => Math.abs(x - 27.3) < 13 });   // the west front behind the portico
+    // the apse: pilasters, windows and cornices round the half-cylinder
+    for (let k = 0; k <= 8; k++) { const a = -Math.PI / 2 + k * Math.PI / 8, x = 57 + Math.cos(a) * 13.2, z = -Math.sin(a) * 13.2;
+      for (const [y0, y1] of [[1.8, 14.8], [18.8, 28.9]]) b.box(ST, 0.9, y1 - y0, 0.9, x, y0, z, a);
+      if (k < 8) { const a2 = a + Math.PI / 16, w = arch(2.4, 6.0); w.rotateY(Math.PI / 2 + a2); w.translate(57 + Math.cos(a2) * 13.05, 5, -Math.sin(a2) * 13.05); b.add(glow, w); } }
+    for (const [y, h, r] of [[0, 1.8, 13.45], [14.8, 2.7, 13.5], [28.9, 2.4, 13.45]]) { const c = new THREE.CylinderGeometry(r, r, h, 20, 1, false, 0, Math.PI); c.translate(0, y + h / 2, 0); b.add(ST, c, 57, 0, 0); }
+    // ---- lead roofs: nave and choir along the axis, the transepts across, a half cone over the apse
+    ridgeX(b, LD, -69, 57, 31, H2, 5.0); ridgeZ(b, LD, -35, 35, 31, H2, 5.0, 0);
+    { const c = new THREE.ConeGeometry(13, 5, 20, 1, false, 0, Math.PI); c.translate(0, H2 + 2.5, 0); b.add(LD, c, 57, 0, 0); }
+    // the transept fronts: pediments (the phoenix with RESURGAM to the south, the royal arms to the north), statues
+    for (const sz of [-1, 1]) {
+      const pg = new THREE.BufferGeometry(), zf = sz * 35.2, zb = sz * 33.0, hw = 9.2, pt = H2 + 0.3, ph = 5;
+      pg.setAttribute('position', new THREE.Float32BufferAttribute([-hw, pt, zf, hw, pt, zf, 0, pt + ph, zf, -hw, pt, zb, 0, pt + ph, zb, hw, pt, zb, -hw, pt, zf, 0, pt + ph, zf, 0, pt + ph, zb, -hw, pt, zf, 0, pt + ph, zb, -hw, pt, zb, hw, pt, zf, hw, pt, zb, 0, pt + ph, zb, hw, pt, zf, 0, pt + ph, zb, 0, pt + ph, zf], 3));
+      if (sz < 0) { const p = pg.attributes.position.array; for (let i = 0; i < p.length; i += 9) { for (let k = 0; k < 3; k++) { const t = p[i + 3 + k]; p[i + 3 + k] = p[i + 6 + k]; p[i + 6 + k] = t; } } }
+      pg.computeVertexNormals(); b.add(ST, pg);
+      statue(0, pt + ph, sz * 34.6, 1.1); for (const d of [-9, 9]) statue(d, H2 + 1.6, sz * 34.9, 1.1);
+      for (const u of [-14, -8, 8, 14]) statue(u, H2 + 1.6, sz * 18.9, 1.05);      // the Apostles on the side balustrades
+      // the semicircular portico: steps, six columns, the curved entablature and the half-dome
+      const th0 = sz > 0 ? -Math.PI / 2 : Math.PI / 2;
+      for (let s = 0; s < 4; s++) { const st = new THREE.CylinderGeometry(8.6 - s * 0.45, 8.6 - s * 0.45, 0.38, 24, 1, false, th0, Math.PI); st.translate(0, s * 0.38 + 0.19, 0); b.add(SD, st, 0, 0, sz * 35); }
+      for (let k = 0; k < 6; k++) { const a = (k + 0.5) / 6 * Math.PI, x = Math.cos(a) * 6.6, z = sz * (35 + Math.sin(a) * 6.6);
+        C(ST, 0.61, 0.61, 11.6, x, 1.5, z, 12); C(ST, 0.82, 0.66, 0.8, x, 13.1, z, 8); }
+      for (const [y, h, r] of [[13.9, 1.4, 7.3], [15.3, 0.6, 7.6]]) { const e = new THREE.CylinderGeometry(r, r, h, 24, 1, false, th0, Math.PI); e.translate(0, y + h / 2, 0); b.add(ST, e, 0, 0, sz * 35); }
+      const hd = new THREE.SphereGeometry(7.0, 20, 8, th0, Math.PI, 0, Math.PI / 2); hd.scale(1, 0.55, 1); b.add(LD, hd, 0, 15.9, sz * 35);
+      for (const u of [-14, 14]) statue(u, H2 + 1.6, sz * 35.3, 1.0);
     }
-    // the west portico: two storeys of paired columns and a pediment
-    for (const y of [0, 14]) for (let k = 0; k < 6; k++) for (const d of [-0.9, 0.9]) b.cyl(portland, 0.7, 0.7, 12.5, 1.5, y, -11 + k * 4.4 + d, 8);
-    b.box(portland, 4, 1.5, 28, 1.5, 12.5, 0); b.box(portland, 4, 1.5, 28, 1.5, 26.5, 0);
-    { const sh = new THREE.Shape(); sh.moveTo(-14, 0); sh.lineTo(14, 0); sh.lineTo(0, 6); sh.closePath(); const pg = new THREE.ExtrudeGeometry(sh, { depth: 4, bevelEnabled: false }); pg.rotateY(Math.PI / 2); b.add(portland, pg, -0.5, 28, 0); }
-    // the dome
-    b.cyl(portland, 21, 21, 8, U, 30, 0, 24);
-    b.cyl(portland, 16, 16, 20, U, 38, 0, 32);
-    for (let k = 0; k < 32; k++) { const a = k / 32 * Math.PI * 2; b.cyl(portland, 0.85, 0.85, 16, U + Math.cos(a) * 20, 38, Math.sin(a) * 20, 8); }
-    b.cyl(portland, 21.2, 21.2, 2.5, U, 54, 0, 32); b.cyl(portland, 20.6, 20.6, 1.4, U, 56.5, 0, 32);
-    b.cyl(portland, 16.5, 16.5, 8, U, 58, 0, 32);
-    for (let k = 0; k < 16; k++) { const a = (k + 0.5) / 16 * Math.PI * 2; win(b, 1.6, 3.4, U + Math.cos(a) * 16.55, 60, Math.sin(a) * 16.55, Math.PI / 2 - a, win2); }
-    const dome = new THREE.SphereGeometry(17, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2); dome.scale(1, 1.35, 1); b.add(leadM, dome, U, 66, 0);
-    for (let k = 0; k < 16; k++) {   // the ribs
-      const a = k / 16 * Math.PI * 2, pts = [];
-      for (let i = 0; i <= 10; i++) { const t = i / 10 * Math.PI / 2; pts.push(new THREE.Vector3(Math.cos(a) * Math.cos(t) * 17.15, Math.sin(t) * 17 * 1.35, Math.sin(a) * Math.cos(t) * 17.15)); }
-      b.add(portland, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.25, 4), U, 66, 0);
+    // ---- the west front: steps, the two-storey portico, the pediment and its statues
+    for (let s = 0; s < 8; s++) { const d = 4.4 + (7 - s) * 0.75; b.box(SD, d, 0.42, 36 - s * 0.3, -85.6 - d / 2, s * 0.42, 0); }
+    const PY = 3.36, lowV = [-15.6, -9.0, -2.9, 2.9, 9.0, 15.6], upV = [-9.4, -3.0, 3.0, 9.4];
+    b.box(SD, 4.6, 28, 34, -87.9, PY, 0);   // the shaded loggia behind the columns
+    b.box(dark, 0.2, 9, 4.2, -90.25, PY, 0); // the great west door
+    for (const v of lowV) for (const d of [-0.85, 0.85]) { C(ST, 0.61, 0.61, 10.2, -91.2, PY, v + d, 14); C(ST, 0.85, 0.66, 1.1, -91.2, PY + 10.2, v + d, 8); C(SD, 0.8, 0.8, 0.5, -91.2, PY, v + d, 8); }
+    b.box(ST, 5.2, 2.3, 34.6, -89.0, 14.8, 0); b.box(ST, 6.0, 0.7, 35.4, -89.2, 17.1, 0);
+    for (const v of upV) for (const d of [-0.8, 0.8]) { C(ST, 0.55, 0.55, 9.2, -90.6, 18.8, v + d, 14); C(ST, 0.78, 0.6, 0.9, -90.6, 28.0, v + d, 8); }
+    for (const v of [-11.4, 11.4]) b.box(ST, 1.0, 10.1, 1.0, -90.6, 18.8, v);
+    b.box(ST, 4.0, 1.4, 24.2, -89.5, H1, 0); b.box(ST, 4.6, 2.2, 24.2, -89.0, 28.9, 0); b.box(ST, 5.2, 0.6, 24.8, -89.2, 31.1, 0);
+    { const sh = new THREE.Shape(); sh.moveTo(-11.3, 0); sh.lineTo(11.3, 0); sh.lineTo(0, 5.5); sh.closePath();
+      const pg = new THREE.ExtrudeGeometry(sh, { depth: 4.6, bevelEnabled: false }); pg.rotateY(Math.PI / 2); b.add(ST, pg, -91.3, H2 + 0.6, 0);
+      const ty = new THREE.PlaneGeometry(14, 3.2); ty.rotateY(-Math.PI / 2); ty.translate(-91.35, H2 + 1.9, 0); b.add(SD, ty); }   // the Conversion of St Paul
+    statue(-89.8, H2 + 6.1, 0, 1.6); for (const v of [-11.6, 11.6]) statue(-89.8, H2 + 0.7, v, 1.45);
+    // ---- the two west towers (u −77.3, v ±20.5) above the main cornice
+    const pine = new THREE.LatheGeometry([[0, 0], [0.55, 0.1], [0.85, 0.9], [0.9, 1.7], [0.7, 2.5], [0.35, 3.1], [0.1, 3.5], [0, 3.6]].map(([r, y]) => new THREE.Vector2(r, y)), 12);
+    const ogee = new THREE.LatheGeometry([[4.1, 0], [4.0, 1.4], [3.4, 2.6], [2.1, 3.6], [1.0, 4.6], [0.75, 5.6], [0.9, 6.2], [0.55, 6.9], [0, 7.0]].map(([r, y]) => new THREE.Vector2(r, y)), 20);
+    for (const sz of [-1, 1]) { const u = -77.3, v = sz * 20.5;
+      b.box(ST, 13.0, 7.2, 13.0, u, H2, v); b.box(ST, 13.8, 0.6, 13.8, u, H2 + 7.2, v);
+      for (const [fx, fz, ry] of [[-6.52, 0, -Math.PI / 2], [6.52, 0, Math.PI / 2], [0, 6.52, 0], [0, -6.52, Math.PI]]) {
+        const r = new THREE.TorusGeometry(2.0, 0.28, 6, 20); r.rotateY(ry); r.translate(u + fx, H2 + 3.8, v + fz); b.add(ST, r);
+        if (!(sz > 0 && fx < 0)) { const o = new THREE.CircleGeometry(1.9, 20); o.rotateY(ry); o.translate(u + fx * 1.003, H2 + 3.8, v + fz * 1.003); b.add(dark, o); } }
+      for (const [cx, cz] of [[-6, -6], [-6, 6], [6, -6], [6, 6]]) statue(u + cx, H2 + 7.8, v + cz, 1.2);
+      C(ST, 4.6, 4.6, 9.5, u, H2 + 7.8, v, 20);
+      for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + k * Math.PI / 2; for (const d of [-0.5, 0.5]) { const aa = a + d * 0.22; C(ST, 0.42, 0.42, 8.4, u + Math.cos(aa) * 5.9, H2 + 7.8, v + Math.sin(aa) * 5.9, 8); }
+        b.box(ST, 2.2, 1.2, 2.2, u + Math.cos(a) * 5.9, H2 + 16.2, v + Math.sin(a) * 5.9, -a); }
+      for (let k = 0; k < 8; k++) { const a = (k + 0.5) / 8 * Math.PI * 2, w = arch(1.1, 3.2); w.rotateY(Math.PI / 2 - a); w.translate(u + Math.cos(a) * 4.62, H2 + 10.5, v + Math.sin(a) * 4.62); b.add(dark, w); }
+      C(ST, 5.0, 5.0, 1.1, u, H2 + 17.3, v, 20);
+      C(ST, 3.9, 3.9, 5.8, u, H2 + 18.4, v, 8);
+      for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; b.box(ST, 0.8, 5.8, 0.8, u + Math.cos(a) * 4.0, H2 + 18.4, v + Math.sin(a) * 4.0, -a); }
+      C(ST, 4.4, 4.4, 0.7, u, H2 + 24.2, v, 16);
+      b.add(LD, ogee.clone(), u, H2 + 24.9, v);
+      b.add(gold, pine.clone(), u, H2 + 31.9, v);   // the gilt pineapple, its tip at 67.5 m
     }
-    b.cyl(portland, 6.5, 6.5, 1.2, U, 88, 0, 16);
-    b.cyl(portland, 3.8, 3.4, 10, U, 89, 0, 12);
-    for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; b.cyl(portland, 0.35, 0.35, 8, U + Math.cos(a) * 4.4, 89.5, Math.sin(a) * 4.4, 6); }
-    const ld = new THREE.SphereGeometry(3.6, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2); ld.scale(1, 1.2, 1); b.add(leadM, ld, U, 99, 0);
-    b.cyl(portland, 0.8, 0.5, 2.5, U, 103, 0, 8);
-    b.add(M.gold, new THREE.SphereGeometry(1.6, 16, 10), U, 106.6, 0);
-    b.box(M.gold, 0.5, 5.2, 0.5, U, 107.8, 0); b.box(M.gold, 0.5, 0.5, 3.2, U, 111, 0);
-    b.done(inner);
-    SIGHTS.stpauls = { at: [L.x, L.z], y: 60 };
-    PLACES.stpauls = new THREE.Vector3(L.x, 70, L.z);
+    // the clock on the south-west tower's west face: a black dial with gilt ring and numerals; hands in London time
+    { const cv = document.createElement('canvas'); cv.width = cv.height = 256; const x2 = cv.getContext('2d');
+      x2.fillStyle = '#16161e'; x2.beginPath(); x2.arc(128, 128, 126, 0, Math.PI * 2); x2.fill(); x2.strokeStyle = '#d8b45a'; x2.lineWidth = 6; x2.stroke();
+      x2.fillStyle = '#d8b45a'; x2.font = 'bold 30px Georgia, serif'; x2.textAlign = 'center'; x2.textBaseline = 'middle';
+      ['XII', 'I', 'II', 'III', 'IIII', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'].forEach((t, i) => { const a = i * Math.PI / 6; x2.save(); x2.translate(128 + Math.sin(a) * 98, 128 - Math.cos(a) * 98); x2.rotate(a); x2.fillText(t, 0, 0); x2.restore(); });
+      const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
+      const dm = new THREE.MeshStandardMaterial({ map: tx, emissiveMap: tx, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.6 }); dm.userData.k = 0.35; live.windowMats.push(dm);
+      const piv = new THREE.Group(); piv.position.set(-77.3 - 6.56, H2 + 3.8, 20.5); piv.rotation.y = -Math.PI / 2; g.add(piv);
+      piv.add(new THREE.Mesh(new THREE.CircleGeometry(1.9, 32), dm));
+      const hand = (len, w) => { const p = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(w, len, 0.05), gold); m.position.set(0, len / 2 - 0.15, 0.06); p.add(m); piv.add(p); return p; };
+      (live.stpClock ||= []).push({ m: hand(1.6, 0.12), h: hand(1.05, 0.18) }); }
+    // ---- the dome
+    C(ST, 20.4, 20.4, 9.7, 0, H2, 0, 40);                                       // the stylobate
+    C(ST, 21.0, 21.0, 0.6, 0, H2 + 9.1, 0, 40);
+    C(SD, 16.6, 16.6, 25, 0, 41, 0, 40);                                        // the drum core behind the peristyle
+    for (let k = 0; k < 32; k++) { const a = (k + 0.5) / 32 * Math.PI * 2, x = Math.cos(a) * 19.6, z = Math.sin(a) * 19.6;
+      C(ST, 0.62, 0.62, 9.9, x, 41, z, 10); C(ST, 0.85, 0.66, 1.1, x, 50.9, z, 8);
+      if (k % 4 === 0) { const a2 = a + Math.PI / 32; b.box(ST, 2.6, 11, 2.2, Math.cos(a2) * 19.0, 41, Math.sin(a2) * 19.0, -a2);   // the 8 filled bays with niches
+        const nw = arch(1.2, 3.6); nw.rotateY(Math.PI / 2 - a2); nw.translate(Math.cos(a2) * 20.12, 44.5, Math.sin(a2) * 20.12); b.add(dark, nw); } }
+    C(ST, 20.8, 20.8, 2.0, 0, 52, 0, 40); C(ST, 21.2, 21.2, 0.7, 0, 54, 0, 40);   // entablature, the Stone Gallery floor
+    for (let k = 0; k < 220; k++) { const a = k / 220 * Math.PI * 2; C(ST, 0.1, 0.13, 0.9, Math.cos(a) * 20.9, 54.7, Math.sin(a) * 20.9, 4); }
+    { const r = new THREE.TorusGeometry(20.9, 0.16, 4, 64); r.rotateX(Math.PI / 2); b.add(ST, r, 0, 55.7, 0); }
+    C(ST, 17.1, 17.1, 1.0, 0, 64.4, 0, 40); C(ST, 17.4, 17.4, 0.6, 0, 65.4, 0, 40);   // the attic cornice
+    for (let k = 0; k < 32; k++) { const a = k / 32 * Math.PI * 2; b.box(ST, 0.9, 8.2, 0.5, Math.cos(a) * 16.65, 56.2, Math.sin(a) * 16.65, -a);
+      if (k % 2) { const w = new THREE.PlaneGeometry(1.4, 3.0); w.rotateY(Math.PI / 2 - a); w.translate(Math.cos(a) * 16.63, 59.8, Math.sin(a) * 16.63); b.add(glow, w); } }
+    const dome = new THREE.SphereGeometry(16, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2); dome.scale(1, 19 / 16, 1); b.add(LD, dome, 0, 66, 0);
+    for (let k = 0; k < 32; k++) { const a = k / 32 * Math.PI * 2, pts = [];   // the 32 ribs over the attic pilasters
+      for (let i = 0; i <= 14; i++) { const t = i / 14 * Math.PI / 2 * 0.93; pts.push(new THREE.Vector3(Math.cos(a) * Math.cos(t) * 16.12, Math.sin(t) * 19.1, Math.sin(a) * Math.cos(t) * 16.12)); }
+      b.add(LD, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 14, 0.18, 4), 0, 66, 0); }
+    for (let k = 0; k < 8; k++) { const a = (k + 0.5) / 8 * Math.PI * 2; b.box(LD, 0.9, 1.4, 1.0, Math.cos(a) * 9.6, 66 + 15.3, Math.sin(a) * 9.6, -a); }   // the light wells
+    C(ST, 4.6, 4.6, 1.0, 0, 84.6, 0, 20);                                       // the Golden Gallery
+    { const r = new THREE.TorusGeometry(4.55, 0.07, 4, 32); r.rotateX(Math.PI / 2); b.add(dark, r, 0, 86.6, 0); for (let k = 0; k < 40; k++) { const a = k / 40 * Math.PI * 2; C(dark, 0.03, 0.03, 1.0, Math.cos(a) * 4.55, 85.6, Math.sin(a) * 4.55, 3); } }
+    b.box(ST, 6.9, 8.6, 6.9, 0, 85.6, 0);                                       // the lantern with its four columned porticos
+    for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2, cx = Math.cos(a), cz = Math.sin(a);
+      for (const d of [-1.6, 1.6]) C(ST, 0.3, 0.3, 4.6, cx * 4.1 - cz * d, 86.6, cz * 4.1 + cx * d, 8);
+      b.box(ST, 1.5, 0.8, 4.2, cx * 4.05, 91.2, cz * 4.05, -a); const w = arch(1.3, 3.2); w.rotateY(Math.PI / 2 - a); w.translate(cx * 3.47, 87.4, cz * 3.47); b.add(dark, w); }
+    b.box(ST, 7.6, 0.9, 7.6, 0, 92.2, 0); C(ST, 3.0, 3.0, 2.6, 0, 93.1, 0, 16);
+    { const cu = new THREE.SphereGeometry(2.6, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2); cu.scale(1, 1.3, 1); b.add(LD, cu, 0, 95.7, 0); }
+    C(ST, 0.55, 0.3, 3.0, 0, 99.0, 0, 10); C(gold, 0.42, 0.25, 3.6, 0, 102.0, 0, 10);
+    b.add(gold, new THREE.SphereGeometry(0.95, 20, 14), 0, 106.6, 0);          // the gilt ball and the cross, its top at 111 m
+    b.box(gold, 0.42, 4.0, 0.42, 0, 107.0, 0); b.box(gold, 0.42, 0.42, 2.7, 0, 109.35, 0);
+    b.done(g);
+    SIGHTS.stpauls = { at: [1622, -1654], y: 55 };
+    PLACES.stpauls = new THREE.Vector3(1630.1, 70, -1657.6);
   }
 }
 
@@ -1066,7 +1666,7 @@ function lit(col, k = 1) { const m = new THREE.MeshStandardMaterial({ color: P.c
   const L = LM['The Shard'];
   if (L) {
     const { g } = siteGroup(L), b = new Build(), H = L.h || 306, S = Math.min(L.l, L.w) * 0.9, A = H + 22, HS = H - 62;
-    const glass = towerGlass(mix(P.s1, P.sky, 0.25).lerp(P.text, 0.22)); glass.side = THREE.DoubleSide;
+    const glass = towerGlass(mix(P.s1, P.sky, 0.25).lerp(P.text, 0.22), { lit: 0.4, detail: tex('shard_glass'), dSize: [12, 50] }); glass.side = THREE.DoubleSide;   // generated extra-white glass with blinds
     const spire = new THREE.MeshStandardMaterial({ color: mix(P.sky, P.text, 0.45).lerp(P.s1, 0.25), roughness: 0.15, metalness: 0.6, transparent: true, opacity: 0.78, side: THREE.DoubleSide });
     const steel = boxMat({ color: mix(P.s1, P.o1, 0.4), rough: 0.5, metal: 0.7, bump: 0, pat: 'metal' });
     const R0 = S * Math.SQRT1_2, r = (y) => 1 - y / A;
@@ -1211,8 +1811,8 @@ function lit(col, k = 1) { const m = new THREE.MeshStandardMaterial({ color: P.c
       (ok ? [a, c, d, a, d, e] : [a, d, c, a, e, d]).forEach((p) => arr.push(...p));
     };
     const mesh = (arr, mat) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); geo.computeVertexNormals(); b.add(mat, geo); };
-    const glassN = towerGlass(mix(P.s1, P.teal, 0.25).lerp(P.text, 0.12), { mull: 1.5, floor: 3.85, lit: 0.85 });
-    const glassS = towerGlass(mix(P.s1, P.teal, 0.25).lerp(P.text, 0.12), { mull: 1.5, floor: 3.85, lit: 0.85, hfin: 8 / 3.85, mullCol: mix(P.text, P.o2, 0.15) });
+    const glassN = towerGlass(mix(P.s1, P.teal, 0.25).lerp(P.text, 0.12), { mull: 1.5, floor: 3.85, lit: 0.55, detail: tex('walkie_glass'), dSize: [13.5, 27] });
+    const glassS = towerGlass(mix(P.s1, P.teal, 0.25).lerp(P.text, 0.12), { mull: 1.5, floor: 3.85, lit: 0.55, detail: tex('walkie_glass'), dSize: [13.5, 27], hfin: 8 / 3.85, mullCol: mix(P.text, P.o2, 0.15) });
     const fins = towerGlass(mix(P.s1, P.o2, 0.5).lerp(P.text, 0.2), { mull: 1.2, floor: 3.85, lit: 0.6, fin: 0.5, mullCol: mix(P.text, P.o2, 0.1) });
     // the tower: rings every floor up to the Sky Garden's floor (134.75 m), each side its own mesh
     const TOP = 134.75, K = 14, sides = [[], [], [], []];
@@ -1408,59 +2008,170 @@ function lit(col, k = 1) { const m = new THREE.MeshStandardMaterial({ color: P.c
   b.done(WEST);
 }
 
-// Tate Modern: Giles Gilbert Scott's Bankside Power Station (1947–1963), a gallery since 2000. The brick hall, the
-// chimney of 99 m in the middle of the river front, the glass light beam along the roof; behind it the Switch House
-// (Herzog & de Meuron, 2016), a twisted brick pyramid of 64.5 m.
+// Tate Modern and Shakespeare's Globe, built by hand from research_tate_globe (Wikipedia, tate.org.uk, Herzog & de Meuron,
+// Brick Bulletin, shakespearesglobe.com, OSM parts, photos tate00–07, glo00–04). Both are laid out in a frame of real
+// metres: x east, z south from lat 51.5076, lon −0.0994, turned into the Westminster frame (7°)
+const BANK = (() => { const g = new THREE.Group(); g.position.set(1638.51, 0, -969.62); g.rotation.y = 7 * Math.PI / 180; WEST.add(g); return g; })();
+// Tate Modern: Giles Gilbert Scott's Bankside Power Station (1947–63), a gallery since 2000. The brick hall of 157 × 73 m
+// with its parapet at 30 m, groups of tall slit windows between fluted brick piers, fluted friezes and little brick
+// finials on the parapet, the glazed café band at its foot; the chimney of 99 m on the river front, square and tapering
+// with a recessed slot up each face and fins at the top; the two-storey glass "light beam" on the roof that glows at
+// night; the birches of the river forecourt. Behind it the Switch House (Herzog & de Meuron, 2016): a twisted brick
+// pyramid of 64.5 m whose square top is turned against its base, its perforated brick lattice glowing after dark.
 {
-  const L = LM['Tate Modern'];
-  if (L) {
-    // the map has the whole site as one outline: the power station along the river (north), the Switch House behind it
-    const { g, len, wid: site } = siteGroup(L, true), b = new Build(), H = 36, beam = lit(mix(P.yellow, P.peach, 0.3).lerp(P.o1, 0.35), 0.28);
-    const wid = Math.min(site * 0.6, 78), zc = -site / 2 + wid / 2;
-    b.box(brick, len, H, wid, 0, 0, zc);
-    const ch = new THREE.CylinderGeometry(6.2, 8.4, 99, 4, 1); ch.rotateY(Math.PI / 4); ch.translate(0, 49.5, 0); b.add(brick, ch, 0, 0, zc - wid / 2 + 7);
-    b.box(beam, 8.2, 2.2, 8.2, 0, 94, zc - wid / 2 + 7);   // the Swiss Light at the chimney's top
-    b.box(beam, len * 0.86, 6, wid * 0.36, 0, H, zc);      // the light beam
-    for (let x = -len / 2 + 8; x < len / 2 - 6; x += 9) if (Math.abs(x) > 12) b.box(M.window, 2.6, 22, 0.3, x, 8, zc - wid / 2 - 0.1);
-    b.done(g);
-    if (!LM['Switch House']) {   // its place behind, in the same frame
-      const p = new THREE.Vector3(0, 0, site / 2 - (site - wid) / 2).applyAxisAngle(new THREE.Vector3(0, 1, 0), g.rotation.y);
-      LM['Switch House'] = { x: L.x + p.x, z: L.z + p.z, l: (site - wid) * 0.95, w: (site - wid) * 0.95, ax: [Math.cos(g.rotation.y), -Math.sin(g.rotation.y)] };
+  if (LM['Tate Modern']) {
+    const g = new THREE.Group(); g.position.set(4.5, 0, -35.4); g.rotation.y = -4.52 * Math.PI / 180; BANK.add(g);   // origin: the river front at the chimney
+    const b = new Build(), H = 30, X0 = -83.4, X1 = 73.8, D = 73;
+    const BR = boxMat({ map: tex('tate_brick'), tile: [3.2, 3.2], color: mix(P.text, P.peach, 0.3).lerp(P.o1, 0.5), rough: 0.95, bump: 0.03 });
+    const BR2 = boxMat({ map: tex('tate_brick'), tile: [3.2, 3.2], color: mix(P.red, P.peach, 0.5).lerp(P.o1, 0.35), rough: 0.95, bump: 0.03 });
+    const slitM = lit(mix(P.yellow, P.peach, 0.4), 0.5), cafe = lit(mix(P.yellow, P.peach, 0.3), 0.7);
+    const beamM = new THREE.MeshStandardMaterial({ color: mix(P.green, P.text, 0.65).lerp(P.o2, 0.2), roughness: 0.3, metalness: 0.1, transparent: true, opacity: 0.92, emissive: mix(P.green, P.text, 0.7), emissiveIntensity: 0 });
+    beamM.userData.k = 0.75; live.windowMats.push(beamM);
+    live.flood.push([BR, 0.18], [BR2, 0.15]);
+    b.box(BR, X1 - X0, H, D, (X0 + X1) / 2, 0, D / 2);
+    // the faces: [start, end] along the outline, with the side the face looks to (outward normal)
+    const faces = [{ A: [X0, 0], B: [X1, 0], n: [0, -1] }, { A: [X1, 0], B: [X1, D], n: [1, 0] }, { A: [X1, D], B: [X0, D], n: [0, 1] }, { A: [X0, D], B: [X0, 0], n: [-1, 0] }];
+    for (const f of faces) {
+      const L = Math.hypot(f.B[0] - f.A[0], f.B[1] - f.A[1]), ux = (f.B[0] - f.A[0]) / L, uz = (f.B[1] - f.A[1]) / L, ry = Math.atan2(f.n[0], f.n[1]);
+      const at = (t, o) => [f.A[0] + ux * t + f.n[0] * o, f.A[1] + uz * t + f.n[1] * o];
+      const bx = (mat, t, w, y, h, o, d) => { const [x, z] = at(t, o + d / 2); b.box(mat, w, h, d, x, y, z, ry); };
+      bx(BR2, L / 2, L, 4.0, 1.5, 0, 0.25);                                     // the red brick band over the café
+      if (f.n[1] <= 0) bx(cafe, L / 2, L - 4, 0.3, 3.6, 0, 0.1);                // the glazed café and shop base (north, west, east)
+      bx(BR, L / 2, L + 0.6, H - 0.6, 0.6, 0, 0.5);                              // the parapet coping
+      for (let t = 2; t < L - 1; t += 6.2) bx(BR, t, 0.7, H, 0.9, 0, 0.7);        // the brick finials
+      // the fluted friezes at the corners: vertical fins under the parapet
+      for (const t0 of [1.5, L - 9.5]) for (let t = t0; t < t0 + 8; t += 0.8) bx(BR, t, 0.32, H - 4.2, 3.6, 0, 0.3);
+      // slit window groups of five between fluted piers (north: four groups symmetric about the chimney; ends: one)
+      const groups = f.n[1] < 0 ? [-62, -32, 32, 62].map((x) => x - X0) : f.n[1] > 0 ? [] : [L / 2];
+      for (const c of groups) {
+        for (let k = -2; k <= 2; k++) { const t = c + k * 2.5; bx(slitM, t, 1.2, 8, 15, 0, 0.05); }
+        for (let k = -2.5; k <= 2.5; k += 1) { const t = c + k * 2.5; bx(BR, t, 1.3, 7, 17, 0, 0.6); for (const d of [-0.4, 0, 0.4]) bx(BR, t + d, 0.16, 7, 17, 0.6, 0.15); }
+        for (let t = c - 7; t < c + 7; t += 0.8) bx(BR, t, 0.32, H - 4.2, 3.6, 0, 0.3);   // the frieze above the group
+      }
+      if (f.n[1] > 0) for (let t = 6; t < L - 5; t += 6.5) bx(slitM, t, 4.2, 21.5, 2.2, 0, 0.05);   // the high horizontal windows of the south side
     }
-    SIGHTS.tate = { at: [L.x, L.z], y: 40 };
-    PLACES.tate = new THREE.Vector3(L.x, 50, L.z);
-  }
-  const S = LM['Switch House'];
-  if (S) {
-    const b = new Build(), H = 64.5, R = Math.min(S.l, S.w) * 0.62, a0 = Math.atan2(S.ax[1], S.ax[0]) + Math.PI / 4;
-    const ring = (y, r, a) => [0, 1, 2, 3].map((k) => [S.x + Math.cos(a + k * Math.PI / 2) * r, y, S.z + Math.sin(a + k * Math.PI / 2) * r]);
-    const lo = ring(0, R, a0), hi = ring(H, R * 0.5, a0 + 0.35);
-    for (let k = 0; k < 4; k++) b.add(brick, quad(lo[k], hi[k], hi[(k + 1) % 4], lo[(k + 1) % 4]));
-    const top = new THREE.BufferGeometry(); top.setAttribute('position', new THREE.Float32BufferAttribute([...hi[0], ...hi[2], ...hi[1], ...hi[0], ...hi[3], ...hi[2]], 3)); top.computeVertexNormals(); b.add(brick, top);
-    for (const y of [24, 46]) { const r2 = R * (1 - y / H * 0.5), lw = ring(y, r2 + 0.15, a0 + 0.35 * y / H); for (let k = 0; k < 4; k++) { const p = lw[k], q = lw[(k + 1) % 4]; b.add(lit(mix(P.yellow, P.peach, 0.4)), quad(p, q, [q[0], y + 3, q[2]], [p[0], y + 3, p[2]])); } }
-    b.done(WEST);
+    // the light beam: two storeys of translucent glass over the northern half of the roof, the chimney cutting through it
+    for (const [x0, x1] of [[X0 + 0.5, -7.0], [7.0, X1 - 0.6]]) { b.box(beamM, x1 - x0, 9, 17.6, (x0 + x1) / 2, H, 3.0 + 8.8); for (const y of [H + 4.3, H + 8.6]) b.box(M.dark, x1 - x0 + 0.1, 0.35, 17.7, (x0 + x1) / 2, y, 11.8); }
+    // the chimney: 11.6 m square tapering to 9.6 m at 99 m, a recessed slot up each face, fins at the top, a slight cornice
+    { const c = new THREE.CylinderGeometry(9.6 / Math.SQRT2, 11.6 / Math.SQRT2, 99, 4, 1); c.rotateY(Math.PI / 4); c.translate(0, 49.5, 2.2); b.add(BR, c);
+      for (const [nx, nz] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { const ry = Math.atan2(nx, nz);
+        for (const y of [0, 60]) { const h = y ? 37 : 60, r = 5.8 - (y + h / 2) / 99 * 1.0; b.box(M.dark, 1.6, h - 2, 0.3, nx * (r - 0.12), y + 2, 2.2 + nz * (r - 0.12), ry); }
+        for (let k = -2; k <= 2; k++) { const r = 4.85; b.box(BR, 0.35, 9, 0.5, nx * r + (nz ? k * 0.9 : 0), 88, 2.2 + nz * r + (nx ? k * 0.9 : 0), ry); } }
+      b.box(BR, 10.4, 0.8, 10.4, 0, 98.6, 2.2);
+      for (const s of [-1, 1]) b.box(BR, 13, 12, 3.7, s * 12.3, 0, -1.85); }   // the low wings at its foot
+    // the birches of the river forecourt in rows each side of the chimney axis
+    const bark = new THREE.MeshStandardMaterial({ color: mix(P.text, P.s1, 0.15), roughness: 0.8 }), crownM = new THREE.MeshStandardMaterial({ color: mix(P.green, P.yellow, 0.25).lerp(P.s0, 0.25), roughness: 0.9, flatShading: true });
+    for (const s of [-1, 1]) for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) { const x = s * (14 + i * 7.5), z = -12 - j * 7;
+      b.cyl(bark, 0.14, 0.2, 7, x, 0, z, 5); const cr = new THREE.IcosahedronGeometry(2.4, 0); cr.scale(1, 1.7, 1); cr.translate(x, 9.5, z); b.add(crownM, cr); }
+    b.done(g);
+    // the Switch House: the ground outline (a square with clipped corners) rising to the turned top square at 64.5 m
+    const sb = new Build(), SH = 64.5, P3 = (x, y, h) => new THREE.Vector3(x, h, -y);
+    const base = [[-81.2, -58.6], [-47.9, -79.9], [-47.4, -74.4], [-23.7, -35.7], [-32.0, -35.2], [-74.5, -16.0], [-74.7, -18.9], [-85.1, -58.3]];
+    const top = [[-77.8, -58.5], [-47.2, -60.9], [-45.0, -34.4], [-75.5, -31.9]];   // top corners over the clipped corners S, E, N, W... in order
+    const lat = boxMat({ map: tex('tate_brick'), tile: [2.4, 2.4], color: mix(P.text, P.peach, 0.4).lerp(P.o1, 0.45), rough: 0.95, bump: 0.04 });
+    live.flood.push([lat, 0.12]);
+    const pos = [], tri = (a, c, d) => pos.push(a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z);
+    // base[2k+1]→base[2k+2] is a clipped corner below top[k+1]; base[2k]→base[2k+1] a long side below top[k]→top[k+1]
+    for (let k = 0; k < 4; k++) {
+      const a = P3(...base[2 * k], 0), c = P3(...base[2 * k + 1], 0), t0 = P3(...top[k], SH), t1 = P3(...top[(k + 1) % 4], SH);
+      const n2 = P3(...base[(2 * k + 2) % 8], 0);
+      tri(a, t0, c); tri(c, t0, t1);                     // the long face, folded along its diagonal crease
+      tri(c, t1, n2);                                    // the clipped corner
+    }
+    const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); fg.computeVertexNormals();
+    // keep the faces outward whatever the ring's winding
+    { const cxz = P3(-55, -47, 30), p = fg.attributes.position.array; let flip = 0; const n = fg.attributes.normal.array;
+      for (let i = 0; i < p.length; i += 9) { const mx = (p[i] + p[i + 3] + p[i + 6]) / 3, mz = (p[i + 2] + p[i + 5] + p[i + 8]) / 3; flip += Math.sign((mx - cxz.x) * n[i] + (mz - cxz.z) * n[i + 2]); }
+      if (flip < 0) { for (let i = 0; i < p.length; i += 9) for (let k = 0; k < 3; k++) { const t = p[i + 3 + k]; p[i + 3 + k] = p[i + 6 + k]; p[i + 6 + k] = t; } fg.computeVertexNormals(); } }
+    sb.add(lat, fg);
+    const tg = new THREE.Shape(top.map(([x, y]) => new THREE.Vector2(x, y))); const tgg = new THREE.ShapeGeometry(tg); tgg.rotateX(-Math.PI / 2); tgg.translate(0, SH, 0); sb.add(M.roof || lat, tgg);
+    // glowing bands: the glass ribbon at level 4 (~25 m), slots on the creases, the glazed top floor with its loggia
+    const band = lit(mix(P.yellow, P.peach, 0.45), 0.85), mottle = lit(mix(P.peach, P.yellow, 0.3), 0.3);
+    band.color = mix(P.s1, P.sky, 0.3); mottle.transparent = true; mottle.opacity = 0.0; mottle.depthWrite = false;   // by day: dark glass bands; the lattice glow only after dark
+    const ringAt = (h, off) => { const t = h / SH; const pts = [];
+      for (let k = 0; k < 4; k++) { const a = base[2 * k], c = base[2 * k + 1], t0 = top[k], t1 = top[(k + 1) % 4];
+        const L2 = (p, q) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];   // the section of the folded face: its edge, the crease, the next edge
+        pts.push(L2(a, t0), L2(c, t0), L2(c, t1)); }
+      const cx = -55, cy = -47; return pts.map(([x, y]) => { const dx = x - cx, dy = y - cy, l = Math.hypot(dx, dy); return [x + dx / l * off, y + dy / l * off]; }); };
+    const ribbon = (mat, h0, h1, off) => { const r0 = ringAt(h0, off), r1 = ringAt(h1, off), ps = [];
+      for (let i = 0; i < r0.length; i++) { const j = (i + 1) % r0.length, a = P3(...r0[i], h0), c = P3(...r0[j], h0), d = P3(...r1[j], h1), e = P3(...r1[i], h1); ps.push(a, c, d, a, d, e); }
+      const gg = new THREE.BufferGeometry().setFromPoints(ps); gg.computeVertexNormals(); const m2 = mat.clone(); m2.side = THREE.DoubleSide; m2.userData.k = mat.userData.k; live.windowMats.push(m2); sb.add(m2, gg); };
+    ribbon(band, 24.5, 27.5, 0.2); ribbon(band, 58.5, 63.5, 0.2); ribbon(mottle, 32, 56, 0.12); (live.fadeByNight ||= []).push(...live.windowMats.slice(-1));
+    for (let k = 0; k < 4; k++) { const a = top[(k + 1) % 4], ry = 0; const p = P3(a[0], a[1], SH); sb.box(lat, 1.4, 1.2, 1.4, p.x, SH, p.z, ry); }
+    sb.done(BANK);
+    SIGHTS.tate = { at: [1641.6, -975], y: 35 };
+    PLACES.tate = new THREE.Vector3(1641.6, 45, -975);
   }
 }
 
-// Shakespeare's Globe: the reconstruction of 1997 near the site of the theatre of 1599. Twenty sides of oak frame and
-// lime plaster round an open yard, the first thatched roof allowed in London since the Great Fire; the stage house.
+// Shakespeare's Globe: the reconstruction of 1997 (Theo Crosby, Sam Wanamaker) near the site of the theatre of 1599. A
+// twenty-sided ring of green oak frame and white lime plaster, 32 m across, three storeys of galleries round the open yard,
+// the first thatched roof allowed in London since 1666 (Norfolk reed, eaves at 10 m, ridge at 14 m); two stair turrets;
+// the stage in the south-west sector under its gabled roof, the heavens on two marbled oak columns, the painted frons
+// scenae. Warm light in the galleries and a lantern glow on the frame at night.
 {
-  const L = LM["Shakespeare's Globe"];
-  if (L) {
-    const b = new Build(), R = Math.min(L.l, L.w) / 2 * 0.97, n = 20, H = 10;
-    const plaster = boxMat({ color: mix(P.text, P.yellow, 0.25), rough: 0.95, bump: 0, pat: 'plaster' }), oak = boxMat({ color: mix(P.maroon, P.s0, 0.55), rough: 0.9, bump: 0, tile: [1, 1], pat: 'wood' });
-    const thatch = boxMat({ color: mix(P.yellow, P.o0, 0.55).lerp(P.peach, 0.1), rough: 1, bump: 0.08, pat: 'thatch' });
-    const wall = new THREE.CylinderGeometry(R, R, H, n, 1, true); wall.translate(0, H / 2, 0); b.add(plaster, wall, L.x, 0, L.z);
-    const yard = new THREE.CylinderGeometry(R - 3.6, R - 3.6, H, n, 1, true); yard.scale(-1, 1, 1); yard.translate(0, H / 2, 0); b.add(plaster, yard, L.x, 0, L.z);
-    for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; b.box(oak, 0.35, H, 0.35, L.x + Math.cos(a) * R, 0, L.z + Math.sin(a) * R); }
-    for (const y of [3.4, 6.8, H - 0.3]) { const r = new THREE.CylinderGeometry(R + 0.05, R + 0.05, 0.3, n, 1, true); r.translate(0, y, 0); b.add(oak, r, L.x, 0, L.z); }
-    b.add(thatch, new THREE.LatheGeometry([[R + 0.9, H], [R - 1.8, H + 3.2], [R - 4.2, H - 0.6]].map(([r, y]) => new THREE.Vector2(r, y)), n), L.x, 0, L.z);
-    const a = Math.atan2(L.ax[1], L.ax[0]), sx = Math.cos(a), sz = Math.sin(a);   // the stage house on the long axis
-    b.box(oak, 9, 13, 6, L.x + sx * (R - 5), 0, L.z + sz * (R - 5), -a + Math.PI / 2);
-    pyramidRoof(b, thatch, L.x + sx * (R - 5), 13, L.z + sz * (R - 5), 7, 7, 3);
-    b.done(WEST);
-    SIGHTS.globe = { at: [L.x, L.z], y: 8 };
-    PLACES.globe = new THREE.Vector3(L.x, 10, L.z);
+  if (LM["Shakespeare's Globe"]) {
+    const g = new THREE.Group(); g.position.set(158.0, 0, -55.7); BANK.add(g);
+    const b = new Build(), n = 20, RO = 16.0, RY = 9.84, EV = 10;
+    const wallM = boxMat({ map: tex('glo_frame'), tile: [5.0, 3.6], color: mix(P.text, P.yellow, 0.12), rough: 0.95, bump: 0.02 });
+    const oak = boxMat({ color: mix(P.s1, P.peach, 0.25).lerp(P.o1, 0.3), rough: 0.9, bump: 0, tile: [1, 1], pat: 'wood' });
+    const oakIn = boxMat({ color: mix(P.peach, P.maroon, 0.4).lerp(P.s0, 0.35), rough: 0.85, bump: 0, tile: [1, 1], pat: 'wood' });
+    const thatch = boxMat({ map: tex('glo_thatch'), tile: [3.0, 3.0], color: mix(P.yellow, P.o1, 0.45).lerp(P.green, 0.08), rough: 1, bump: 0.08 });
+    const plaster = boxMat({ color: mix(P.text, P.yellow, 0.18), rough: 0.95, bump: 0, pat: 'plaster' });
+    const leaded = lit(mix(P.yellow, P.peach, 0.4), 0.55), gallery = lit(mix(P.yellow, P.peach, 0.35), 0.4);
+    live.flood.push([wallM, 0.22], [thatch, 0.08], [oak, 0.15]);
+    const V = (k, r) => { const a = k / n * Math.PI * 2; return [Math.cos(a) * r, Math.sin(a) * r]; };
+    for (let k = 0; k < n; k++) {
+      // the outer wall bay from vertex k to k+1, the inner (yard) face, the gallery floors between
+      for (const [r, mat, out] of [[RO, wallM, 1], [RY, plaster, -1]]) {
+        const [ax, az] = V(k, r), [cx, cz] = V(k + 1, r), L = Math.hypot(cx - ax, cz - az), mx = (ax + cx) / 2, mz = (az + cz) / 2, ry = Math.atan2(mx * out, mz * out);
+        const put = (m2, w, h, y, o, d, t = 0) => b.box(m2, w, h, d, mx + Math.cos(-ry) * t + Math.sin(ry) * o, y, mz + Math.sin(-ry) * t + Math.cos(ry) * o, ry);
+        if (out > 0) {
+          put(wallM, L + 0.05, EV, 0, -0.15, 0.3);
+          for (const y of [0, 3.9, 7.3, 9.6]) put(oak, L + 0.1, 0.32, y, 0.05, 0.22);      // sill beam, storey rails, wall plate
+          put(oak, 0.34, EV, 0, 0.06, 0.26, -L / 2);                                       // the corner post
+          for (const [y, nl] of [[4.9, 3], [8.1, 3]]) { put(leaded, 1.6, 0.9, y, 0.02, 0.05); for (let i = 1; i < nl; i++) put(oak, 0.06, 0.9, y, 0.08, 0.05, -0.8 + i * 1.6 / nl); }   // small leaded windows
+          if (k % 5 === 2) put(M.dark, 1.4, 2.4, 0, 0.02, 0.06);                         // a yard door in the ground storey
+        } else {
+          // the galleries seen from the yard: open bays with balusters at each level, posts, the rails
+          for (const [y0, h] of [[0.5, 3.0], [3.9, 3.0], [7.3, 2.5]]) { put(gallery, L - 0.4, h, y0, -0.9, 0.05); put(oakIn, L, 0.12, y0 + 0.95, 0.0, 0.14);
+            for (let t = -L / 2 + 0.25; t < L / 2; t += 0.32) put(oakIn, 0.07, 0.9, y0 + 0.05, 0.0, 0.07, t); }
+          put(oakIn, 0.3, EV, 0, 0, 0.3, -L / 2); for (const y of [3.75, 7.15, 9.7]) put(oakIn, L, 0.3, y, 0, 0.4);
+        }
+      }
+    }
+    for (const y of [3.8, 7.2]) { const fl = new THREE.RingGeometry(RY, RO, n, 1); fl.rotateX(-Math.PI / 2); fl.translate(0, y, 0); b.add(oakIn, fl); }
+    // the thatch: from the eaves past the outer wall up to the ridge and down to the yard edge
+    b.add(thatch, new THREE.LatheGeometry([[RO + 0.9, EV - 0.3], [RO - 2.4, 14.0], [RY + 1.8, 14.0], [RY - 0.6, EV + 0.6]].map(([r, y]) => new THREE.Vector2(r, y)), n));
+    b.add(thatch, new THREE.LatheGeometry([[RY - 0.6, EV + 0.6], [RY - 0.6, EV + 0.2], [RO + 0.9, EV - 0.5], [RO + 0.9, EV - 0.3]].map(([r, y]) => new THREE.Vector2(r, y)), n));
+    { const yd = new THREE.CircleGeometry(RY, n); yd.rotateX(-Math.PI / 2); yd.translate(0, 0.04, 0); b.add(M.stone || plaster, yd); }
+    // the stair turrets on the east and on the river side: timber-framed blocks with their gables
+    for (const [x, z] of [[19.6, 4.3], [-1.9, -19.7]]) { const a = Math.atan2(x, z), r = Math.hypot(x, z) - 1.0;
+      const tx = Math.sin(a) * r, tz = Math.cos(a) * r; b.box(wallM, 5.8, 12.0, 3.4, tx, 0, tz, a + Math.PI / 2);
+      for (const y of [0, 3.9, 7.8, 11.7]) b.box(oak, 6.0, 0.3, 3.6, tx, y, tz, a + Math.PI / 2);
+      const rf = new THREE.ConeGeometry(3.4, 2.4, 4); rf.rotateY(Math.PI / 4); rf.scale(1.25, 1, 0.75); rf.rotateY(a + Math.PI / 2); rf.translate(tx, 13.2, tz); b.add(thatch, rf); }
+    { const [x, z] = [-1.9 * 1.25, -19.7 * 1.25]; b.cyl(oak, 0.12, 0.08, 9, x, 13, z, 6); }   // the flagpole by the north turret
+    // the stage in the south-west sector, facing north-east
+    const sg = new THREE.Group(); sg.rotation.y = Math.atan2(-0.77, 0.64); g.add(sg); const s = new Build();
+    s.box(oakIn, 13.7, 1.45, 10.5, 0, 0, 4.25);                                     // the platform
+    for (const x of [-4.45, 4.45]) { s.box(plaster, 1.3, 1.6, 1.3, x, 1.45, 2.15); s.cyl(boxMat({ color: mix(P.text, P.peach, 0.35), rough: 0.4, bump: 0, pat: 'plaster' }), 0.42, 0.5, 6.1, x, 3.05, 2.15, 16); s.box(oakIn, 1.2, 0.6, 1.2, x, 9.1, 2.15); }
+    s.box(oakIn, 10.6, 1.0, 10.4, 0, 8.4, 4.6);                                     // the heavens
+    { const hv = new THREE.PlaneGeometry(10, 9.8); hv.rotateX(Math.PI / 2); hv.translate(0, 8.38, 4.6); s.add(lit(mix(P.blue, P.mauve, 0.4), 0.15), hv); }   // the painted zodiac underside
+    // the stage roof: thatched like the galleries, eaves at 10 m and its ridge at 15 m, the gable towards the yard closed
+    // by a plastered, timber-framed triangle; it runs back into the gallery thatch
+    ridgeZ(s, thatch, -1.0, 11.5, 11.8, 10.0, 5.0, 0);
+    { const sh = new THREE.Shape(); sh.moveTo(-5.6, 0); sh.lineTo(5.6, 0); sh.lineTo(0, 4.7); sh.closePath(); const gb = new THREE.ExtrudeGeometry(sh, { depth: 0.3, bevelEnabled: false }); gb.translate(0, 10.0, -0.7); s.add(plaster, gb);
+      for (const x of [-2.8, 0, 2.8]) s.box(oak, 0.22, 4.7 - Math.abs(x) * 0.84, 0.1, x, 10.0, -0.75); s.box(oak, 11.2, 0.25, 0.12, 0, 10.0, -0.75); }
+    // the frons scenae: red and gold painted wall with three entrances and the lords' rooms above
+    const fsM = lit(mix(P.red, P.maroon, 0.5).lerp(P.crust, 0.2), 0.3); fsM.color = mix(P.red, P.maroon, 0.5).lerp(P.crust, 0.2);
+    s.box(fsM, 13.4, 8.4, 0.4, 0, 1.45, 9.6);
+    for (const x of [-4.2, 0, 4.2]) s.box(M.dark, x ? 1.4 : 2.2, 3.0, 0.1, x, 1.45, 9.36);
+    for (let x = -5.5; x <= 5.6; x += 1.1) s.box(M.gold, 0.18, 2.4, 0.15, x, 5.4, 9.36);
+    s.box(M.gold, 13.4, 0.25, 0.2, 0, 4.9, 9.35);
+    s.done(sg);
+    b.done(g);
+    SIGHTS.globe = { at: [1788.55, -1044.16], y: 8 };
+    PLACES.globe = new THREE.Vector3(1788.55, 10, -1044.16);
   }
 }
 
@@ -1633,7 +2344,151 @@ function lit(col, k = 1) { const m = new THREE.MeshStandardMaterial({ color: P.c
     SIGHTS.mi6 = { at: [L.x, L.z], y: 25, pts: L.pts, h: 58 }; PLACES.mi6 = new THREE.Vector3(L.x, 30, L.z);
   } else if (L) { SIGHTS.mi6 = { at: [L.x, L.z], y: 25, pts: L.pts, h: 58 }; PLACES.mi6 = new THREE.Vector3(L.x, 30, L.z); }
 }
-// the two restaurants by Piccadilly Circus: their buildings stay as the map has them; the HUD outlines them
+// ---------------------------------------------------------------------------------------------- Fallow and Kawan, by hand
+// a sign drawn on a canvas: bg colour, then [text, x (0..1), font, colour, align] items; lit after dark (k)
+function signMat(w, h, bg, items, k = 0.8, draw = null) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const g = cv.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  for (const [t, x, font, col, al = 'center'] of items) { g.font = font; g.fillStyle = col; g.textAlign = al; g.textBaseline = 'middle'; g.fillText(t, x * w, h / 2); }
+  if (draw) draw(g, w, h);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  const m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.5 });
+  m.userData.k = k; live.windowMats.push(m); return m;
+}
+// a plane of w × h facing +z, its foot at y
+function panel(b, mat, w, h, x, y, z, ry = 0) { const g = new THREE.PlaneGeometry(w, h); g.translate(0, h / 2, 0); g.rotateY(ry); g.translate(x, y, z); b.add(mat, g); }
+const warmIn = (k = 0.9, dark = 0) => { const m = new THREE.MeshStandardMaterial({ color: mix(P.yellow, P.peach, 0.4).lerp(P.crust, dark), roughness: 0.3, emissive: mix(P.yellow, P.peach, 0.3), emissiveIntensity: 0 }); m.userData.k = k; live.windowMats.push(m); return m; };
+
+// Fallow: 2 St James's Market (Make Architects 2016), an island block of 8 storeys; ribbons of Portland stone with
+// grooves that bulge and kink round rounded corners, glass ribbons behind slim horizontal fins, the top floor set back,
+// the ground floor a dark bronze shopfront; Fallow on the north corner under a black fascia with gilt FALLOW / ST JAMES,
+// corten planters and a terrace. At night warm LED lines trace every stone band (research_venues, fal00–fal05)
+{
+  const F = LM["2 St James's Market"];
+  if (F && F.pts) {
+    const b = new Build(), cx = F.pts.reduce((a, p) => a + p[0], 0) / F.pts.length, cz = F.pts.reduce((a, p) => a + p[1], 0) / F.pts.length;
+    // round the corners: Chaikin on the mapped ring, then even points along it
+    let R = F.pts.map((p) => [p[0], p[1]]);
+    for (let it = 0; it < 4; it++) { const o = []; for (let i = 0; i < R.length; i++) { const a = R[i], c = R[(i + 1) % R.length]; o.push([a[0] * 0.75 + c[0] * 0.25, a[1] * 0.75 + c[1] * 0.25], [a[0] * 0.25 + c[0] * 0.75, a[1] * 0.25 + c[1] * 0.75]); } R = o; }
+    let area = 0; for (let i = 0; i < R.length; i++) { const a = R[i], c = R[(i + 1) % R.length]; area += a[0] * c[1] - c[0] * a[1]; }
+    const sg = Math.sign(area);
+    const nrm = R.map((p, i) => { const a = R[(i + R.length - 1) % R.length], c = R[(i + 1) % R.length]; const dx = c[0] - a[0], dz = c[1] - a[1], L = Math.hypot(dx, dz) || 1; return [sg * dz / L, -sg * dx / L]; });
+    const per = []; let acc = 0; for (let i = 0; i < R.length; i++) { per.push(acc); const c = R[(i + 1) % R.length]; acc += Math.hypot(c[0] - R[i][0], c[1] - R[i][1]); }
+    const ring = (d) => R.map((p, i) => [p[0] + nrm[i][0] * d(i, per[i] / acc), p[1] + nrm[i][1] * d(i, per[i] / acc)]);
+    const slab = (mat, pts, y0, y1) => { const sh = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z))); const e = new THREE.ExtrudeGeometry(sh, { depth: y1 - y0, bevelEnabled: false, curveSegments: 1 }); e.rotateX(-Math.PI / 2); e.translate(0, y0, 0); b.add(mat, e); };
+    const stone = boxMat({ map: tex('stp_portland'), tile: [4, 4], color: mix(P.text, P.yellow, 0.18), rough: 0.75, bump: 0.02 });
+    const groove = new THREE.MeshStandardMaterial({ color: mix(P.o1, P.peach, 0.25), roughness: 0.5, metalness: 0.6 });
+    const glassF = towerGlass(mix(P.s1, P.teal, 0.2), { mull: 1.5, floor: 3.75, lit: 0.6, fin: 0.04 });
+    const bronze = new THREE.MeshStandardMaterial({ color: mix(P.crust, P.peach, 0.18), roughness: 0.45, metalness: 0.6 });
+    const led = new THREE.MeshStandardMaterial({ color: mix(P.text, P.peach, 0.2), emissive: mix(P.yellow, P.text, 0.5), emissiveIntensity: 0 }); led.userData.k = 1.4; live.windowMats.push(led);
+    const shop = warmIn(0.9, 0.82);
+    const G0 = 5.5, FH = 3.75;
+    slab(shop, ring(() => -1.0), 0, 4.2);                       // the shop glazing, set back under the first band
+    { const mr = ring(() => -0.95); for (let i = 0; i < mr.length; i += 3) b.box(bronze, 0.14, 4.2, 0.14, mr[i][0], 0, mr[i][1]); }   // its bronze mullions
+    slab(bronze, ring(() => -0.4), 4.2, G0);                    // the dark fascia band
+    for (let f = 0; f < 7; f++) {
+      const y = G0 + f * FH, top = f === 6, set = top ? -2.6 : 0;
+      // each stone band bulges and kinks: an offset that waves along the perimeter, shifting from floor to floor
+      const wave = (i, s) => set + 0.35 + 0.55 * Math.sin(s * Math.PI * 2 * 3 + f * 0.7) * Math.sin(s * Math.PI * 2 * 1 + 0.4);
+      const band = ring(wave);
+      slab(stone, band, y, y + 1.5);
+      for (const gy of [0.45, 0.95]) slab(groove, ring((i, s) => wave(i, s) + 0.03), y + gy, y + gy + 0.06);   // the metal inlays in the grooves
+      slab(glassF, ring(() => set - 0.6), y + 1.5, y + FH);
+      for (const fy of [2.3, 3.0]) slab(groove, ring((i, s) => wave(i, s) * 0.5 - 0.1), y + fy, y + fy + 0.05);   // the slim fins in front of the glass
+      // the LED line along the band's lower edge
+      const pts3 = band.map(([x, z]) => new THREE.Vector3(x, y + 0.02, z));
+      b.add(led, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts3, true), pts3.length, 0.05, 4, true));
+    }
+    const yTop = G0 + 7 * FH;
+    slab(stone, ring((i, s) => -2.6 + 0.35 + 0.55 * Math.sin(s * Math.PI * 6 + 4.9)), yTop, yTop + 1.0);   // the wavy parapet cap
+    slab(M.roof || stone, ring(() => -4.5), yTop, yTop + 0.4);
+    for (let i = 0; i < 4; i++) b.cyl(M.steel, 0.08, 0.08, 4 + i % 2 * 2, cx + i * 1.2 - 2, yTop, cz, 5);   // the antennas
+    // Fallow on the north corner: the mapped corner nearest north (-z)
+    const ni = F.pts.reduce((k, p, i) => (p[1] < F.pts[k][1] ? i : k), 0);
+    const signF = signMat(512, 128, '#15161c', [['FALLOW', 0.5, 'bold 88px Georgia, serif', '#f0cc6c']], 1.0);
+    const plant = boxMat({ color: mix(P.peach, P.red, 0.35).lerp(P.o0, 0.3), rough: 0.9 });
+    const leaf = new THREE.MeshStandardMaterial({ color: mix(P.green, P.teal, 0.25).lerp(P.s0, 0.3), roughness: 0.9, flatShading: true });
+    for (const dir of [-1, 1]) {
+      // the long edge leaving the corner on that side
+      let j = ni, k2 = (ni + dir + F.pts.length) % F.pts.length;
+      while (Math.hypot(F.pts[k2][0] - F.pts[j][0], F.pts[k2][1] - F.pts[j][1]) < 6) { j = k2; k2 = (k2 + dir + F.pts.length) % F.pts.length; }
+      const A = F.pts[j], C = F.pts[k2], L = Math.hypot(C[0] - A[0], C[1] - A[1]), ux = (C[0] - A[0]) / L, uz = (C[1] - A[1]) / L;
+      let nx = uz, nz = -ux; if ((A[0] + nx - cx) * nx + (A[1] + nz - cz) * nz < 0) { nx = -nx; nz = -nz; }
+      const ry = Math.atan2(nx, nz), at = (t, o) => [A[0] + ux * t + nx * o, A[1] + uz * t + nz * o];
+      const [sx, sz] = at(7, 0.05); panel(b, signF, 7.2, 1.8, sx, 4.25, sz, ry);
+      for (let t = 3; t < 15; t += 2.6) { const [px, pz] = at(t, 2.2); b.cyl(plant, 0.45, 0.4, 1.1, px, 0, pz, 10); const s = new THREE.IcosahedronGeometry(0.9 + (t % 3) * 0.15, 0); s.translate(px, 2.1, pz); b.add(leaf, s); }
+    }
+    b.done(WEST);
+  }
+}
+
+// Kawan by Uncle Roger, 12 Macclesfield Street (Chinatown): a 19th-century house of four storeys in pale blue-grey painted
+// brick with dark-framed sashes; on the ground floor a glossy red shopfront with pilasters and capitals, the fascia with
+// KAWAN, the white 友 logo and BY UNCLE ROGER; sage-green frames and four tall panes into a warm yellow room with
+// pendant lamps and red neon, a green panel below; the door with No. 12 on the right up three steps. To the north the
+// Horse and Dolphin Yard gate under its own red fascia and a red Chinese lattice; to the south No. 13, dark grey with gold
+// characters. Red bollards with gold balls and the red-and-green Chinatown dragon railing on the pavement (user photo)
+{
+  const K = LM['12 Macclesfield Street'], K13 = LM['13 Macclesfield Street'];
+  // a house front: the group's origin at the middle of the mapped street edge A→B (left → right seen from the street)
+  const frontOf = (pts) => { const [A, B] = [pts[1], pts[0]], L = Math.hypot(B[0] - A[0], B[1] - A[1]), ux = (B[0] - A[0]) / L, uz = (B[1] - A[1]) / L;
+    const g = new THREE.Group(); g.position.set((A[0] + B[0]) / 2, 0, (A[1] + B[1]) / 2); g.rotation.y = Math.atan2(-uz, ux); WEST.add(g); return [g, L]; };
+  const flat = (pts) => pts.flat();
+  const brick = boxMat({ map: tex('tate_brick'), tile: [3, 3], color: mix(P.text, P.sky, 0.35).lerp(P.s2, 0.15), rough: 0.85, bump: 0.02 });
+  const red = new THREE.MeshStandardMaterial({ color: mix(P.red, P.maroon, 0.4).lerp(P.crust, 0.3), roughness: 0.25, metalness: 0.1 });
+  const sage = new THREE.MeshStandardMaterial({ color: mix(P.green, P.text, 0.35).lerp(P.teal, 0.1), roughness: 0.5 });
+  const frame = new THREE.MeshStandardMaterial({ color: mix(P.crust, P.s0, 0.4), roughness: 0.6 });
+  const gold = M.gold, H = 14;
+  const sash = (b, x, y) => { b.box(frame, 1.25, 1.9, 0.12, x, y, 0.02); b.box(winMat(1, Math.random() < 0.35), 1.05, 1.7, 0.05, x, y + 0.1, 0.06); b.box(frame, 1.05, 0.06, 0.1, x, y + 0.95, 0.1); b.box(M.stone || frame, 1.4, 0.12, 0.25, x, y - 0.12, 0.1); };
+  if (K && K.pts) {
+    const b0 = new Build(); extr(b0, brick, flat(K.pts), 0, H); b0.done(WEST);
+    const [g, L] = frontOf(K.pts), b = new Build(), x0 = -L / 2, yard = 2.8, sx0 = x0 + yard, sw = L - yard;   // sx0..: Kawan's shopfront
+    // the upper floors: dark-framed sashes, a cornice and parapet
+    for (let f = 0; f < 3; f++) for (const x of [sx0 + sw * 0.2, sx0 + sw * 0.55, x0 + yard * 0.5, sx0 + sw * 0.88].slice(0, f === 0 ? 4 : 3)) sash(b, x, 5.4 + f * 3.0);
+    b.box(frame, L, 0.3, 0.35, 0, H - 0.6, 0.15); b.box(brick, L, 0.8, 0.3, 0, H - 0.3, 0);
+    // Kawan's red shopfront: pilasters with capitals, the fascia sign, the cornice
+    const fas = signMat(1024, 160, '#c4161c', [['KAWAN', 0.17, 'bold 78px Arial, sans-serif', '#ffffff'], ['BY UNCLE ROGER', 0.84, 'bold 30px Arial, sans-serif', '#ffffff']], 0.9,
+      (c, w, h) => { c.strokeStyle = '#ffffff'; c.lineWidth = 10; c.lineCap = 'round'; const m = w / 2;   // the 友-like logo
+        c.beginPath(); c.moveTo(m - 55, 45); c.lineTo(m + 55, 45); c.moveTo(m - 10, 20); c.lineTo(m - 35, 120); c.moveTo(m - 30, 80); c.lineTo(m + 40, 80); c.lineTo(m - 20, 135); c.moveTo(m - 5, 100); c.lineTo(m + 45, 135); c.stroke(); });
+    for (const x of [sx0 + 0.3, x0 + L - 0.3]) { b.box(red, 0.6, 4.4, 0.35, x, 0, 0.18); b.box(red, 0.8, 0.5, 0.45, x, 4.4, 0.22); }
+    panel(b, fas, sw - 0.9, 1.2, sx0 + sw / 2, 3.25, 0.36); b.box(red, sw, 0.25, 0.55, sx0 + sw / 2, 4.45, 0.27); b.box(red, sw, 0.15, 0.4, sx0 + sw / 2, 3.1, 0.2);
+    // sage frames, the green panel, four tall lit panes; the door on the right with No. 12 and three steps
+    const pw = (sw - 0.6 - 1.6) / 4, room = warmIn(1.0);
+    b.box(sage, sw - 0.6, 0.8, 0.2, sx0 + 0.3 + (sw - 0.6) / 2, 0, 0.1);
+    for (let i = 0; i < 4; i++) { const x = sx0 + 0.6 + pw * (i + 0.5); b.box(room, pw - 0.18, 2.2, 0.05, x, 0.8, 0.03); }
+    for (let i = 0; i <= 4; i++) b.box(sage, 0.12, 2.3, 0.2, sx0 + 0.6 + pw * i, 0.8, 0.1);
+    b.box(sage, sw - 0.6, 0.12, 0.2, sx0 + 0.3 + (sw - 0.6) / 2, 3.0, 0.1);
+    const dx = x0 + L - 1.4; b.box(sage, 1.3, 2.9, 0.18, dx, 0.3, 0.06); b.box(room, 0.9, 2.3, 0.05, dx, 0.6, 0.16);
+    for (let s = 0; s < 3; s++) b.box(M.stone || frame, 1.6, 0.15, 0.9 - s * 0.3, dx, s * 0.15, 0.45 + (0.9 - s * 0.3) / 2);
+    const no = signMat(64, 64, '#2a2f38', [['12', 0.5, 'bold 34px Arial', '#e8e0c8']], 0.3); panel(b, no, 0.25, 0.25, x0 + L - 0.3, 2.6, 0.37);
+    // the red neon in the room and two pendant lamps (seen through the panes)
+    const neon = new THREE.MeshBasicMaterial({ color: P.red, transparent: true, opacity: 0.9 }); b.box(neon, 0.5, 0.9, 0.04, sx0 + 1.2, 1.5, -0.3);
+    for (const x of [sx0 + 2.4, sx0 + 4.0]) { b.cyl(frame, 0.01, 0.01, 0.5, x, 2.5, -0.6, 3); b.cyl(gold, 0.18, 0.05, 0.2, x, 2.3, -0.6, 8); }
+    // Horse and Dolphin Yard: the red fascia and the red Chinese lattice over the gate
+    const yf = signMat(512, 128, '#c4161c', [['HORSE & DOLPHIN YARD', 0.5, 'bold 34px Georgia, serif', '#e0b860']], 0.7);
+    panel(b, yf, yard - 0.1, 0.8, x0 + yard / 2, 3.4, 0.3); b.box(red, 0.35, 4.4, 0.3, x0 + 0.18, 0, 0.15);
+    const lat = signMat(256, 256, '#c4161c', [], 0.2, (c, w, h) => { c.clearRect(0, 0, w, h); c.strokeStyle = '#c4161c'; c.lineWidth = 9; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const x = i * 64, y = j * 64; c.strokeRect(x + 8, y + 8, 48, 48); c.strokeRect(x + 22, y + 22, 20, 20); } });
+    lat.transparent = true; lat.alphaTest = 0.5; lat.side = THREE.DoubleSide; panel(b, lat, yard - 0.5, 1.5, x0 + yard / 2 + 0.1, 1.7, 0.2);
+    b.box(M.dark, yard - 0.5, 3.3, 0.05, x0 + yard / 2 + 0.1, 0, 0.0);
+    // the pavement: red bollards with gold balls and the dragon railing (red rails, a green panel)
+    for (const x of [x0 + 0.6, x0 + yard + 1.0]) { b.cyl(red, 0.11, 0.13, 0.9, x, 0, 2.6, 10); const s = new THREE.SphereGeometry(0.13, 10, 8); s.translate(x, 1.0, 2.6); b.add(gold, s); }
+    const rx = sx0 + 1.4; b.cyl(red, 0.16, 0.18, 2.4, rx, 0, 1.5, 10); { const s = new THREE.SphereGeometry(0.2, 10, 8); s.translate(rx, 2.55, 1.5); b.add(gold, s); }
+    const drag = signMat(512, 128, '#2f5a44', [], 0.05, (c, w, h) => { c.strokeStyle = '#8fbf9a'; c.lineWidth = 4; c.beginPath(); for (let x = 0; x < w; x += 4) c.lineTo(x, h / 2 + Math.sin(x / 30) * 30 * (1 - x / w)); c.stroke(); });
+    { const sh = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(sw - 1.2, 0.6), new THREE.Vector2(sw - 1.2, 1.1), new THREE.Vector2(0, 1.1)]); const sg2 = new THREE.ShapeGeometry(sh);
+      const uv = sg2.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / (sw - 1.2), uv.getY(i) / 1.1); sg2.translate(rx, 0.4, 1.5); const m2 = drag.clone(); m2.side = THREE.DoubleSide; b.add(m2, sg2); }
+    b.box(red, sw - 1.2, 0.08, 0.1, rx + (sw - 1.2) / 2, 1.5, 1.5);
+    b.done(g);
+  }
+  if (K13 && K13.pts) {
+    const b0 = new Build(); extr(b0, boxMat({ map: tex('tate_brick'), tile: [3, 3], color: mix(P.text, P.peach, 0.1), rough: 0.85 }), flat(K13.pts), 0, H - 0.5); b0.done(WEST);
+    const [g, L] = frontOf(K13.pts), b = new Build(), grey = new THREE.MeshStandardMaterial({ color: mix(P.s0, P.crust, 0.4), roughness: 0.5 });
+    for (let f = 0; f < 3; f++) for (const x of [-L * 0.22, L * 0.22]) sash(b, x, 5.2 + f * 2.9);
+    b.box(grey, L, 4.3, 0.25, 0, 0, 0.12); b.box(warmIn(0.8), L - 1.4, 2.6, 0.05, -0.3, 0.6, 0.27);
+    const sg = signMat(512, 128, '#2b2d33', [['金門', 0.5, 'bold 80px serif', '#d8b45a']], 0.7); panel(b, sg, L - 0.6, 0.9, 0, 3.3, 0.27);
+    b.done(g);
+  }
+}
+// the two restaurants by Piccadilly Circus (built above); the HUD outlines them
 for (const [id, name] of [['fallow', 'Fallow'], ['kawan', 'Kawan']]) {
   const V = LM[name];
   if (V) { SIGHTS[id] = { at: V.at || [V.x, V.z], y: (V.h || 20) / 2, pts: V.pts, h: V.h || 20 }; PLACES[id] = new THREE.Vector3(V.x, V.h || 20, V.z); }
@@ -2263,13 +3118,14 @@ export function updateCity(t, ms, night, fog) {
   for (const m of live.lampMats) m.emissiveIntensity = 2.2 * night;
   for (const m of live.windowMats) m.emissiveIntensity = 0.9 * night * (m.userData.k || 1);
   for (const [m, k] of live.flood) m.userData.U.glow.value = k * night;   // floodlit stone
+  for (const m of live.fadeByNight || []) m.opacity = 0.35 * night;         // glows that only exist after dark
   if (live.crown) live.crown.emissiveIntensity = 0.18 + 0.8 * night;
   if (live.nightU) live.nightU.value = night;
   // Trafalgar Square: St Martin's clock in London time, the Oslo tree from the first Thursday of December to 5 January
-  if (live.stmClock || live.xmasTree) {
+  if (live.stmClock || live.stpClock || live.xmasTree) {
     const v = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(ms)).map((p) => [p.type, +p.value || 0]));
     const mi = v.minute + v.second / 60, hr = (v.hour % 12) + mi / 60;
-    for (const c of live.stmClock || []) { c.m.rotation.z = -mi / 60 * Math.PI * 2; c.h.rotation.z = -hr / 12 * Math.PI * 2; }
+    for (const c of [...(live.stmClock || []), ...(live.stpClock || [])]) { c.m.rotation.z = -mi / 60 * Math.PI * 2; c.h.rotation.z = -hr / 12 * Math.PI * 2; }
     if (live.xmasTree) { const y = new Date(ms).getUTCFullYear(), d1 = new Date(Date.UTC(y, 11, 1)), thu = 1 + ((4 - d1.getUTCDay() + 7) % 7);
       live.xmasTree.visible = (v.month === 12 && v.day >= thu) || (v.month === 1 && v.day <= 5); }
   }
@@ -2344,6 +3200,7 @@ export function updateCity(t, ms, night, fog) {
   for (const bt of live.boats) bt.g.position.y = live.water.position.y - 0.3;
   const w = live.water.material.uniforms; w.time.value = t; w.fogColor.value.copy(fog.color); w.fogDensity.value = fog.density;
   live.shardLight.material.opacity = night * (Math.sin(t * 3) > 0.3 ? 1 : 0.15);
+  if (live.b22red) live.b22red.opacity = night * (Math.sin(t * 2.2 + 1) > 0.2 ? 1 : 0.25);
   if (live.bgBeacon) live.bgBeacon.material.opacity = night * (Math.sin(t * 2.2) > 0.4 ? 1 : 0.1);
   return { eye: day, tide };
 }
