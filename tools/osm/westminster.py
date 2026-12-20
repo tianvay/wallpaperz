@@ -170,13 +170,18 @@ def walls(mesh, poly, y0, ytop, col, kind):
 
 # ---------------------------------------------------------------------------------------------- read everything
 print('reading...')
-DET = load('detail.json') + load('detail_city.json') + load('detail_tower.json'); RIV = load('river.json'); TALL = load('tall.json'); WIDE = load('wide.json'); BRG = load('bridges.json')
+MORE = ['detail_soho.json', 'detail_bank.json', 'detail_vaux.json']
+DET = load('detail.json') + load('detail_city.json') + load('detail_tower.json') + sum((load(f) for f in MORE), [])
+_seen = set(); DET = [e for e in DET if not ((e['type'], e['id']) in _seen or _seen.add((e['type'], e['id'])))]   # the areas overlap
+RIV = load('river.json'); TALL = load('tall.json'); WIDE = load('wide.json'); BRG = load('bridges.json')
 EXT = box(-3800, -2200, 3800, 3300)                                    # the modelled ground
 def bbox_poly(S, W, N, E): return Polygon([loc(W, S), loc(E, S), loc(E, N), loc(W, N)]).buffer(-5)
 DETAIL_W = bbox_poly(51.4915, -0.1400, 51.5095, -0.1085)                # round the tower (fetch.py)
 DETAIL_C = bbox_poly(51.5080, -0.0950, 51.5195, -0.0730)                # the City round 22 Bishopsgate
 DETAIL_T = bbox_poly(51.5010, -0.0840, 51.5082, -0.0690)                # Tower Bridge and the Tower of London
-DETAIL = unary_union([DETAIL_W] + ([DETAIL_C] if load('detail_city.json') else []) + ([DETAIL_T] if load('detail_tower.json') else []))
+BOXES = {'detail_soho.json': (51.5090, -0.1420, 51.5140, -0.1250), 'detail_bank.json': (51.5000, -0.1090, 51.5160, -0.0835), 'detail_vaux.json': (51.4840, -0.1300, 51.4920, -0.1170)}
+DETAIL = unary_union([DETAIL_W] + ([DETAIL_C] if load('detail_city.json') else []) + ([DETAIL_T] if load('detail_tower.json') else [])
+                     + [bbox_poly(*BOXES[f]) for f in MORE if load(f)])
 
 river = unary_union([g for e in RIV if (g := to_geom(e)) is not None]).intersection(EXT.buffer(-1))
 river = unary_union([p for p in polys(river) if p.area > 400])
@@ -393,7 +398,17 @@ B = collect(DET) + collect(TALL, outside_detail=True)
 seen = set(); B = [b for b in B if not (b['id'] in seen or seen.add(b['id']))]
 # built by hand in city.js: Westminster Abbey with its Chapter House, and the Leadenhall Building (the Cheesegrater)
 HAND = {364313092: 'Westminster Abbey', 363961396: 'Chapter House', 309413981: 'The Leadenhall Building'}
+# and the landmarks of the City and the South Bank, found by a point inside each (lat, lon)
+HAND_LL = {"St Paul's Cathedral": (51.51385, -0.09835), 'The Shard': (51.50450, -0.08650), '30 St Mary Axe': (51.51448, -0.08033),
+           '20 Fenchurch Street': (51.51130, -0.08350), 'White Tower': (51.50812, -0.07595), 'Tate Modern': (51.50775, -0.09935),
+           'Switch House': (51.50705, -0.09945), "Shakespeare's Globe": (51.50810, -0.09715), 'SIS Building': (51.48720, -0.12420)}
+for name, (la, lo) in HAND_LL.items():
+    p = Point(loc(lo, la)); hit = [b for b in B if not b['part'] and b['g'].buffer(2).contains(p)]
+    if hit: HAND[max(hit, key=lambda b: b['g'].area)['id']] = name
+    else: print('not found:', name)
 HAND_ZONE = unary_union([b['g'].buffer(1) for b in B if b['id'] in HAND])
+# restaurants shown in the HUD: their building's outline and height (the building stays in the map)
+VENUE_LL = {'Fallow': (51.50915, -0.13320), 'Kawan': (51.51202, -0.13118)}
 parts = [b for b in B if b['part']]
 tree = shapely.STRtree([b['rp'] for b in parts])
 print('buildings + parts', len(B), 'parts', len(parts))
@@ -634,9 +649,15 @@ for b in B:
         cen, hl, hw_, ax = mrr(b['g'])
         LANDMARKS[HAND[b['id']]] = {'x': round(cen[0], 1), 'z': round(cen[1], 1), 'l': round(2 * hl, 1), 'w': round(2 * hw_, 1), 'ax': [round(ax[0], 4), round(ax[1], 4)],
             'h': num(b['t'].get('height')), 'pts': [[round(x, 2), round(z, 2)] for x, z in orient(b['g'].simplify(0.3), 1.0).exterior.coords][:-1]}
+for name, (la, lo) in VENUE_LL.items():
+    p = Point(loc(lo, la)); hit = sorted([b for b in B if not b['part'] and b['g'].distance(p) < 12], key=lambda b: b['g'].distance(p))
+    if not hit: print('venue not found:', name); continue
+    b = hit[0]; cen = b['g'].centroid
+    LANDMARKS[name] = {'x': round(cen.x, 1), 'z': round(cen.y, 1), 'at': [round(p.x, 1), round(p.y, 1)], 'h': num(b['t'].get('height')) or (num(b['t'].get('building:levels')) or 6) * 3.4,
+                       'name': b['t'].get('name', ''), 'pts': [[round(x, 2), round(z, 2)] for x, z in orient(b['g'].simplify(0.3), 1.0).exterior.coords][:-1]}
 for b in B:
     n = b['t'].get('name', '')
-    if n in ('22 Bishopsgate Tower', 'The Shard') and not b['part']:
+    if n in ('22 Bishopsgate Tower',) and not b['part']:
         cen, hl, hw_, ax = mrr(b['g'])
         LANDMARKS[n] = {'x': round(cen[0], 1), 'z': round(cen[1], 1), 'l': round(2 * hl, 1), 'w': round(2 * hw_, 1), 'ang': round(math.atan2(-ax[1], ax[0]), 4),
                         'h': num(b['t'].get('height')), 'levels': num(b['t'].get('building:levels')),

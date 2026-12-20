@@ -3,7 +3,7 @@
 // 'ins' mean the dial or inscription facing the camera); cam: distance and height of the camera's circle.
 // Facts: parliament.uk (Big Ben facts and figures, Great Clock, Great Bell, conservation 2017–2022), Wikipedia.
 import { DIAL_Y, BELL_Y } from './tower.js';
-import { PLACES, STATS, ZONE, ZONE_HA, BISHOPSGATE, ABBEY, TB, LEADENHALL } from './city.js';
+import { PLACES, STATS, ZONE, ZONE_HA, BISHOPSGATE, ABBEY, TB, LEADENHALL, SIGHTS } from './city.js';
 
 const ALL = [
   { id: 'turm', name: 'ELIZABETH TOWER', short: 'TURM', anchor: [6, 38, 6], cam: { r: 175, y: 50 }, dur: 16,   // longer: the flight home from Tower Bridge comes first
@@ -88,10 +88,12 @@ const ALL = [
       rows: [['ERÖFFNET', '2000'], ['HÖHE', '135 m · Felge 120 m'], ['KABINEN', '32 · je 25 Personen · 10 t'], ['TEMPO', '26 cm/s · 30 min pro Runde'], ['LICHT', 'LED seit 2006']] },
     text: 'Das Riesenrad von Marks Barfield (2000): 135 m hoch, eine Felge von 120 m an 64 Seilspeichen, nur von einem A-Rahmen an Land gehalten. 32 Kabinen für je 25 Menschen, eine Runde in rund 30 Minuten.',
     data: [] },
+  ...sights(),
 ];
 // the tour: the tower closed, then once exploded (clockwork and bells), closed again; then out over Westminster and the City
 const ORDER = ['turm', 'ziffer', 'inschrift', 'uhrwerk', 'pendel', 'treppe', 'glocke', 'viertel', 'ayrton', 'dach', 'westminster', 'abbey', 'victoria', 'parlament',
-  'bruecke', 'eye', 'ramsay', 'h22', 'bsk', 'academy', 'luckycat', 'rgrhigh', 'terrace', 'leadenhall', 'towerbridge'];
+  'mi6', 'bruecke', 'eye', 'fallow', 'kawan', 'stpauls', 'tate', 'globe', 'shard', 'ramsay', 'h22', 'bsk', 'academy', 'luckycat', 'rgrhigh', 'terrace',
+  'leadenhall', 'gherkin', 'walkie', 'tower', 'towerbridge'];
 export const SECTIONS = ORDER.map((id) => ALL.find((x) => x.id === id)).filter(Boolean);
 
 // 22 Bishopsgate's top floors, one section per venue (sources, read 20 Dec 2026: horizon22.co.uk, ianVisits, The Caterer,
@@ -156,4 +158,66 @@ function bishopsgate() {
       text: 'Die oberste Etage: die Terrassenbar von Lucky Cat. Zur Eröffnung war von einem Schiebedach die Rede; nach anderen Berichten kommt man in 22 Bishopsgate nirgends ins Freie.',
       data: [] }),
   ];
+}
+
+// the landmarks of the City and the South Bank, and two restaurants by Piccadilly Circus (sources, read 20 Dec 2026:
+// Wikipedia, stpauls.co.uk, the-shard.com, tate.org.uk, shakespearesglobe.com, hrp.org.uk, sis.gov.uk, Hot Dinners,
+// Harden's). live: rows the HUD fills from the pages the app fetches (live.js) or from the clock.
+function sights() {
+  const S = SIGHTS, out = [];
+  const one = (id, o) => { if (S[id]) out.push({ id, anchor: [S[id].at[0], o.ay, S[id].at[1]], dur: 16, ...o, facts: { at: S[id].at, ...o.facts } }); };
+  one('stpauls', { name: "ST PAUL'S CATHEDRAL", short: "ST PAUL'S", ay: 100, cam: { c: S.stpauls && S.stpauls.at, a: Math.PI / 2 + 0.35, arc: 0.3, r: 270, h: 115, y: 60 },
+    facts: { title: "ST PAUL'S CATHEDRAL", sub: 'KATHEDRALE // SIR CHRISTOPHER WREN', where: 'CITY OF LONDON', strip: 'day',
+      rows: [['ERBAUT', '1675–1710'], ['HÖHE', '111 m bis zum Kreuz'], ['VORGÄNGER', "Old St Paul's · Brand 1666"], ['GALERIEN', 'Whispering 257 · Golden 528 Stufen'], ['HOCHZEIT', 'Charles und Diana, 1981']] },
+    text: 'Christopher Wrens Kathedrale entstand 1675–1710, nachdem der Große Brand von 1666 die gotische Vorgängerin zerstört hatte. Die Kuppel hat drei Schalen: innen die sichtbare Kuppel, darüber ein Ziegelkegel, der die Laterne trägt, außen die Bleikuppel. Bis 1963 war sie Londons höchstes Gebäude.',
+    data: [['KUPPEL', '32 Säulen im Tambour'], ['GRAB', 'Wren selbst, in der Krypta']] });
+  one('shard', { name: 'THE SHARD', short: 'THE SHARD', ay: 250, live: 'shard', cam: { c: S.shard && S.shard.at, a: -Math.PI / 2 - 0.35, arc: 0.3, r: 560, h: 210, y: 170 },
+    facts: { title: 'THE SHARD', sub: 'GLASSPLITTER // RENZO PIANO', where: 'SOUTHWARK', strip: 'hours',
+      hours: { label: 'THE VIEW FROM THE SHARD', live: 'shard', days: [[10, 20], [10, 20], [10, 20], [10, 20], [10, 20], [10, 20], [10, 20]], src: 'theviewfromtheshard.com' },
+      rows: [['FERTIG', '2012'], ['HÖHE', '310 m · höchstes Haus Großbritanniens'], ['ETAGEN', '95 · davon 72 nutzbar'], ['FASSADE', '≈ 11.000 Glasscheiben'], ['AUSSICHT', 'Etage 68–72 · ≈ 244 m']] },
+    text: 'Renzo Pianos „vertikale Stadt“ über der London Bridge Station: Büros, Restaurants, ein Hotel und Wohnungen übereinander. Acht geneigte Glasflächen laufen nach oben zusammen, berühren sich aber nicht – die Spitze bleibt offen wie ein Splitter.',
+    data: [] });
+  one('gherkin', { name: '30 ST MARY AXE', short: 'GHERKIN', ay: 150, cam: { c: S.gherkin && S.gherkin.at, a: Math.PI / 2 + 0.7, arc: 0.3, r: 330, h: 150, y: 95 },
+    facts: { title: '30 ST MARY AXE', sub: '„THE GHERKIN“ // FOSTER + PARTNERS', where: 'CITY OF LONDON', strip: 'day',
+      rows: [['FERTIG', '2004'], ['HÖHE', '180 m · 41 Etagen'], ['TRAGWERK', 'Stahl-Diagrid an der Fassade'], ['GEBOGENES GLAS', 'nur die Linse ganz oben'], ['VORHER', 'die Baltic Exchange']] },
+    text: 'Norman Fosters Turm steht, wo 1992 eine IRA-Bombe die Baltic Exchange zerstörte. Das Stahlgitter der Fassade trägt ihn; die dunklen Spiralen sind Lichtschächte, die Luft und Licht durch die Etagen führen. Ganz oben liegt unter der gläsernen Kuppel eine Bar.',
+    data: [] });
+  one('walkie', { name: '20 FENCHURCH STREET', short: 'WALKIE-TALKIE', ay: 130, cam: { c: S.walkie && S.walkie.at, a: Math.PI / 2 - 0.75, arc: 0.25, r: 330, h: 110, y: 95 },
+    facts: { title: '20 FENCHURCH STREET', sub: '„WALKIE-TALKIE“ // RAFAEL VIÑOLY', where: 'CITY OF LONDON', strip: 'day',
+      rows: [['FERTIG', '2014'], ['HÖHE', '160 m · 38 Etagen'], ['OBEN', 'Sky Garden · frei mit Buchung'], ['FORM', 'oben breiter als unten'], ['SPITZNAME 2013', '„Walkie-Scorchie“']] },
+    text: 'Der Turm wird nach oben breiter, damit die teuren oberen Etagen mehr Fläche haben. Im Sommer 2013 bündelte die gewölbte Südfassade das Sonnenlicht so stark, dass in der Straße darunter Teile eines Autos schmolzen – seitdem hängen Lamellen davor. Oben unter dem Glasdach: der Sky Garden.',
+    data: [] });
+  one('tower', { name: 'TOWER OF LONDON', short: 'TOWER', ay: 40, live: 'tower', cam: { c: S.tower && S.tower.at, a: Math.PI / 2 + 0.6, arc: 0.35, r: 190, h: 85, y: 16 },
+    facts: { title: 'TOWER OF LONDON', sub: 'FESTUNG // WILHELM DER EROBERER', where: 'AN DER THEMSE', strip: 'day',
+      rows: [['WHITE TOWER', 'ab ≈ 1078 · 27 m hoch'], ['WELTERBE', 'seit 1988'], ['KRONJUWELEN', 'im Waterloo Block'], ['RABEN', 'mindestens sechs im Dienst'], ['WÄCHTER', 'die Yeoman Warders']] },
+    text: 'Wilhelm der Eroberer ließ den White Tower nach 1066 bauen; seitdem war die Burg Königssitz, Gefängnis, Münzstätte, Zoo und Schatzkammer. Jeden Abend schließen die Yeoman Warders bei der Schlüsselzeremonie die Tore – seit rund 700 Jahren.',
+    data: [] });
+  one('tate', { name: 'TATE MODERN', short: 'TATE MODERN', ay: 80, live: 'tate', cam: { c: S.tate && S.tate.at, a: -Math.PI / 2 + 0.25, arc: 0.3, r: 300, h: 95, y: 40 },
+    facts: { title: 'TATE MODERN', sub: 'MODERNE KUNST // HERZOG & DE MEURON', where: 'BANKSIDE', strip: 'hours',
+      hours: { label: 'GALERIE', days: [[10, 18], [10, 18], [10, 18], [10, 18], [10, 18], [10, 18], [10, 18]], closed: ['12-24', '12-25', '12-26'], src: 'tate.org.uk' },
+      rows: [['KRAFTWERK', '1947–1963 · Giles Gilbert Scott'], ['MUSEUM', 'seit 2000'], ['SCHORNSTEIN', '99 m'], ['SWITCH HOUSE', '2016 · 64,5 m'], ['EINTRITT', 'Sammlung frei']] },
+    text: 'Das Bankside-Kraftwerk von Giles Gilbert Scott – demselben Architekten wie Londons rote Telefonzelle – ging 1981 vom Netz; Herzog & de Meuron bauten es zum Museum um. Durch die alte Turbinenhalle läuft man hinein, obenauf liegt der gläserne Lichtbalken.',
+    data: [] });
+  one('globe', { name: "SHAKESPEARE'S GLOBE", short: 'GLOBE', ay: 22, live: 'globe', cam: { c: S.globe && S.globe.at, a: -Math.PI / 2 - 0.5, arc: 0.3, r: 120, h: 60, y: 6 },
+    facts: { title: "SHAKESPEARE'S GLOBE", sub: 'THEATER // NACHBAU VON 1997', where: 'BANKSIDE', strip: 'day',
+      rows: [['ERÖFFNET', '1997 · Idee von Sam Wanamaker'], ['ORIGINAL', '1599 · ≈ 230 m entfernt'], ['DACH', 'erstes Reetdach seit 1666'], ['PLÄTZE', '≈ 1.500 · 700 davon stehend'], ['BÜHNE', 'unter freiem Himmel']] },
+    text: 'Ein Rund aus Eichenfachwerk und Kalkputz um einen offenen Hof: Gespielt wird bei Tageslicht und jedem Wetter, die Stehplätze im Hof sind die billigsten. Gleich daneben liegt das Sam Wanamaker Playhouse, ein Theater bei Kerzenlicht.',
+    data: [] });
+  one('mi6', { name: 'SIS BUILDING', short: 'MI6', ay: 60, cam: { c: S.mi6 && S.mi6.at, a: -0.5, arc: 0.3, r: 240, h: 75, y: 25 },
+    facts: { title: 'SIS BUILDING', sub: 'MI6 // TERRY FARRELL', where: 'VAUXHALL CROSS', strip: 'day',
+      rows: [['FERTIG', '1994'], ['NUTZER', 'Secret Intelligence Service'], ['SPITZNAMEN', '„Legoland“ · „Babylon“'], ['IM FILM', 'Die Welt ist nicht genug · Skyfall'], ['LAGE', 'am Südufer, Vauxhall Bridge']] },
+    text: 'Der Sitz des Auslandsgeheimdiensts: gestufte Terrassen aus hellem Stein und grünem Glas über der Themse. In „Die Welt ist nicht genug“ (1999) wird er mit einer Rakete beschossen, in „Skyfall“ (2012) gesprengt – beides nur im Film.',
+    data: [] });
+  const venue = (id, col, o) => { if (S[id]) one(id, { ...o, ay: S[id].h + 14, prism: { pts: S[id].pts, y0: 0, y1: S[id].h + 0.5, col }, cam: { c: S[id].at, a: Math.PI / 2 + 0.4, arc: 0.3, r: 170, h: 110, y: S[id].h / 2 } }); };
+  venue('fallow', 'green', { name: 'FALLOW', short: 'FALLOW',
+    facts: { title: 'FALLOW', sub: "RESTAURANT // ST JAMES'S MARKET", where: 'ST JAMES’S · WESTMINSTER', strip: 'day',
+      rows: [['GRÜNDER', 'Will Murray · Jack Croft'], ['HIER SEIT', '2021'], ['IDEE', 'nichts verschwenden'], ['ADRESSE', "2 St James's Market"], ['VON BIG BEN', '≈ 1,1 km']] },
+    text: 'Will Murray und Jack Croft kochen nach dem Prinzip, möglichst nichts wegzuwerfen: ganze Tiere, ganze Fische, auch die Teile, die sonst im Abfall landen. Nach einer Zeit in der Heddon Street zogen sie 2021 an den St James’s Market, gleich unterhalb des Piccadilly Circus.',
+    data: [] });
+  venue('kawan', 'peach', { name: 'KAWAN', short: 'KAWAN',
+    facts: { title: 'KAWAN', sub: 'MALAYSISCH // UNCLE ROGER', where: 'CHINATOWN · SOHO', strip: 'day',
+      rows: [['VON', 'Nigel Ng · „Uncle Roger“'], ['KÜCHE', 'malaysisch'], ['ERÖFFNET', '2026'], ['ADRESSE', '12 Macclesfield Street'], ['VON BIG BEN', '≈ 1,3 km']] },
+    text: '„Kawan“ heißt auf Malaiisch Freund. Das Restaurant des Comedians Nigel Ng, bekannt als Uncle Roger, liegt mitten in Chinatown, ein paar Schritte von der Shaftesbury Avenue.',
+    data: [] });
+  return out;
 }

@@ -2,10 +2,12 @@ import json, sys, time, requests
 URL = 'https://overpass-api.de/api/interpreter'
 HDR = {'User-Agent': 'wallpaper-builder/1.0 (one-off map extract)'}
 
+MIRRORS = [URL, 'https://overpass.private.coffee/api/interpreter']
 def run(q, out):
-    for attempt in range(4):
-        r = requests.post(URL, data={'data': q}, headers=HDR, timeout=400)
-        if r.status_code == 200:
+    for attempt in range(6):
+        try: r = requests.post(MIRRORS[attempt % len(MIRRORS)], data={'data': q}, headers=HDR, timeout=400)
+        except requests.RequestException as e: print('error', e); time.sleep(10); continue
+        if r.status_code == 200 and r.text.lstrip().startswith('{'):
             open(out, 'w', encoding='utf-8').write(r.text); print(out, len(r.text)); return
         print('status', r.status_code, r.text[:200]); time.sleep(30)
     sys.exit(1)
@@ -39,4 +41,11 @@ time.sleep(5)
 # a third: Tower Bridge and the Tower of London
 S4, W4, N4, E4 = 51.5010, -0.0840, 51.5082, -0.0690
 if not ONLY or '--tower' in ONLY: run(detail.replace(f'[bbox:{S},{W},{N},{E}]', f'[bbox:{S4},{W4},{N4},{E4}]'), 'detail_tower.json')
+# more areas for the landmarks: Soho round Piccadilly Circus (Fallow, Kawan), the South Bank and the western City
+# (St Paul's, Tate Modern, the Globe, the Shard), and Vauxhall (the MI6 building)
+for flag, (s5, w5, n5, e5), out in [('--soho', (51.5090, -0.1420, 51.5140, -0.1250), 'detail_soho.json'),
+                                    ('--bank', (51.5000, -0.1090, 51.5160, -0.0835), 'detail_bank.json'),
+                                    ('--vaux', (51.4840, -0.1300, 51.4920, -0.1170), 'detail_vaux.json')]:
+    if not ONLY or flag in ONLY:
+        time.sleep(5); run(detail.replace(f'[bbox:{S},{W},{N},{E}]', f'[bbox:{s5},{w5},{n5},{e5}]'), out)
 if not ONLY: run(river, 'river.json')

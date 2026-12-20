@@ -39,6 +39,7 @@ class TrayApp : ApplicationContext
     readonly CalendarFeed calendar;
     readonly BridgeLifts lifts = new();
     readonly ParliamentNow parliament = new();
+    readonly WebFetch web = new();
     readonly NotifyIcon tray;
     readonly List<WallpaperWindow> windows = new();
     readonly System.Windows.Forms.Timer watchdog = new() { Interval = 2000 };
@@ -49,7 +50,7 @@ class TrayApp : ApplicationContext
     IntPtr host;
 
     // what a page may ask the app for
-    string Answer(string msg) => msg switch { "mocha:calendar" => calendar.Message, "mocha:bridgelifts" => lifts.Message, "mocha:parliament" => parliament.Message, _ => null };
+    string Answer(string msg) => msg switch { "mocha:calendar" => calendar.Message, "mocha:bridgelifts" => lifts.Message, "mocha:parliament" => parliament.Message, _ when msg.StartsWith("mocha:fetch:") => web.Ask(msg["mocha:fetch:".Length..]), _ => null };
 
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
@@ -60,6 +61,7 @@ class TrayApp : ApplicationContext
         calendar.Changed += () => { foreach (var w in windows) w.Post(calendar.Message); };
         lifts.Changed += () => { foreach (var w in windows) w.Post(lifts.Message); };
         parliament.Changed += () => { foreach (var w in windows) w.Post(parliament.Message); };
+        web.Changed += (json) => { foreach (var w in windows) w.Post(json); };
         wallpapersMenu = new ToolStripMenuItem("Wallpapers");
         pauseItem = new ToolStripMenuItem("Pause", null, (_, _) => { userPaused = !userPaused; ApplyPause(); });
         fsItem = new ToolStripMenuItem("Pause when a fullscreen app runs", null, (_, _) =>

@@ -866,6 +866,268 @@ export const LEADENHALL = {};
   }
 }
 
+// ---------------------------------------------------------------------------------------------- the City and the South Bank
+// Built by hand on their map outlines (the map's own buildings there are left out, westminster.py HAND_LL): St Paul's,
+// the Shard, the Gherkin, the Walkie-Talkie, the White Tower, Tate Modern with the Switch House, Shakespeare's Globe
+// and the SIS Building at Vauxhall. SIGHTS holds each one's anchor for the HUD and the camera.
+export const SIGHTS = {};
+const LM = META.landmarks || {};
+// a group on a landmark's outline: local x along its long axis (or east–west), pointing east; len along x, wid across
+function siteGroup(L, eastWest = false) {
+  let ax = L.ax || [1, 0], len = L.l, wid = L.w;
+  if (eastWest && Math.abs(ax[0]) < Math.abs(ax[1])) { ax = [ax[1], -ax[0]]; [len, wid] = [wid, len]; }
+  if (ax[0] < 0) ax = [-ax[0], -ax[1]];
+  const g = new THREE.Group(); g.position.set(L.x, 0, L.z); g.rotation.y = Math.atan2(-ax[1], ax[0]); WEST.add(g);
+  return { g, len, wid };
+}
+const quad = (a, b, c, d) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3)); g.computeVertexNormals(); return g; };
+const portland = boxMat({ map: tex('ashlar'), tile: [3.5, 3.5], color: mix(P.text, P.yellow, 0.18).lerp(P.o2, 0.15), bump: 0.02 });
+const brick = boxMat({ map: tex('ashlar'), tile: [1.6, 1.2], color: mix(P.maroon, P.peach, 0.35).lerp(P.s1, 0.45), rough: 0.95, bump: 0.03 });
+const leadM = boxMat({ color: mix(P.o0, P.blue, 0.18), rough: 0.5, metal: 0.5, bump: 0 });
+function lit(col, k = 1) { const m = new THREE.MeshStandardMaterial({ color: P.crust, roughness: 0.4, emissive: col, emissiveIntensity: 0 }); m.userData.k = k; live.windowMats.push(m); return m; }
+
+// St Paul's Cathedral: Christopher Wren, 1675–1710. Laid out in real metres (west front at u = 0, the dome over the
+// crossing at u = 84) and scaled onto the map's outline. The dome: drum with a ring of 32 columns, the attic, the lead
+// dome, the lantern, the golden ball and cross at 111 m.
+{
+  const L = LM["St Paul's Cathedral"];
+  if (L) {
+    const { g, len, wid } = siteGroup(L, true), b = new Build(), win2 = lit(mix(P.yellow, P.peach, 0.4), 0.7);
+    const inner = new THREE.Group(); inner.position.x = -len / 2; inner.scale.set(len / 158, 1, wid / 75); g.add(inner);
+    const U = 84;
+    b.box(portland, 56, 30, 37, 14 + 28, 0, 0);                    // the nave
+    b.box(portland, 52, 30, 37, 98 + 26, 0, 0);                    // the choir
+    b.box(portland, 28, 30, 75, U, 0, 0);                          // the transepts
+    b.cyl(portland, 12, 12, 26, 150, 0, 0, 16);                    // the apse
+    for (const sz of [-1, 1]) b.cyl(portland, 7, 7, 20, U, 0, sz * 37.5, 12);   // the transept porticoes
+    ridgeX(b, leadM, 14, 150, 22, 30, 5); ridgeZ(b, leadM, -37.5, 37.5, 22, 30, 5, U);
+    for (let u = 18; u < 148; u += 7) if (Math.abs(u - U) > 16) for (const sz of [-1, 1]) for (const y of [6, 18]) win(b, 2.4, 5.5, u, y, sz * 18.56, sz > 0 ? 0 : Math.PI, win2);
+    for (const sz of [-1, 1]) {                                     // the west towers
+      const v = sz * 19.5;
+      b.box(portland, 12, 40, 12, 8, 0, v);
+      b.cyl(portland, 5.2, 5.2, 16, 8, 40, v, 12);
+      for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; b.cyl(portland, 0.45, 0.45, 13, 8 + Math.cos(a) * 5.9, 40.5, v + Math.sin(a) * 5.9, 6); }
+      const cap = new THREE.SphereGeometry(5, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2); cap.scale(1, 1.3, 1); b.add(leadM, cap, 8, 56, v);
+      b.cyl(M.gold, 0.6, 0.15, 5, 8, 62, v, 6);
+    }
+    // the west portico: two storeys of paired columns and a pediment
+    for (const y of [0, 14]) for (let k = 0; k < 6; k++) for (const d of [-0.9, 0.9]) b.cyl(portland, 0.7, 0.7, 12.5, 1.5, y, -11 + k * 4.4 + d, 8);
+    b.box(portland, 4, 1.5, 28, 1.5, 12.5, 0); b.box(portland, 4, 1.5, 28, 1.5, 26.5, 0);
+    { const sh = new THREE.Shape(); sh.moveTo(-14, 0); sh.lineTo(14, 0); sh.lineTo(0, 6); sh.closePath(); const pg = new THREE.ExtrudeGeometry(sh, { depth: 4, bevelEnabled: false }); pg.rotateY(Math.PI / 2); b.add(portland, pg, -0.5, 28, 0); }
+    // the dome
+    b.cyl(portland, 21, 21, 8, U, 30, 0, 24);
+    b.cyl(portland, 16, 16, 20, U, 38, 0, 32);
+    for (let k = 0; k < 32; k++) { const a = k / 32 * Math.PI * 2; b.cyl(portland, 0.85, 0.85, 16, U + Math.cos(a) * 20, 38, Math.sin(a) * 20, 8); }
+    b.cyl(portland, 21.2, 21.2, 2.5, U, 54, 0, 32); b.cyl(portland, 20.6, 20.6, 1.4, U, 56.5, 0, 32);
+    b.cyl(portland, 16.5, 16.5, 8, U, 58, 0, 32);
+    for (let k = 0; k < 16; k++) { const a = (k + 0.5) / 16 * Math.PI * 2; win(b, 1.6, 3.4, U + Math.cos(a) * 16.55, 60, Math.sin(a) * 16.55, Math.PI / 2 - a, win2); }
+    const dome = new THREE.SphereGeometry(17, 32, 12, 0, Math.PI * 2, 0, Math.PI / 2); dome.scale(1, 1.35, 1); b.add(leadM, dome, U, 66, 0);
+    for (let k = 0; k < 16; k++) {   // the ribs
+      const a = k / 16 * Math.PI * 2, pts = [];
+      for (let i = 0; i <= 10; i++) { const t = i / 10 * Math.PI / 2; pts.push(new THREE.Vector3(Math.cos(a) * Math.cos(t) * 17.15, Math.sin(t) * 17 * 1.35, Math.sin(a) * Math.cos(t) * 17.15)); }
+      b.add(portland, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.25, 4), U, 66, 0);
+    }
+    b.cyl(portland, 6.5, 6.5, 1.2, U, 88, 0, 16);
+    b.cyl(portland, 3.8, 3.4, 10, U, 89, 0, 12);
+    for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; b.cyl(portland, 0.35, 0.35, 8, U + Math.cos(a) * 4.4, 89.5, Math.sin(a) * 4.4, 6); }
+    const ld = new THREE.SphereGeometry(3.6, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2); ld.scale(1, 1.2, 1); b.add(leadM, ld, U, 99, 0);
+    b.cyl(portland, 0.8, 0.5, 2.5, U, 103, 0, 8);
+    b.add(M.gold, new THREE.SphereGeometry(1.6, 16, 10), U, 106.6, 0);
+    b.box(M.gold, 0.5, 5.2, 0.5, U, 107.8, 0); b.box(M.gold, 0.5, 0.5, 3.2, U, 111, 0);
+    b.done(inner);
+    SIGHTS.stpauls = { at: [L.x, L.z], y: 60 };
+    PLACES.stpauls = new THREE.Vector3(L.x, 70, L.z);
+  }
+}
+
+// the Shard: Renzo Piano, 2012, 310 m. A tapering core and eight glass shards round it that run past its top and
+// splinter apart there, so the spire stays open.
+{
+  const L = LM['The Shard'];
+  if (L) {
+    const { g } = siteGroup(L), b = new Build(), H = L.h || 306, S = Math.min(L.l, L.w) * 0.9, A = H + 14;
+    const glass = towerGlass(mix(P.s1, P.sky, 0.25).lerp(P.text, 0.22)); glass.side = THREE.DoubleSide;
+    const R0 = S * Math.SQRT1_2, r = (y) => 1 - y / A;
+    const core = new THREE.CylinderGeometry(R0 * r(H - 34), R0, H - 34, 4, 1); core.rotateY(Math.PI / 4); core.translate(0, (H - 34) / 2, 0);
+    b.add(glass, core);
+    for (let k = 0; k < 4; k++) {
+      const phi = k * Math.PI / 2, nx = Math.cos(phi), nz = Math.sin(phi), tx = -nz, tz = nx;
+      for (let j = 0; j < 2; j++) {
+        const t0 = j ? 0.6 : -S / 2 + 1.2, t1 = j ? S / 2 - 1.2 : -0.6, n0 = S / 2 + 0.5 + j * 0.9, top = H - 2 - ((k * 2 + j) * 5) % 26;
+        const f = r(top) + 0.05, P3 = (t, n, y) => [t * tx + n * nx, y, t * tz + n * nz];
+        b.add(glass, quad(P3(t0, n0, 0), P3(t1, n0, 0), P3(t1 * f, n0 * f + 1.2, top), P3(t0 * f, n0 * f + 1.2, top)));
+      }
+    }
+    b.done(g);
+    SIGHTS.shard = { at: [L.x, L.z], y: 200 };
+    PLACES.shard = new THREE.Vector3(L.x, 220, L.z);
+  }
+}
+
+// 30 St Mary Axe, the Gherkin: Norman Foster, 2004, 180 m. A lathe on the real profile (49 m across at the foot, 56 m
+// at the widest), the steel diagrid and the six dark spirals of the light wells drawn by the material.
+{
+  const L = LM['30 St Mary Axe'];
+  if (L) {
+    const H = L.h || 180, sc = Math.min(L.l, L.w) / 2 / 24.6, hs = H / 180;
+    const prof = [[0, 24.6], [20, 27.4], [45, 28.1], [75, 27.6], [105, 25], [130, 21], [150, 16], [163, 11], [172, 6.5], [178, 2.6], [180.4, 0.2]];
+    const geo = new THREE.LatheGeometry(prof.map(([y, rr]) => new THREE.Vector2(rr * sc, y * hs)), 64);
+    const mat = new THREE.MeshStandardMaterial({ color: mix(P.blue, P.s1, 0.5).lerp(P.text, 0.15), roughness: 0.25, metalness: 0.55 });
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.night = cityU.night; sh.uniforms.H = { value: H };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vO; uniform float night; uniform float H;')
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        { float a = atan(vO.z, vO.x) / 6.2831853 + 0.5, y = vO.y / H;
+          float sp = fract(a * 6.0 + y * 1.8);
+          float band = smoothstep(0.0, 0.03, sp) * (1.0 - smoothstep(0.24, 0.27, sp));
+          diffuseColor.rgb *= 1.0 - 0.45 * band;
+          vec2 d = vec2(a * 36.0 + y * 24.0, a * 36.0 - y * 24.0), fd = abs(fract(d) - 0.5), w = fwidth(d) * 1.2;
+          float line = (1.0 - smoothstep(w.x, w.x * 2.0, 0.5 - fd.x)) + (1.0 - smoothstep(w.y, w.y * 2.0, 0.5 - fd.y));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.88, 0.95), clamp(line, 0.0, 1.0) * 0.55);
+          float fl = fract(vO.y / 4.2), id = floor(vO.y / 4.2) + floor(a * 40.0) * 7.0;
+          float on = step(0.55, fract(sin(id * 12.9898) * 43758.5453)) * step(0.15, fl) * (1.0 - band);
+          totalEmissiveRadiance += vec3(1.0, 0.84, 0.6) * on * night * 0.45; }`);
+    };
+    const m = new THREE.Mesh(geo, mat); m.position.set(L.x, 0, L.z); m.castShadow = m.receiveShadow = true; WEST.add(m);
+    SIGHTS.gherkin = { at: [L.x, L.z], y: 100 };
+    PLACES.gherkin = new THREE.Vector3(L.x, 110, L.z);
+  }
+}
+
+// 20 Fenchurch Street, the Walkie-Talkie: Rafael Viñoly, 2014, 160 m. Wider at the top than at the foot: the north and
+// south faces lean out as they rise. On top the Sky Garden under its glass vault.
+{
+  const L = LM['20 Fenchurch Street'];
+  if (L) {
+    const { g, len, wid } = siteGroup(L, true), b = new Build(), H = (L.h || 160) - 14, a = len * 0.96, d0 = wid * 0.82;
+    const d = (y) => d0 * (1 + 0.42 * Math.pow(y / H, 1.7)), aw = (y) => a * 0.86 * (1 + 0.16 * Math.pow(y / H, 1.5));
+    const glass = towerGlass(mix(P.s1, P.blue, 0.3).lerp(P.text, 0.18));
+    const N = 24;
+    for (let i = 0; i < N; i++) {
+      const y0 = H * i / N, y1 = H * (i + 1) / N, e0 = d(y0) / 2, e1 = d(y1) / 2, x0 = aw(y0) / 2, x1 = aw(y1) / 2;
+      for (const s of [-1, 1]) {
+        b.add(glass, quad([-x0, y0, s * e0], [x0, y0, s * e0], [x1, y1, s * e1], [-x1, y1, s * e1]));
+        b.add(glass, quad([s * x0, y0, -e0], [s * x0, y0, e0], [s * x1, y1, e1], [s * x1, y1, -e1]));
+      }
+    }
+    glass.side = THREE.DoubleSide;
+    const eT = d(H) / 2, aT = aw(H);
+    const vault = new THREE.CylinderGeometry(eT, eT, aT, 24, 1, false, 0, Math.PI); vault.rotateZ(Math.PI / 2); vault.rotateX(Math.PI / 2); vault.scale(1, 14 / eT, 1); vault.translate(0, H, 0);
+    const sky = towerGlass(mix(P.teal, P.s1, 0.55)); sky.side = THREE.DoubleSide; b.add(sky, vault);
+    b.box(leadM, aT + 0.6, 0.8, 2 * eT + 0.6, 0, H - 0.8, 0);
+    b.done(g);
+    SIGHTS.walkie = { at: [L.x, L.z], y: 100 };
+    PLACES.walkie = new THREE.Vector3(L.x, 110, L.z);
+  }
+}
+
+// the White Tower, the keep of the Tower of London: begun for William the Conqueror about 1078. 36 × 32.5 m, 27 m
+// high, three square corner turrets and a round one, their lead caps topped by vanes; the apse of St John's Chapel.
+{
+  const L = LM['White Tower'];
+  if (L) {
+    const { g, len, wid } = siteGroup(L, true), b = new Build(), H = 27, W2 = len / 2, D2 = wid / 2, win2 = lit(mix(P.yellow, P.peach, 0.4), 0.6);
+    const white = boxMat({ map: tex('ashlar'), tile: [2.6, 2.6], color: mix(P.text, P.o2, 0.12), bump: 0.03 });
+    b.box(white, len, H, wid, 0, 0, 0);
+    b.cyl(white, 7, 7, H, W2 - 3, 0, D2 - 9, 16);   // the chapel's apse
+    for (let x = -W2 + 1; x <= W2 - 1; x += 2.2) for (const sz of [-1, 1]) b.box(white, 1.1, 1.3, 0.7, x, H, sz * (D2 - 0.35));
+    for (let z = -D2 + 1; z <= D2 - 1; z += 2.2) for (const sx of [-1, 1]) b.box(white, 0.7, 1.3, 1.1, sx * (W2 - 0.35), H, z);
+    const onion = new THREE.LatheGeometry([[0, 0], [3.4, 0], [3.9, 1.2], [3.4, 2.8], [1.8, 4.4], [0.5, 5.8], [0.12, 7]].map(([r, y]) => new THREE.Vector2(r, y)), 16);
+    [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sz], k) => {
+      const x = sx * (W2 - 2.5), z = sz * (D2 - 2.5);
+      if (k === 1) b.cyl(white, 4.2, 4.2, H + 6, x, 0, z, 16); else b.box(white, 6, H + 6, 6, x, 0, z);
+      b.add(leadM, onion.clone(), x, H + 6, z); b.box(M.gold, 0.12, 2.2, 0.12, x, H + 13, z); b.box(M.gold, 1.4, 0.7, 0.06, x + 0.7, H + 14, z);
+    });
+    for (const y of [7, 14, 20]) for (let k = -2; k <= 2; k++) {
+      win(b, 1.4, 2.6, k * len / 6, y, D2 + 0.02, 0, win2); win(b, 1.4, 2.6, k * len / 6, y, -D2 - 0.02, Math.PI, win2);
+      win(b, 1.4, 2.6, W2 + 0.02, y, k * wid / 6, Math.PI / 2, win2); win(b, 1.4, 2.6, -W2 - 0.02, y, k * wid / 6, -Math.PI / 2, win2);
+    }
+    b.done(g);
+    SIGHTS.tower = { at: [L.x, L.z], y: 18 };
+    PLACES.tower = new THREE.Vector3(L.x, 20, L.z);
+  }
+}
+
+// Tate Modern: Giles Gilbert Scott's Bankside Power Station (1947–1963), a gallery since 2000. The brick hall, the
+// chimney of 99 m in the middle of the river front, the glass light beam along the roof; behind it the Switch House
+// (Herzog & de Meuron, 2016), a twisted brick pyramid of 64.5 m.
+{
+  const L = LM['Tate Modern'];
+  if (L) {
+    // the map has the whole site as one outline: the power station along the river (north), the Switch House behind it
+    const { g, len, wid: site } = siteGroup(L, true), b = new Build(), H = 36, beam = lit(mix(P.yellow, P.text, 0.5), 1.3);
+    const wid = Math.min(site * 0.6, 78), zc = -site / 2 + wid / 2;
+    b.box(brick, len, H, wid, 0, 0, zc);
+    const ch = new THREE.CylinderGeometry(6.2, 8.4, 99, 4, 1); ch.rotateY(Math.PI / 4); ch.translate(0, 49.5, 0); b.add(brick, ch, 0, 0, zc - wid / 2 + 7);
+    b.box(beam, 8.2, 2.2, 8.2, 0, 94, zc - wid / 2 + 7);   // the Swiss Light at the chimney's top
+    b.box(beam, len * 0.86, 6, wid * 0.36, 0, H, zc);      // the light beam
+    for (let x = -len / 2 + 8; x < len / 2 - 6; x += 9) if (Math.abs(x) > 12) b.box(M.window, 2.6, 22, 0.3, x, 8, zc - wid / 2 - 0.1);
+    b.done(g);
+    if (!LM['Switch House']) {   // its place behind, in the same frame
+      const p = new THREE.Vector3(0, 0, site / 2 - (site - wid) / 2).applyAxisAngle(new THREE.Vector3(0, 1, 0), g.rotation.y);
+      LM['Switch House'] = { x: L.x + p.x, z: L.z + p.z, l: (site - wid) * 0.95, w: (site - wid) * 0.95, ax: [Math.cos(g.rotation.y), -Math.sin(g.rotation.y)] };
+    }
+    SIGHTS.tate = { at: [L.x, L.z], y: 40 };
+    PLACES.tate = new THREE.Vector3(L.x, 50, L.z);
+  }
+  const S = LM['Switch House'];
+  if (S) {
+    const b = new Build(), H = 64.5, R = Math.min(S.l, S.w) * 0.62, a0 = Math.atan2(S.ax[1], S.ax[0]) + Math.PI / 4;
+    const ring = (y, r, a) => [0, 1, 2, 3].map((k) => [S.x + Math.cos(a + k * Math.PI / 2) * r, y, S.z + Math.sin(a + k * Math.PI / 2) * r]);
+    const lo = ring(0, R, a0), hi = ring(H, R * 0.5, a0 + 0.35);
+    for (let k = 0; k < 4; k++) b.add(brick, quad(lo[k], hi[k], hi[(k + 1) % 4], lo[(k + 1) % 4]));
+    const top = new THREE.BufferGeometry(); top.setAttribute('position', new THREE.Float32BufferAttribute([...hi[0], ...hi[2], ...hi[1], ...hi[0], ...hi[3], ...hi[2]], 3)); top.computeVertexNormals(); b.add(brick, top);
+    for (const y of [24, 46]) { const r2 = R * (1 - y / H * 0.5), lw = ring(y, r2 + 0.15, a0 + 0.35 * y / H); for (let k = 0; k < 4; k++) { const p = lw[k], q = lw[(k + 1) % 4]; b.add(lit(mix(P.yellow, P.peach, 0.4)), quad(p, q, [q[0], y + 3, q[2]], [p[0], y + 3, p[2]])); } }
+    b.done(WEST);
+  }
+}
+
+// Shakespeare's Globe: the reconstruction of 1997 near the site of the theatre of 1599. Twenty sides of oak frame and
+// lime plaster round an open yard, the first thatched roof allowed in London since the Great Fire; the stage house.
+{
+  const L = LM["Shakespeare's Globe"];
+  if (L) {
+    const b = new Build(), R = Math.min(L.l, L.w) / 2 * 0.97, n = 20, H = 10;
+    const plaster = boxMat({ color: mix(P.text, P.yellow, 0.25), rough: 0.95, bump: 0 }), oak = boxMat({ color: mix(P.maroon, P.s0, 0.55), rough: 0.9, bump: 0 });
+    const thatch = boxMat({ color: mix(P.yellow, P.o0, 0.55).lerp(P.peach, 0.1), rough: 1, bump: 0.08 });
+    const wall = new THREE.CylinderGeometry(R, R, H, n, 1, true); wall.translate(0, H / 2, 0); b.add(plaster, wall, L.x, 0, L.z);
+    const yard = new THREE.CylinderGeometry(R - 3.6, R - 3.6, H, n, 1, true); yard.scale(-1, 1, 1); yard.translate(0, H / 2, 0); b.add(plaster, yard, L.x, 0, L.z);
+    for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; b.box(oak, 0.35, H, 0.35, L.x + Math.cos(a) * R, 0, L.z + Math.sin(a) * R); }
+    for (const y of [3.4, 6.8, H - 0.3]) { const r = new THREE.CylinderGeometry(R + 0.05, R + 0.05, 0.3, n, 1, true); r.translate(0, y, 0); b.add(oak, r, L.x, 0, L.z); }
+    b.add(thatch, new THREE.LatheGeometry([[R + 0.9, H], [R - 1.8, H + 3.2], [R - 4.2, H - 0.6]].map(([r, y]) => new THREE.Vector2(r, y)), n), L.x, 0, L.z);
+    const a = Math.atan2(L.ax[1], L.ax[0]), sx = Math.cos(a), sz = Math.sin(a);   // the stage house on the long axis
+    b.box(oak, 9, 13, 6, L.x + sx * (R - 5), 0, L.z + sz * (R - 5), -a + Math.PI / 2);
+    pyramidRoof(b, thatch, L.x + sx * (R - 5), 13, L.z + sz * (R - 5), 7, 7, 3);
+    b.done(WEST);
+    SIGHTS.globe = { at: [L.x, L.z], y: 8 };
+    PLACES.globe = new THREE.Vector3(L.x, 10, L.z);
+  }
+}
+
+// the SIS Building at Vauxhall Cross (MI6): Terry Farrell, 1994. Stepped terraces of cream stone with green glass
+// between them, rising to two towers in the middle.
+{
+  const L = LM['SIS Building'];
+  if (L) {
+    const { g, len, wid } = siteGroup(L), b = new Build();
+    const cream = boxMat({ color: mix(P.text, P.yellow, 0.35).lerp(P.o2, 0.1), rough: 0.8, bump: 0 }), green = towerGlass(mix(P.green, P.teal, 0.4).lerp(P.s0, 0.45));
+    for (let k = 0; k < 7; k++) {
+      const w = len * (1 - 0.1 * k), d = wid * (1 - 0.11 * k), y = k * 6.4;
+      b.box(cream, w, 4.4, d, 0, y, 0); b.box(green, w - 0.8, 2.0, d - 0.8, 0, y + 4.4, 0);
+    }
+    for (const sx of [-1, 1]) { b.box(cream, 9, 10, 9, sx * len * 0.16, 44.8, 0); b.box(green, 8, 3, 8, sx * len * 0.16, 54.8, 0); pyramidRoof(b, green, sx * len * 0.16, 57.8, 0, 9, 9, 4); }
+    b.done(g);
+    SIGHTS.mi6 = { at: [L.x, L.z], y: 25 };
+    PLACES.mi6 = new THREE.Vector3(L.x, 30, L.z);
+  }
+}
+// the two restaurants by Piccadilly Circus: their buildings stay as the map has them; the HUD outlines them
+for (const [id, name] of [['fallow', 'Fallow'], ['kawan', 'Kawan']]) {
+  const V = LM[name];
+  if (V) { SIGHTS[id] = { at: V.at || [V.x, V.z], y: (V.h || 20) / 2, pts: V.pts, h: V.h || 20 }; PLACES[id] = new THREE.Vector3(V.x, V.h || 20, V.z); }
+}
+
 // ---------------------------------------------------------------------------------------------- the London Eye
 // Marks Barfield's wheel of 1999/2000: a rim of 120 m (a triangular truss of three chords) held by 64 cable spokes from a
 // hub on a 23 m spindle, cantilevered from a single A-frame on the land side and held back by stay cables. 32 capsules
@@ -1088,7 +1350,7 @@ const LED = [P.mauve, P.pink, P.red, P.peach, P.yellow, P.green, P.teal, P.sky, 
 export function updateCity(t, ms, night, fog) {
   cityU.night.value = night; U.night.value = night; U.time.value = t;
   for (const m of live.lampMats) m.emissiveIntensity = 2.2 * night;
-  for (const m of live.windowMats) m.emissiveIntensity = 0.9 * night;
+  for (const m of live.windowMats) m.emissiveIntensity = 0.9 * night * (m.userData.k || 1);
   if (live.crown) live.crown.emissiveIntensity = 0.18 + 0.8 * night;
   if (live.nightU) live.nightU.value = night;
   if (live.bareU) { const mo = new Date(ms).getUTCMonth(); live.bareU.value = [1, 1, 0.6, 0.2, 0, 0, 0, 0, 0, 0.2, 0.6, 1][mo]; }

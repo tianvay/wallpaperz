@@ -2,6 +2,7 @@
 // screen's height. Panels keep to the edges, labels follow their parts through the 3D projection.
 import * as THREE from 'three';
 import { LAT, LON, riseSet } from './astro.js';
+import { WEB } from './live.js';
 
 const PAL = { rosewater: '#f5e0dc', pink: '#f5c2e7', mauve: '#cba6f7', red: '#f38ba8', peach: '#fab387', yellow: '#f9e2af', green: '#a6e3a1',
   teal: '#94e2d5', sky: '#89dceb', sapphire: '#74c7ec', blue: '#89b4fa', lavender: '#b4befe', text: '#cdd6f4', subtext1: '#bac2de', subtext0: '#a6adc8',
@@ -105,6 +106,25 @@ export function startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, 
       const lv = T && T.level !== null ? `${T.level < 0 ? '−' : '+'}${de(Math.abs(T.level), 2)} m NN · ${T.rising ? 'steigend ▲' : 'fallend ▼'}` : 'wird geladen …';
       const nx = T && T.next ? `${T.next.high ? 'Hochwasser' : 'Niedrigwasser'} ≈ ${LON_HM2(T.next.t)}` : '–';
       return { ...sec, data: [['PEGEL WESTMINSTER', lv], ['NÄCHSTE TIDE', nx], ['BAUWERK', '7 Bögen · ≈ 250 × 26 m']] };
+    }
+    if (sec.live === 'shard') {
+      const S = WEB.shard;
+      if (!S) return { ...sec, data: [['AUSSICHT HEUTE', 'Öffnungszeiten nur in der App'], ['QUELLE', 'theviewfromtheshard.com']] };
+      return { ...sec, data: [['AUSSICHT HEUTE', S.closed ? 'geschlossen' : S.hours ? `${hm(S.hours[0])}–${hm(S.hours[1])} · Etage 68–72` : '–'], ['SONNE GEHT UNTER', S.sunset ? `${S.sunset} · vom Skydeck aus` : '–'], ['QUELLE', 'theviewfromtheshard.com · live']] };
+    }
+    if (sec.live === 'tate' || sec.live === 'globe') {
+      const W = WEB[sec.live], list = W ? (W.shows || W.plays || []) : null, cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+      const until = (u) => typeof u === 'number' ? new Date(u * 864e5).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : u.replace(/\b(\d{4})\b/, '').trim();
+      const head = sec.live === 'tate' ? 'AUSSTELLUNGEN JETZT' : 'HEUTE IM PROGRAMM';
+      if (!list) return { ...sec, data: [[head, 'nur in der App']] };
+      if (!list.length) return { ...sec, data: [[head, sec.live === 'tate' ? 'keine gefunden' : 'heute keine Vorstellung']] };
+      return { ...sec, data: list.slice(0, 3).map((x, i) => [i ? '' : head, `${cut(x.title, 30)} · bis ${until(x.until)}${x.venue === 'Playhouse' ? ' · Playhouse' : ''}`]) };
+    }
+    if (sec.live === 'tower') {
+      // the Ceremony of the Keys: every night at 21:53, the gates locked by 22:00
+      const lt = new Date(state.ms + state.offset), min = lt.getUTCHours() * 60 + lt.getUTCMinutes(), at = 21 * 60 + 53;
+      const d = at - min, st = min >= at && min < 22 * 60 ? 'läuft gerade' : d > 0 ? `heute 21:53 · in ${d >= 60 ? `${Math.floor(d / 60)} h ` : ''}${d % 60} min` : 'morgen 21:53';
+      return { ...sec, data: [['SCHLÜSSELZEREMONIE', st], ['DAUER', '≈ 7 min · bis die Tore zu sind']] };
     }
     if (sec.live === 'towerbridge') {
       const L = state.lifts; if (!L) return sec;
@@ -332,7 +352,7 @@ export function startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, 
       // opening hours by weekday (Sunday first), closing past midnight as 24 + h; the bar shows today and the
       // small hours left over from yesterday
       const H = F.hours, wd = lt.getUTCDay(), md = `${pad(lt.getUTCMonth() + 1)}-${pad(lt.getUTCDate())}`, shut = (H.closed || []).includes(md);
-      const today = shut ? null : H.days[wd], yest = H.days[(wd + 6) % 7], hh = hNow * 24, spans = [];
+      const LV = H.live && WEB[H.live], today = shut ? null : LV && LV.closed ? null : LV && LV.hours ? LV.hours : H.days[wd], yest = H.days[(wd + 6) % 7], hh = hNow * 24, spans = [];
       if (yest && yest[1] > 24) spans.push([0, (yest[1] - 24) / 24, 'peach', 0.6]);
       if (today) spans.push([today[0] / 24, Math.min(24, today[1]) / 24, 'peach', 0.6]);
       const open = spans.some(([a0, b0]) => hNow >= a0 && hNow < b0);
