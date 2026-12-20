@@ -4,6 +4,7 @@
 //
 // URL options understood by every scene:
 //   ?speed=1  ?t=0 (start offset s)  ?day=60 (minutes per day)  ?tod=0.68 (0 midnight .25 sunrise .5 noon .75 sunset)
+//   ?fx=1 (0: plain look, no tone mapping/PBR/shadows/AO; also ?shadow=0 ?ao=0)  ?grab (debug: keep the canvas readable)
 //   ?fps=60  ?bloom=1  ?hd=0  ?cam=x,y,z,lookX,lookY,lookZ (debug: fixed camera)
 //   ?clock=11:59:40 (debug: start the wall clock at this time)  ?clockrate=1 (debug: wall clock runs this many times faster)
 import * as THREE from 'three';
@@ -14,7 +15,102 @@ import { RenderPass } from './lib/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './lib/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from './lib/postprocessing/OutputPass.js';
 import { ShaderPass } from './lib/postprocessing/ShaderPass.js';
+import { Pass, FullScreenQuad } from './lib/postprocessing/Pass.js';
 export { THREE, mergeGeometries };
+
+// ---------- render quality (?fx=0 turns all of it off, for before/after comparisons) ----------
+// MSAA on the composer targets, Khronos Neutral tone mapping, PBR materials lit by a sky environment map,
+// soft sun/moon shadows in a box that follows the camera, and screen-space ambient occlusion.
+// Scene options: cfg.fx = { exposure, shadow: { size, ahead, map } | false, ao: { radius, intensity } | false, rough, env, hemi,
+//   pbr: false (keep Lambert, e.g. for scenes with light baked in Blender) }
+
+// Tone mapping: Khronos Neutral without its toe. The toe takes 0.04 off every channel near black, which turned the
+// Mocha nights (all of them darker than 0.08) a good deal darker and bluer; only the highlight roll-off is wanted.
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment
+  .replace(/float offset = x < 0\.08 \? x - 6\.25 \* x \* x : 0\.04;\s*color -= offset;/, '');
+
+// The scene pass with screen-space AO. Opaque things are drawn first, AO (16 hemisphere samples per pixel from the
+// depth buffer, depth-aware 4x4 blur) is multiplied into them, and only then are the transparent things (fog sheets,
+// mist, smoke, particles) drawn on top: AO under a fog layer would otherwise show the ground's contours through it.
+// Fades out with the scene's FogExp2 so distant hills stay clean.
+class SceneAOPass extends Pass {
+  constructor(scene, camera, { radius = 4, intensity = 1 } = {}) {
+    super();
+    this.scene = scene; this.camera = camera; this.needsSwap = false;
+    this.aoRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+    const vs = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+    this.aoMat = new THREE.ShaderMaterial({
+      uniforms: { tDepth: { value: null }, proj: { value: new THREE.Matrix4() }, invProj: { value: new THREE.Matrix4() }, res: { value: new THREE.Vector2() },
+        radius: { value: radius }, intensity: { value: intensity }, fogD: { value: 0 } },
+      vertexShader: vs,
+      fragmentShader: `uniform sampler2D tDepth; uniform mat4 proj, invProj; uniform vec2 res; uniform float radius, intensity, fogD; varying vec2 vUv;
+        vec3 viewPos(vec2 uv){ float d = texture2D(tDepth, uv).x; vec4 c = invProj * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0); return c.xyz / c.w; }
+        void main(){
+          if (texture2D(tDepth, vUv).x >= 1.0) { gl_FragColor = vec4(1.0, -1e6, 0.0, 1.0); return; }
+          vec3 p = viewPos(vUv); vec2 px = 1.0 / res;
+          vec3 r = viewPos(vUv + vec2(px.x, 0.0)), l = viewPos(vUv - vec2(px.x, 0.0)), u = viewPos(vUv + vec2(0.0, px.y)), d = viewPos(vUv - vec2(0.0, px.y));
+          vec3 dx = abs(r.z - p.z) < abs(p.z - l.z) ? r - p : p - l, dy = abs(u.z - p.z) < abs(p.z - d.z) ? u - p : p - d;
+          vec3 n = normalize(cross(dx, dy));
+          vec2 ip = mod(floor(gl_FragCoord.xy), 4.0);                          // per-pixel rotation, removed again by the 4x4 blur
+          float a0 = mod(ip.x * 4.0 + ip.y * 11.0 + ip.x * ip.y * 2.0, 16.0) / 16.0 * 6.2832;
+          vec3 t = normalize(abs(n.y) < 0.99 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0))), b = cross(n, t);
+          float occ = 0.0;
+          for (int i = 0; i < 16; i++) {
+            float fi = float(i), k = (fi + 0.5) / 16.0, a = a0 + fi * 2.39996;
+            float z = sqrt(1.0 - k), rr = sqrt(k), s = mix(0.1, 1.0, k * k);   // cosine-weighted, denser close to the point
+            vec3 sp = p + (t * cos(a) * rr + b * sin(a) * rr + n * z) * radius * s;
+            vec4 c = proj * vec4(sp, 1.0); vec2 suv = c.xy / c.w * 0.5 + 0.5;
+            if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) continue;
+            float sz = viewPos(suv).z;
+            occ += step(sp.z + 0.02 * radius, sz) * smoothstep(0.0, 1.0, radius / abs(p.z - sz));
+          }
+          float dist = length(p), fog = exp(-fogD * fogD * dist * dist);
+          gl_FragColor = vec4(1.0 - clamp(occ / 16.0 * intensity * fog, 0.0, 1.0), p.z, 0.0, 1.0);
+        }`,
+    });
+    // multiplies the blurred AO into the colour already in the target (dst * src)
+    this.mulMat = new THREE.ShaderMaterial({
+      uniforms: { tAO: { value: null }, res: { value: new THREE.Vector2() } },
+      blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.SrcColorFactor, depthTest: false, depthWrite: false,
+      vertexShader: vs,
+      fragmentShader: `uniform sampler2D tAO; uniform vec2 res; varying vec2 vUv;
+        void main(){
+          vec2 px = 1.0 / res; float z0 = texture2D(tAO, vUv).y, sum = 0.0, w = 0.0;
+          for (int x = -2; x < 2; x++) for (int y = -2; y < 2; y++) {
+            vec2 s = texture2D(tAO, vUv + (vec2(float(x), float(y)) + 0.5) * px).xy;
+            float ww = 1.0 / (1.0 + abs(s.y - z0) * 4.0 / max(abs(z0) * 0.02, 0.05));
+            sum += s.x * ww; w += ww;
+          }
+          gl_FragColor = vec4(vec3(sum / w), 1.0);
+        }`,
+    });
+    this.quad = new FullScreenQuad(null);
+    this.hidden = [];
+  }
+  setSize(w, h) { this.aoRT.setSize(w, h); this.aoMat.uniforms.res.value.set(w, h); this.mulMat.uniforms.res.value.set(w, h); }
+  split(transparent) {   // hide the transparent (or the opaque) half of the visible meshes, points, lines and sprites
+    const H = this.hidden;
+    this.scene.traverse((o) => {
+      const m = o.material; if (!m || !o.visible) return;
+      const tr = Array.isArray(m) ? m.some((x) => x.transparent) : m.transparent;
+      if (tr === transparent) { o.visible = false; H.push(o); }
+    });
+  }
+  restore() { for (const o of this.hidden) o.visible = true; this.hidden.length = 0; }
+  render(renderer, writeBuffer, readBuffer) {
+    const { scene, camera } = this, auto = renderer.autoClear, sm = renderer.shadowMap.autoUpdate;
+    renderer.setRenderTarget(readBuffer);
+    this.split(true); renderer.autoClear = false; renderer.clear(); renderer.render(scene, camera); this.restore();
+    const u = this.aoMat.uniforms;
+    u.tDepth.value = readBuffer.depthTexture; u.proj.value.copy(camera.projectionMatrix); u.invProj.value.copy(camera.projectionMatrixInverse);
+    u.fogD.value = scene.fog ? scene.fog.density : 0;
+    this.quad.material = this.aoMat; renderer.setRenderTarget(this.aoRT); renderer.clear(); this.quad.render(renderer);
+    this.mulMat.uniforms.tAO.value = this.aoRT.texture;
+    this.quad.material = this.mulMat; renderer.setRenderTarget(readBuffer); this.quad.render(renderer);
+    this.split(false); renderer.shadowMap.autoUpdate = false; renderer.render(scene, camera); this.restore();
+    renderer.shadowMap.autoUpdate = sm; renderer.autoClear = auto;
+  }
+}
 
 // ---------- palettes ----------
 const C = (h) => new THREE.Color(h);
@@ -63,6 +159,12 @@ export function makeRng(seed) {
 // Everything else runs on seconds since the page loaded; scenes that tell the real time read wallClock() instead.
 // Returns { h, m, s, hour, min } with s fractional, hour = h + m/60 + s/3600 and min = m + s/60.
 // Inside a world, read W.clock instead: { c: wallClock() of this frame, struck: true on the frame the hour changes }.
+// debug (?manual): freeze the wall clock and seed Math.random, so two renders differ only where something is unstable
+if (new URLSearchParams(location.search).has('manual')) {
+  const RealDate = Date, T = new RealDate(2026, 11, 20, 21, 30, 0).getTime();
+  globalThis.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [T])); } static now() { return T; } };
+  let seed = 12345; Math.random = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
 const CLOCK_Q = new URLSearchParams(location.search), CLOCK_LOAD = Date.now(), CLOCK_RATE = CLOCK_Q.has('clockrate') ? parseFloat(CLOCK_Q.get('clockrate')) : 1;
 let CLOCK_START = CLOCK_LOAD;
 if (CLOCK_Q.has('clock')) { const [h, m = 0, s = 0] = CLOCK_Q.get('clock').split(':').map(Number); const d = new Date(CLOCK_LOAD); d.setHours(h, m, s, 0); CLOCK_START = d.getTime(); }
@@ -81,6 +183,9 @@ export function createWorld(cfg) {
   const num = (k, d) => (Q.has(k) ? parseFloat(Q.get(k)) : d);
   const SPEED = num('speed', 1), T0 = num('t', 0), DAY = num('day', 60), TOD0 = num('tod', cfg.tod ?? 0.68), FPS = num('fps', 60);
   const BLOOM = num('bloom', 1) > 0, HD = num('hd', 0) > 0;
+  const FXC = cfg.fx ?? {}, FX = num('fx', 1) > 0, ENVK = num('envk', FXC.env ?? 0.25), HEMIK = num('hemik', FXC.hemi ?? 0.6);
+  const SHADOW = FX && FXC.shadow !== false && num('shadow', 1) > 0 ? { size: 600, ahead: 320, map: 2048, ...(FXC.shadow || {}) } : null;
+  const AO = FX && FXC.ao !== false && num('ao', 1) > 0 ? { radius: num('aor', 4), intensity: num('aoi', 1.5), ...(FXC.ao || {}) } : null;
   const CAM = Q.has('cam') ? Q.get('cam').split(',').map(Number) : null;     // debug: fixed camera x,y,z,lookX,lookY,lookZ
   const rnd = makeRng(cfg.seed ?? 1234567);
   const height = cfg.height;
@@ -115,10 +220,12 @@ export function createWorld(cfg) {
   }
 
   // renderer, scene, camera
-  const renderer = new THREE.WebGLRenderer({ antialias: !BLOOM, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: !BLOOM, powerPreference: 'high-performance', preserveDrawingBuffer: Q.has('grab') });
   renderer.setPixelRatio(HD ? devicePixelRatio : Math.min(devicePixelRatio, 1));
   renderer.setSize(innerWidth, innerHeight);
   document.body.appendChild(renderer.domElement);
+  if (FX) { renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = FXC.exposure ?? 1.0; }
+  if (SHADOW) { renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; }
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(cfg.fov ?? 55, innerWidth / innerHeight, 1, 12000);
   scene.fog = new THREE.FogExp2(cur.hor.clone(), cur.fogD);
@@ -195,10 +302,58 @@ export function createWorld(cfg) {
   const sun = new THREE.DirectionalLight(cur.light.clone(), 2.4);
   const moonLight = new THREE.DirectionalLight(mix(P.lav, P.blue, 0.4), 0);
   scene.add(hemi, sun, moonLight);
+  const shadowLights = SHADOW ? [sun, moonLight] : [];
+  for (const Lt of shadowLights) {
+    Lt.castShadow = true; scene.add(Lt.target);
+    const s = Lt.shadow, S = SHADOW.size;
+    s.mapSize.set(SHADOW.map, SHADOW.map); s.radius = 3; s.bias = -0.0004; s.normalBias = S / SHADOW.map * 1.2;
+    Object.assign(s.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 4000 }); s.camera.updateProjectionMatrix();
+  }
+  // keep the shadow box in front of the camera, snapped to whole shadow texels so edges don't crawl while flying
+  const _c = new THREE.Vector3(), _f = new THREE.Vector3(), _r = new THREE.Vector3(), _u = new THREE.Vector3(), _d = new THREE.Vector3();
+  function followShadows() {
+    camera.getWorldDirection(_f); _f.y = 0; if (_f.lengthSq() < 1e-6) _f.set(0, 0, -1); _f.normalize();
+    _c.copy(camera.position).addScaledVector(_f, SHADOW.ahead); _c.y = height(_c.x, _c.z);
+    const texel = 2 * SHADOW.size / SHADOW.map;
+    for (const Lt of shadowLights) {
+      _d.copy(Lt === sun ? sunDir : moonDir).normalize();
+      _r.crossVectors(_d, Y0).normalize(); _u.crossVectors(_r, _d).normalize();
+      const a = _c.dot(_r), b = _c.dot(_u);
+      const p = _c.clone().addScaledVector(_r, Math.round(a / texel) * texel - a).addScaledVector(_u, Math.round(b / texel) * texel - b);
+      Lt.target.position.copy(p); Lt.position.copy(p).addScaledVector(_d, 2000); Lt.target.updateMatrixWorld();
+    }
+  }
+  const Y0 = new THREE.Vector3(0, 1, 0);
+
+  // sky environment map for PBR materials: hemisphere colours plus the glow round the sun, re-baked every 2 s
+  let envUpdate = () => {};
+  if (FX) {
+    const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene();
+    const envU = { top: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, ground: { value: (cfg.groundLight ?? P.mantle).clone() }, sunDir: { value: sunDir }, sunCol: { value: new THREE.Color() } };
+    envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), new THREE.ShaderMaterial({
+      side: THREE.BackSide, uniforms: envU,
+      vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `uniform vec3 top, hor, ground, sunDir, sunCol; varying vec3 vDir;
+        void main(){ vec3 d = normalize(vDir);
+          vec3 c = d.y > 0.0 ? mix(hor, top, smoothstep(0.0, 0.6, d.y)) : mix(hor, ground, smoothstep(0.0, -0.25, d.y));
+          c += sunCol * pow(max(dot(d, normalize(sunDir)), 0.0), 8.0);
+          gl_FragColor = vec4(c, 1.0); }`,
+    })));
+    let envRT = null, envT = -1e9;
+    envUpdate = (now) => {
+      if (now - envT < 2000) return; envT = now;
+      envU.top.value.copy(cur.hemi); envU.hor.value.copy(cur.hemi).lerp(cur.hor, 0.5);
+      envU.sunCol.value.copy(cur.light).multiplyScalar(0.5 * smooth(-0.02, 0.08, sunDir.y));
+      const rt = pmrem.fromScene(envScene, 0, 0.1, 100);
+      scene.environment = rt.texture; if (envRT) envRT.dispose(); envRT = rt;
+    };
+  }
 
   // glowing materials (HDR at night so the bloom picks them up)
-  const winMat = new THREE.MeshBasicMaterial({ color: P.yellow.clone() });
-  const winMatDim = new THREE.MeshBasicMaterial({ color: P.peach.clone() });
+  // windows sit 5 cm proud of the wall: too little for the depth buffer far off, so they are also pulled forward
+  const DECAL = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 };
+  const winMat = new THREE.MeshBasicMaterial({ color: P.yellow.clone(), ...DECAL });
+  const winMatDim = new THREE.MeshBasicMaterial({ color: P.peach.clone(), ...DECAL });
   const glowMats = [];      // extra lantern colours: { mat, color, day, night }
   const glowMat = (color, day = 0.35, night = 2.2) => { const mat = new THREE.MeshBasicMaterial({ color: color.clone() }); glowMats.push({ mat, color: color.clone(), day, night }); return mat; };
 
@@ -486,13 +641,47 @@ export function createWorld(cfg) {
       sp.userData = { k: i / 10, src, wob: rnd() * 6.28 }; scene.add(sp); smoke.push(sp);
     }
 
+    if (FX) {
+      // Lambert -> Standard (shared materials stay shared), so they pick up the environment map; shadows on every opaque mesh
+      const swap = new Map(), rough = num('rough', FXC.rough ?? 1);
+      const upgrade = (m) => {
+        if (!m || m.type !== 'MeshLambertMaterial' || FXC.pbr === false) return m;
+        if (!swap.has(m)) {
+          const s = new THREE.MeshStandardMaterial({ roughness: rough, metalness: 0 });
+          for (const k of ['name', 'color', 'map', 'emissive', 'emissiveMap', 'emissiveIntensity', 'alphaMap', 'vertexColors', 'flatShading', 'side', 'transparent', 'opacity', 'depthWrite', 'depthTest', 'alphaTest', 'fog', 'wireframe', 'polygonOffset', 'polygonOffsetFactor', 'polygonOffsetUnits', 'blending', 'visible'])
+            if (m[k] !== undefined) s[k] = m[k]?.isColor ? m[k].clone() : m[k];
+          if (m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile) s.onBeforeCompile = m.onBeforeCompile;
+          s.customProgramCacheKey = () => 'pbr-' + m.customProgramCacheKey();   // keeps a scene's own cache key (several patches can share one function source)
+          s.userData = m.userData; m.userData.pbr = s; swap.set(m, s);
+        }
+        return swap.get(m);
+      };
+      scene.traverse((o) => {
+        if (!o.isMesh || o === sky || o === water) return;
+        o.material = Array.isArray(o.material) ? o.material.map(upgrade) : upgrade(o.material);
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        const opaque = mats.every((m) => !m.transparent && m.type !== 'ShaderMaterial');
+        if (SHADOW && opaque) { o.castShadow = true; o.receiveShadow = !mats.every((m) => m.type === 'MeshBasicMaterial'); }
+      });
+      upgradeFn = upgrade;   // for meshes a scene adds later
+      // scenes keep animating their own (Lambert) materials: mirror the animated properties every frame
+      syncMats = () => { for (const [m, s] of swap) { s.color.copy(m.color); s.emissive.copy(m.emissive); s.emissiveIntensity = m.emissiveIntensity; s.opacity = m.opacity; s.visible = m.visible; s.map = m.map; } };
+    }
+
     let composer = null, bloom = null, finalPass = null;
     const bl = cfg.bloom ?? {};
+    if (BLOOM || FX) {
+      const pr = renderer.getPixelRatio();
+      const rt = new THREE.WebGLRenderTarget(innerWidth * pr, innerHeight * pr, { type: THREE.HalfFloatType, samples: FX ? 4 : 0 });
+      if (AO) rt.depthTexture = new THREE.DepthTexture(innerWidth * pr, innerHeight * pr);
+      composer = new EffectComposer(renderer, rt); composer.setPixelRatio(pr); composer.setSize(innerWidth, innerHeight);
+      composer.addPass(AO ? new SceneAOPass(scene, camera, AO) : new RenderPass(scene, camera));
+    }
     if (BLOOM) {
-      composer = new EffectComposer(renderer);
-      composer.addPass(new RenderPass(scene, camera));
       bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.5, 0.65, bl.threshold ?? 0.92);
       composer.addPass(bloom);
+    }
+    if (composer) {
       composer.addPass(new OutputPass());
       finalPass = new ShaderPass({
         uniforms: { tDiffuse: { value: null }, time: { value: 0 } },
@@ -514,8 +703,10 @@ export function createWorld(cfg) {
     let camY = null, last = performance.now(), acc = 0, prevT = null;
     const look = new THREE.Vector3(), ahead = new THREE.Vector3(), focus = new THREE.Vector3();
 
+    if (Q.has('nearx')) { camera.near *= num('nearx', 1); camera.updateProjectionMatrix(); }   // debug: z-fighting check (diff two renders)
+    const MANUAL = Q.has('manual');   // debug: no animation loop, frames only through window.__kitFrame (with ?grab)
     function frame(now) {
-      requestAnimationFrame(frame);
+      if (!MANUAL) requestAnimationFrame(frame);
       acc += now - last; last = now; if (acc < 1000 / FPS - 2) return; acc = 0;
       const t = T0 + now / 1000, dt = prevT === null ? 0 : Math.min(t - prevT, 0.1); prevT = t;
 
@@ -524,6 +715,7 @@ export function createWorld(cfg) {
       sun.position.copy(sunDir).multiplyScalar(1000); sun.color.copy(cur.light); sun.intensity = cur.lightI * smooth(-0.02, 0.08, e);
       moonLight.position.copy(moonDir).multiplyScalar(1000); moonLight.intensity = (cfg.moonI ?? 0.9) * smooth(0.02, -0.2, e);   // a scene may retint it in an animator (runs after)
       hemi.color.copy(cur.hemi); hemi.intensity = cur.hemiI; glowScale.value = cur.snow;
+      if (FX) { envUpdate(now); scene.environmentIntensity = cur.hemiI * ENVK; hemi.intensity = cur.hemiI * HEMIK; }
       stars.material.opacity = cur.stars; stars.rotation.y = t * 0.0015;
       moon.position.copy(moonDir).multiplyScalar(6500); moon.material.opacity = 0.25 + 0.75 * smooth(0.25, -0.1, e);
       const night = cur.win;
@@ -578,9 +770,12 @@ export function createWorld(cfg) {
       clock.c = wallClock(); clock.struck = clock.c.h !== clockH; clockH = clock.c.h;   // never struck on page load
       for (const f of animators) f(t, night, dt, e);
       if (water) water.material.uniforms.time.value = t;
+      if (SHADOW) followShadows();
+      syncMats();
       if (composer) { finalPass.uniforms.time.value = t % 100; composer.render(); } else renderer.render(scene, camera);
     }
-    requestAnimationFrame(frame);
+    if (!MANUAL) requestAnimationFrame(frame);
+    if (Q.has('grab')) window.__kitFrame = frame;   // debug: render a frame on demand (the hidden browser pane pauses rAF)
     addEventListener('resize', () => {
       camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
       renderer.setSize(innerWidth, innerHeight); if (composer) composer.setSize(innerWidth, innerHeight);
@@ -588,11 +783,12 @@ export function createWorld(cfg) {
   }
 
   const clock = { c: wallClock(), struck: false }; let clockH = clock.c.h;
+  let upgradeFn = (m) => m, syncMats = () => {};
 
   return {
     clock, THREE, P, L, mix, smooth, noise, fbm, ridged, rnd, height, groundAt, slopeAt, cur, sunDir, moonDir, scene, camera, renderer, soft, moonLight, hemi,
     winMat, winMatDim, glowMat, keepClear, smokeSources, lampLights, animators, SIGHTS, wakeSources, SOLID, GLOW, DIM,
     findSpot, tinted, plain, gable, place, toWorld, groundRange, groundMin, addLight, house, drifter, particles, fireflies, birds,
-    mergeGeometries, finish,
+    mergeGeometries, finish, upgradeMaterial: (m) => upgradeFn(m),
   };
 }

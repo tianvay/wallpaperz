@@ -121,6 +121,14 @@ Folders whose name starts with `_` (like `wallpapers\_todos`) are work folders a
   `python -I tools\bake\pack_santahut.py`. The `bake\*.bin` files are gzip-compressed; `?skyk=`, `?sunk=` and `?nightk=`
   balance the baked light.
 
+  Hollow Manor Baked (`3d\mocha-manor-baked`) is Hollow Manor with baked light. The estate lies in
+  fog by day, so it bakes no sun: per vertex for the house, the drive and the terrain round the estate it bakes the sky
+  visibility with bounce light, and the night light of the porch lamp, the windows and lanterns, the jack-o'-lantern and
+  the crypt door; the sun and the moon stay live with the kit's shadow maps. Open
+  `http://localhost:8768/3d/mocha-manor-baked/index.html?export=1`, run
+  `blender -b --factory-startup --python tools\bake\bake_manor.py` (under a minute; `-- --quick` for a test) and
+  `python -I tools\bake\pack_manor.py`. `?baked=0`, `?debug=sky|night`, `?skyk=`, `?nightk=` and `?glowk=` as above.
+
 ## Building the app
 
 `app\` is build output and is not in git: after a fresh clone, or after changing `source\`, build it yourself.
