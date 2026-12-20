@@ -82,6 +82,12 @@ const ALL = [
       rows: [['ERÖFFNET', '30. Juni 1894'], ['TÜRME', '65 m · dazwischen 61 m'], ['STEGE', '≈ 42 m über Hochwasser'], ['KLAPPEN', 'je ≈ 1.070 t · in ≈ 5 min oben'], ['ÖFFNUNGEN', 'über 500 im Jahr']] },
     text: 'Horace Jones und John Wolfe Barry bauten sie 1886–1894: zwei gotische Türme auf Pfeilern im Fluss, oben verbunden durch die Fußgängerstege, seit 2014 mit Glasboden. Für Schiffe über 9 m heben sich die beiden Klappen – angemeldet mindestens 24 Stunden vorher.',
     data: [['SEITEN', 'Hängebrücken · je 82 m'], ['ANTRIEB', 'Hydraulik · bis 1976 mit Dampf'], ['FARBE', 'Blau-Weiß · 1977 rot-weiß-blau']] }] : []),
+  { id: 'themse', name: 'DIE THEMSE', short: 'THEMSE', anchor: [PLACES.bridge.x, 3, PLACES.bridge.z - 260], dur: 18,
+    cam: { c: [PLACES.bridge.x, PLACES.bridge.z - 120], a: -Math.PI / 2 - 0.45, arc: 0.3, r: 560, h: 150, y: 0 }, live: 'themse',
+    facts: { title: 'DIE THEMSE', sub: 'TIDENFLUSS // VON DEN COTSWOLDS ZUR NORDSEE', at: [PLACES.bridge.x, PLACES.bridge.z - 260], where: 'WESTMINSTER REACH', strip: 'tide',
+      rows: [['LÄNGE', '≈ 346 km'], ['GEZEITEN', 'bis Teddington Lock · 88 km landeinwärts'], ['TIDENHUB', 'an der London Bridge bis ≈ 7 m'], ['THAMES BARRIER', 'seit 1982 · schützt vor Sturmfluten'], ['UFERMAUERN', 'Bazalgette, 1860er Jahre']] },
+    text: 'Zweimal am Tag kommt die Flut aus der Nordsee die Themse herauf: In Westminster steigt und fällt das Wasser um mehrere Meter, im Modell live nach dem Pegel. Die Uferstraßen sind Joseph Bazalgettes Kanalisation nach dem „Großen Gestank“ von 1858; unter dem Fluss läuft seit 2025 der Thames Tideway Tunnel.',
+    data: [] },
   { id: 'eye', name: 'LONDON EYE', short: 'LONDON EYE', anchor: [PLACES.eye.x, 135, PLACES.eye.z], dur: 18,
     cam: { c: [PLACES.eye.x, PLACES.eye.z], a: Math.PI, arc: 0.35, r: 300, h: 75, y: 64 }, live: 'eye',
     facts: { title: 'LONDON EYE', sub: 'RIESENRAD // MARKS BARFIELD', at: [PLACES.eye.x, PLACES.eye.z], where: 'SOUTH BANK', strip: 'eye',
@@ -92,7 +98,7 @@ const ALL = [
 ];
 // the tour: the tower closed, then once exploded (clockwork and bells), closed again; then out over Westminster and the City
 const ORDER = ['turm', 'ziffer', 'inschrift', 'uhrwerk', 'pendel', 'treppe', 'glocke', 'viertel', 'ayrton', 'dach', 'westminster', 'abbey', 'victoria', 'parlament',
-  'mi6', 'bruecke', 'eye', 'fallow', 'kawan', 'stpauls', 'tate', 'globe', 'shard', 'ramsay', 'h22', 'bsk', 'academy', 'luckycat', 'rgrhigh', 'terrace',
+  'mi6', 'bruecke', 'themse', 'eye', 'fallow', 'kawan', 'stpauls', 'tate', 'globe', 'shard', 'ramsay', 'h22', 'bsk', 'academy', 'luckycat', 'rgrhigh', 'terrace',
   'leadenhall', 'gherkin', 'walkie', 'tower', 'towerbridge'];
 export const SECTIONS = ORDER.map((id) => ALL.find((x) => x.id === id)).filter(Boolean);
 
@@ -203,10 +209,10 @@ function sights() {
       rows: [['ERÖFFNET', '1997 · Idee von Sam Wanamaker'], ['ORIGINAL', '1599 · ≈ 230 m entfernt'], ['DACH', 'erstes Reetdach seit 1666'], ['PLÄTZE', '≈ 1.500 · 700 davon stehend'], ['BÜHNE', 'unter freiem Himmel']] },
     text: 'Ein Rund aus Eichenfachwerk und Kalkputz um einen offenen Hof: Gespielt wird bei Tageslicht und jedem Wetter, die Stehplätze im Hof sind die billigsten. Gleich daneben liegt das Sam Wanamaker Playhouse, ein Theater bei Kerzenlicht.',
     data: [] });
-  one('mi6', { name: 'SIS BUILDING', short: 'MI6', ay: 60, cam: { c: S.mi6 && S.mi6.at, a: -0.5, arc: 0.3, r: 240, h: 75, y: 25 },
+  one('mi6', { name: 'SIS BUILDING', short: 'MI6', ay: 70, zone3: S.mi6 && S.mi6.pts, cam: { c: S.mi6 && S.mi6.at, a: -0.5, arc: 0.3, r: 240, h: 75, y: 25 },
     facts: { title: 'SIS BUILDING', sub: 'MI6 // TERRY FARRELL', where: 'VAUXHALL CROSS', strip: 'day',
       rows: [['FERTIG', '1994'], ['NUTZER', 'Secret Intelligence Service'], ['SPITZNAMEN', '„Legoland“ · „Babylon“'], ['IM FILM', 'Die Welt ist nicht genug · Skyfall'], ['LAGE', 'am Südufer, Vauxhall Bridge']] },
-    text: 'Der Sitz des Auslandsgeheimdiensts: gestufte Terrassen aus hellem Stein und grünem Glas über der Themse. In „Die Welt ist nicht genug“ (1999) wird er mit einer Rakete beschossen, in „Skyfall“ (2012) gesprengt – beides nur im Film.',
+    text: 'Der Sitz des Auslandsgeheimdiensts: gestufte Terrassen aus hellem Beton und grünem Glas, die zur Themse hin abfallen, hinter Gärten und Wassergräben. In „Die Welt ist nicht genug“ (1999) wird er mit einer Rakete beschossen, in „Skyfall“ (2012) gesprengt – beides nur im Film.',
     data: [] });
   const venue = (id, col, o) => { if (S[id]) one(id, { ...o, ay: S[id].h + 14, prism: { pts: S[id].pts, y0: 0, y1: S[id].h + 0.5, col }, cam: { c: S[id].at, a: Math.PI / 2 + 0.4, arc: 0.3, r: 170, h: 110, y: S[id].h / 2 } }); };
   venue('fallow', 'green', { name: 'FALLOW', short: 'FALLOW',

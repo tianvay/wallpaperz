@@ -16,6 +16,7 @@ C:\_wallpaperz\
   wallpapers\    your wallpaper library
     animated\    2D animated pictures (one folder per wallpaper)
     3d\          real-time 3D scenes (one folder per wallpaper)
+    cities\      3D cities built from OpenStreetMap with a guided tour of their sights (London, Dresden)
     uhren\       clocks and calendars: wallpapers that show the time, the date or appointments
     imported\    what you add from the tray menu
   config.json    remembers the selected wallpaper and options

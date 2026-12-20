@@ -401,11 +401,21 @@ HAND = {364313092: 'Westminster Abbey', 363961396: 'Chapter House', 309413981: '
 # and the landmarks of the City and the South Bank, found by a point inside each (lat, lon)
 HAND_LL = {"St Paul's Cathedral": (51.51385, -0.09835), 'The Shard': (51.50450, -0.08650), '30 St Mary Axe': (51.51448, -0.08033),
            '20 Fenchurch Street': (51.51130, -0.08350), 'White Tower': (51.50812, -0.07595), 'Tate Modern': (51.50775, -0.09935),
-           'Switch House': (51.50705, -0.09945), "Shakespeare's Globe": (51.50810, -0.09715), 'SIS Building': (51.48720, -0.12420)}
+           'Switch House': (51.50705, -0.09945), "Shakespeare's Globe": (51.50810, -0.09715)}
+# landmarks the map models well enough by itself: drawn from their mapped parts, only their outline goes to the HUD.
+# The SIS Building is mapped as 27 parts (cream concrete, green glass, its two glazed skillion roofs), terraced down
+# towards the river; a hand-made box on its bounding rectangle reached out over Albert Embankment.
+MAPPED_LL = {'SIS Building': (51.48720, -0.12420)}
+MAPPED = {}
+for name, (la, lo) in MAPPED_LL.items():
+    p = Point(loc(lo, la)); hit = [b for b in B if not b['part'] and b['g'].buffer(2).contains(p)]
+    if hit: MAPPED[max(hit, key=lambda b: b['g'].area)['id']] = name
+    else: print('not found:', name)
 for name, (la, lo) in HAND_LL.items():
     p = Point(loc(lo, la)); hit = [b for b in B if not b['part'] and b['g'].buffer(2).contains(p)]
     if hit: HAND[max(hit, key=lambda b: b['g'].area)['id']] = name
     else: print('not found:', name)
+MAPPED_ZONE = unary_union([b['g'].buffer(1) for b in B if b['id'] in MAPPED])
 HAND_ZONE = unary_union([b['g'].buffer(1) for b in B if b['id'] in HAND])
 # restaurants shown in the HUD: their building's outline and height (the building stays in the map)
 VENUE_LL = {'Fallow': (51.50915, -0.13320), 'Kawan': (51.51202, -0.13118)}
@@ -504,6 +514,7 @@ def roof(mesh, g, yw, yt, shape, t, rcol, rkind, wcol, wkind, y0):
 
 city, palace = Mesh(), Mesh()
 palace_parts = []
+items = []
 n_skip = 0; n_drawn = 0
 for b in B:
     t, g = b['t'], b['g']
@@ -517,6 +528,8 @@ for b in B:
         inside = [parts[i] for i in idx if g.buffer(0.5).contains(parts[i]['rp'])]
         if inside and sum(p['g'].area for p in inside) > 0.25 * g.area: continue
     mh, yw, yt, shape = heights(t, g)
+    # the SIS Building's office floors are tall (≈ 4 m: 12 levels to a main roof of about 48 m, the top near 58 m)
+    if MAPPED_ZONE.contains(b['rp']) and t.get('building:levels'): mh, yw, yt = mh * 1.25, yw * 1.25, yt * 1.25
     if not b['part']: n_drawn += 1
     in_palace = PALACE_ZONE.contains(b['rp']) and 'Jewel' not in t.get('name', '')
     # Victoria Tower and the Central Tower's upper stages are built by hand in city.js
@@ -532,14 +545,39 @@ for b in B:
         if mh > 0.5: flat(palace, g, mh, wcol, wkind, up=-1)
         palace_parts.append({'g': g, 'yw': yw, 'mh': mh, 'shape': shape, 'area': g.area})
         continue
+    items.append({'b': b, 'g': g, 'mh': mh, 'yw': yw, 'yt': yt, 'shape': shape, 'wc': wc, 'rc': rc})
+# Two volumes in the same place at the same height z-fight (flickering windows): OSM often has a building twice, as two
+# overlapping outlines, or parts that overlap. Where their walls stand at the same height, the taller keeps the shared
+# ground and the lower one is cut back to the rest; a part set on top of another (a spire on its tower) is left alone.
+items.sort(key=lambda it: -it['yt'])
+itree = shapely.STRtree([it['g'] for it in items])
+n_cut = 0
+for k, it in enumerate(items):
+    for j in itree.query(it['g']):
+        if j >= k: continue
+        o = items[j]
+        if o['g'].is_empty or min(o['yw'], it['yw']) - max(o['mh'], it['mh']) < 1.0: continue
+        try: inter = it['g'].intersection(o['g']).area
+        except Exception: continue
+        if inter > 0.5:
+            it['g'] = it['g'].difference(o['g'].buffer(0.02)); n_cut += 1
+            if it['g'].is_empty: break
+    if not it['g'].is_empty: it['g'] = unary_union([p for p in polys(it['g']) if p.area > 0.5])
+print('overlaps cut', n_cut)
+for it in items:
+    b, g, mh, yw, yt, shape, wc, rc = it['b'], it['g'], it['mh'], it['yw'], it['yt'], it['shape'], it['wc'], it['rc']
+    if g.is_empty: continue
+    t = b['t']
     h = yt
-    if wc is not None: wcol = mochafy(wc)
+    if wc is not None and MAPPED_ZONE.contains(b['rp']) and (t.get('building:colour') or '').lower() == '#c8b49c': wcol = mx(mx('text', 'yellow', 0.4), 'peach', 0.12)   # the SIS Building's cream concrete
+    elif wc is not None: wcol = mochafy(wc)
     else:
         r = rnd.random()
         wcol = mx(mx('s1', 'o0', r * 0.6), 'peach', rnd.random() * 0.1) if h < 60 else mx(mx('o0', 'sky', 0.15), 'o1', r * 0.5)
     rcol = mochafy(rc) if rc is not None else mx(wcol, 'crust', 0.35)
     tall_glass = h >= 60 and wc is None
-    roof(city, g, yw, yt, shape, t, rcol, 11, wcol, 15 if tall_glass else (17 if t.get('window') == 'no' else 10), mh)
+    glassy = t.get('building:material') == 'glass' or (t.get('building:colour') or '').lower() == '#01484a'   # the SIS Building's green glazing
+    roof(city, g, yw, yt, shape, t, rcol, 11, wcol, 15 if (tall_glass or glassy) else (17 if t.get('window') == 'no' else 10), mh)
     if mh > 0.5: flat(city, g, mh, wcol, 17, up=-1)
 print('city tris', city.count() // 3, 'palace tris', palace.count() // 3, 'skipped', n_skip)
 
@@ -645,15 +683,18 @@ for e in load('whs.json'):
 print('whs', WHS and (len(WHS['pts']), WHS['area']))
 LANDMARKS = {}
 for b in B:
-    if b['id'] in HAND:
+    if b['id'] in HAND or b['id'] in MAPPED:
         cen, hl, hw_, ax = mrr(b['g'])
-        LANDMARKS[HAND[b['id']]] = {'x': round(cen[0], 1), 'z': round(cen[1], 1), 'l': round(2 * hl, 1), 'w': round(2 * hw_, 1), 'ax': [round(ax[0], 4), round(ax[1], 4)],
+        LANDMARKS[HAND.get(b['id']) or MAPPED[b['id']]] = {'x': round(cen[0], 1), 'z': round(cen[1], 1), 'l': round(2 * hl, 1), 'w': round(2 * hw_, 1), 'ax': [round(ax[0], 4), round(ax[1], 4)],
             'h': num(b['t'].get('height')), 'pts': [[round(x, 2), round(z, 2)] for x, z in orient(b['g'].simplify(0.3), 1.0).exterior.coords][:-1]}
 for name, (la, lo) in VENUE_LL.items():
     p = Point(loc(lo, la)); hit = sorted([b for b in B if not b['part'] and b['g'].distance(p) < 12], key=lambda b: b['g'].distance(p))
     if not hit: print('venue not found:', name); continue
-    b = hit[0]; cen = b['g'].centroid
-    LANDMARKS[name] = {'x': round(cen.x, 1), 'z': round(cen.y, 1), 'at': [round(p.x, 1), round(p.y, 1)], 'h': num(b['t'].get('height')) or (num(b['t'].get('building:levels')) or 6) * 3.4,
+    b = next((h for h in hit if h['t'].get('name') == name), hit[0]); cen = b['g'].centroid
+    # the outline is drawn round what the map shows there: OSM often has the venue and its house as two overlapping
+    # ways (Kawan), so the height is the highest of them, as heights() builds it
+    same = [o for o in B if not o['part'] and o['g'].intersection(b['g']).area > 0.5 * min(o['g'].area, b['g'].area)]
+    LANDMARKS[name] = {'x': round(cen.x, 1), 'z': round(cen.y, 1), 'at': [round(p.x, 1), round(p.y, 1)], 'h': round(max(heights(o['t'], o['g'])[2] for o in same), 1),
                        'name': b['t'].get('name', ''), 'pts': [[round(x, 2), round(z, 2)] for x, z in orient(b['g'].simplify(0.3), 1.0).exterior.coords][:-1]}
 for b in B:
     n = b['t'].get('name', '')

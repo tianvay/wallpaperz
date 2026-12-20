@@ -13,7 +13,7 @@ class WebFetch
     static readonly HashSet<string> Hosts = new(StringComparer.OrdinalIgnoreCase)
     {
         "www.theviewfromtheshard.com", "www.tate.org.uk", "www.shakespearesglobe.com", "skygarden.london",
-        "www.stpauls.co.uk", "www.towerbridge.org.uk", "now-api.parliament.uk", "www.hrp.org.uk",
+        "www.stpauls.co.uk", "www.towerbridge.org.uk", "now-api.parliament.uk", "www.hrp.org.uk", "www.semperoper.de",
     };
     const int MaxChars = 1_500_000;
     static readonly TimeSpan Fresh = TimeSpan.FromMinutes(30);

@@ -940,24 +940,38 @@ function lit(col, k = 1) { const m = new THREE.MeshStandardMaterial({ color: P.c
   }
 }
 
-// the Shard: Renzo Piano, 2012, 310 m. A tapering core and eight glass shards round it that run past its top and
-// splinter apart there, so the spire stays open.
+// the Shard: Renzo Piano, 2012, 310 m. Eight glass shards on a square plan, two to a side, lean in towards a point
+// they never reach: the offices end on the 72nd floor (≈ 244 m); above them the shards run on as an open spire of glass
+// on a steel frame, part apart and splinter slightly outward, each ending in a sloping edge at its own height (the
+// highest at 306 m, the steel mast to 310 m). The spire's panes are plain glass, without the floors' bands.
 {
   const L = LM['The Shard'];
   if (L) {
-    const { g } = siteGroup(L), b = new Build(), H = L.h || 306, S = Math.min(L.l, L.w) * 0.9, A = H + 14;
+    const { g } = siteGroup(L), b = new Build(), H = L.h || 306, S = Math.min(L.l, L.w) * 0.9, A = H + 22, HS = H - 62;
     const glass = towerGlass(mix(P.s1, P.sky, 0.25).lerp(P.text, 0.22)); glass.side = THREE.DoubleSide;
+    const spire = new THREE.MeshStandardMaterial({ color: mix(P.sky, P.text, 0.45).lerp(P.s1, 0.25), roughness: 0.15, metalness: 0.6, transparent: true, opacity: 0.78, side: THREE.DoubleSide });
+    const steel = new THREE.MeshStandardMaterial({ color: mix(P.s1, P.o1, 0.4), roughness: 0.5, metalness: 0.7 });
     const R0 = S * Math.SQRT1_2, r = (y) => 1 - y / A;
-    const core = new THREE.CylinderGeometry(R0 * r(H - 34), R0, H - 34, 4, 1); core.rotateY(Math.PI / 4); core.translate(0, (H - 34) / 2, 0);
+    const core = new THREE.CylinderGeometry(R0 * r(HS), R0, HS, 4, 1); core.rotateY(Math.PI / 4); core.translate(0, HS / 2, 0);
     b.add(glass, core);
+    // the shards' tops: highest on the north and east, stepping down round the spire (306, 298, 302, 293 ...)
+    const TOPS = [0, 8, 4, 13, 2, 11, 6, 15];
     for (let k = 0; k < 4; k++) {
       const phi = k * Math.PI / 2, nx = Math.cos(phi), nz = Math.sin(phi), tx = -nz, tz = nx;
       for (let j = 0; j < 2; j++) {
-        const t0 = j ? 0.6 : -S / 2 + 1.2, t1 = j ? S / 2 - 1.2 : -0.6, n0 = S / 2 + 0.5 + j * 0.9, top = H - 2 - ((k * 2 + j) * 5) % 26;
-        const f = r(top) + 0.05, P3 = (t, n, y) => [t * tx + n * nx, y, t * tz + n * nz];
-        b.add(glass, quad(P3(t0, n0, 0), P3(t1, n0, 0), P3(t1 * f, n0 * f + 1.2, top), P3(t0 * f, n0 * f + 1.2, top)));
+        // each shard covers half a side, a little apart from its twin; past the offices it leans out again by ~2 m
+        const t0 = j ? 0.5 : -S / 2 + 1.0, t1 = j ? S / 2 - 1.0 : -0.5, n0 = S / 2 + 0.4 + j * 0.8;
+        const top = H - TOPS[k * 2 + j], slope = 6 + (k + j) % 3 * 3, P3 = (t, n, y) => [t * tx + n * nx, y, t * tz + n * nz];
+        const at = (t, y) => { const f = r(y), out = Math.max(0, y - HS) / (H - HS); return P3(t * (f + out * 0.05), n0 * f + 1.0 + out * out * 2.2, y); };
+        b.add(glass, quad(at(t0, 0), at(t1, 0), at(t1, HS), at(t0, HS)));
+        // the spire: up to the sloping top edge (the outer corner higher than the inner one)
+        const hi0 = j ? top - slope : top, hi1 = j ? top : top - slope;
+        b.add(spire, quad(at(t0, HS), at(t1, HS), at(t1, hi1), at(t0, hi0)));
       }
     }
+    // the open spire's inner frame (the steel is visible between the shards) and the mast at the very top
+    for (let y = HS; y < H - 10; y += 8) { const w = 2 * R0 * r(y) * 0.62; b.box(steel, w, 0.5, 0.5, 0, y, 0); b.box(steel, 0.5, 0.5, w, 0, y, 0); }
+    b.cyl(steel, 1.0, 0.25, H + 4 - HS, 0, HS, 0, 6);
     b.done(g);
     SIGHTS.shard = { at: [L.x, L.z], y: 200 };
     PLACES.shard = new THREE.Vector3(L.x, 220, L.z);
@@ -1105,22 +1119,12 @@ function lit(col, k = 1) { const m = new THREE.MeshStandardMaterial({ color: P.c
   }
 }
 
-// the SIS Building at Vauxhall Cross (MI6): Terry Farrell, 1994. Stepped terraces of cream stone with green glass
-// between them, rising to two towers in the middle.
+// the SIS Building at Vauxhall Cross (MI6): Terry Farrell, 1994. Drawn from the map's 27 parts (cream precast concrete,
+// green glazing, the two glazed roofs sloping to the flanks), stepping down in terraces towards the river; the HUD
+// outlines its ground plan.
 {
   const L = LM['SIS Building'];
-  if (L) {
-    const { g, len, wid } = siteGroup(L), b = new Build();
-    const cream = boxMat({ color: mix(P.text, P.yellow, 0.35).lerp(P.o2, 0.1), rough: 0.8, bump: 0 }), green = towerGlass(mix(P.green, P.teal, 0.4).lerp(P.s0, 0.45));
-    for (let k = 0; k < 7; k++) {
-      const w = len * (1 - 0.1 * k), d = wid * (1 - 0.11 * k), y = k * 6.4;
-      b.box(cream, w, 4.4, d, 0, y, 0); b.box(green, w - 0.8, 2.0, d - 0.8, 0, y + 4.4, 0);
-    }
-    for (const sx of [-1, 1]) { b.box(cream, 9, 10, 9, sx * len * 0.16, 44.8, 0); b.box(green, 8, 3, 8, sx * len * 0.16, 54.8, 0); pyramidRoof(b, green, sx * len * 0.16, 57.8, 0, 9, 9, 4); }
-    b.done(g);
-    SIGHTS.mi6 = { at: [L.x, L.z], y: 25 };
-    PLACES.mi6 = new THREE.Vector3(L.x, 30, L.z);
-  }
+  if (L) { SIGHTS.mi6 = { at: [L.x, L.z], y: 25, pts: L.pts, h: 58 }; PLACES.mi6 = new THREE.Vector3(L.x, 30, L.z); }
 }
 // the two restaurants by Piccadilly Circus: their buildings stay as the map has them; the HUD outlines them
 for (const [id, name] of [['fallow', 'Fallow'], ['kawan', 'Kawan']]) {

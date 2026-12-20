@@ -107,6 +107,12 @@ export function startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, 
       const nx = T && T.next ? `${T.next.high ? 'Hochwasser' : 'Niedrigwasser'} ≈ ${LON_HM2(T.next.t)}` : '–';
       return { ...sec, data: [['PEGEL WESTMINSTER', lv], ['NÄCHSTE TIDE', nx], ['BAUWERK', '7 Bögen · ≈ 250 × 26 m']] };
     }
+    if (sec.live === 'themse') {
+      const T = state.tide;
+      const lv = T && T.level !== null ? `${T.level < 0 ? '−' : '+'}${de(Math.abs(T.level), 2)} m NN · ${T.rising ? 'Flut ▲' : 'Ebbe ▼'}` : 'wird geladen …';
+      const nx = T && T.next ? `${T.next.high ? 'Hochwasser' : 'Niedrigwasser'} ≈ ${LON_HM2(T.next.t)}` : '–';
+      return { ...sec, data: [['PEGEL WESTMINSTER', lv], ['NÄCHSTE TIDE', nx], ['QUELLE', 'Environment Agency · live']] };
+    }
     if (sec.live === 'shard') {
       const S = WEB.shard;
       if (!S) return { ...sec, data: [['AUSSICHT HEUTE', 'Öffnungszeiten nur in der App'], ['QUELLE', 'theviewfromtheshard.com']] };
@@ -214,6 +220,52 @@ export function startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, 
     path(); ctx.strokeStyle = rgba('mauve', 0.95 * fade); ctx.lineWidth = 2.2; ctx.setLineDash([18, 10]); ctx.lineDashOffset = -ft * 40; ctx.stroke();
     ctx.setLineDash([]); ctx.lineDashOffset = 0;
   }
+  // the place's ground plan, drawn in the scene (so buildings in front hide it): a glowing band on the ground round
+  // the outline and a low curtain of light along it, with dashes running round
+  const zoneMat = new THREE.ShaderMaterial({
+    uniforms: { op: { value: 0 }, t: { value: 0 }, col: { value: new THREE.Color(PAL.mauve) } },
+    vertexShader: `attribute vec2 sv; varying vec2 vS; void main() { vS = sv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform float op, t; uniform vec3 col; varying vec2 vS;
+      void main() {
+        float dash = step(0.45, fract(vS.x / 9.0 - t * 0.5));
+        float a = vS.y < 0.0 ? (1.0 - smoothstep(0.0, 1.0, -vS.y)) * 0.55 + (1.0 - smoothstep(0.0, 0.12, -vS.y)) * 0.6 * dash
+                             : (1.0 - vS.y) * (1.0 - vS.y) * 0.5;
+        gl_FragColor = vec4(col * 1.4, a * op);
+      }`,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+  });
+  const zones = new Map();
+  function zoneMesh(pts) {
+    if (zones.has(pts)) return zones.get(pts);
+    let area = 0; for (let i = 0; i < pts.length; i++) { const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length]; area += ax * bz - bx * az; }
+    const sg = area > 0 ? -1 : 1, pos = [], sv = [], W0 = 3.5, H0 = 2.6, Y = 0.3;
+    let s = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length], L = Math.hypot(bx - ax, bz - az);
+      if (L < 0.01) continue;
+      const nx = sg * (bz - az) / L, nz = -sg * (bx - ax) / L, s1 = s + L;
+      const q = (p) => pos.push(...p);
+      // the ground band, outward (sv.y from 0 at the wall to -1 at its outer edge)
+      q([ax, Y, az]); q([bx, Y, bz]); q([bx + nx * W0, Y, bz + nz * W0]); q([ax, Y, az]); q([bx + nx * W0, Y, bz + nz * W0]); q([ax + nx * W0, Y, az + nz * W0]);
+      sv.push(s, 0, s1, 0, s1, -1, s, 0, s1, -1, s, -1);
+      // the curtain, 0.4 m out from the wall
+      const ox = nx * 0.4, oz = nz * 0.4;
+      q([ax + ox, Y, az + oz]); q([bx + ox, Y, bz + oz]); q([bx + ox, Y + H0, bz + oz]); q([ax + ox, Y, az + oz]); q([bx + ox, Y + H0, bz + oz]); q([ax + ox, Y + H0, az + oz]);
+      sv.push(s, 0.001, s1, 0.001, s1, 1, s, 0.001, s1, 1, s, 1);
+      s = s1;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('sv', new THREE.Float32BufferAttribute(sv, 2));
+    const m = new THREE.Mesh(g, zoneMat); m.renderOrder = 5; m.frustumCulled = false; m.visible = false; WEST.add(m);
+    zones.set(pts, m); return m;
+  }
+  let zoneOn = null;
+  function drawZone3(pts, fade, ft) {
+    const m = zoneMesh(pts);
+    m.visible = true; zoneOn = m;
+    zoneMat.uniforms.op.value = fade * ease(ft / 1.2); zoneMat.uniforms.t.value = ft;
+  }
   // a band of storeys drawn as a glowing prism round a building's outline (Westminster frame): bottom and top rings and
   // the corners between them; a segment with an end behind the camera is left out
   function drawPrism(pr, fade, ft, weak = false) {
@@ -257,7 +309,9 @@ export function startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, 
   function drawFocus(sec, ft) {
     const fade = ease(ft / 0.6) * (1 - ease((ft - (state.dur - 0.6)) / 0.6));
     const ap = project(anchorOf(sec));
-    if (sec.zone) drawZone(sec.zone, fade, ft);
+    if (zoneOn && zoneOn !== zones.get(sec.zone3)) zoneOn.visible = false;
+    if (sec.zone3) drawZone3(sec.zone3, fade, ft);
+    else if (sec.zone) drawZone(sec.zone, fade, ft);
     else if (sec.prism) {
       // 22 Bishopsgate: every venue of the crown in its colour, the one shown outlined
       if (sec.group || sec.id === 'ramsay') for (const o of SECTIONS) if (o.group === 'bishopsgate' && o !== sec && o.prism && o.id !== 'h22') drawPrism(o.prism, fade, ft, true);
