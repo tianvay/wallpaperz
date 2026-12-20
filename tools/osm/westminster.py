@@ -363,6 +363,8 @@ PALACE_ZONE = Polygon([loc(-0.12514, 51.50069), loc(-0.12395, 51.50069), loc(-0.
 # turn the box into the frame and widen it a little: from New Palace Yard to the end of Victoria Tower
 PALACE_ZONE = box(-95, -14, 52, 300)
 VT = None; CT = None
+# the palace's own outline (relation 1567699): every part inside it gets the Gothic dress, not only those in the box
+PAL_OUT = next((to_geom(e) for e in DET if e['type'] == 'relation' and e['id'] == 1567699), None)
 for e in DET:
     if e['type'] == 'way' and e['id'] == 367642689: VT = to_geom(e)
     if e['type'] == 'way' and e['id'] == 123557145: CT = to_geom(e)
@@ -404,7 +406,12 @@ HAND_LL = {"St Paul's Cathedral": (51.51385, -0.09835), 'The Shard': (51.50450, 
            'Switch House': (51.50705, -0.09945), "Shakespeare's Globe": (51.50810, -0.09715),
            # the SIS Building: built in city.js from its 27 mapped parts (their outlines, levels and colours), with
            # Farrell's details added by hand: the towers' grooves and steps, the fan-crowned drum, pylons, parapets
-           'SIS Building': (51.48720, -0.12420)}
+           'SIS Building': (51.48720, -0.12420),
+           # the Abbey's Great Cloister and the Deanery range beside it (plain blocks with office windows in the map)
+           'Great Cloisters': (51.499088, -0.128101), 'Deanery': (51.499168, -0.128298),
+           "St Margaret's Church": (51.49987, -0.126699),
+           # Trafalgar Square: the National Gallery's main block and St Martin-in-the-Fields
+           'National Gallery': (51.508978, -0.128355), 'St Martin-in-the-Fields': (51.508824, -0.126623)}
 # landmarks the map models well enough by itself: drawn from their mapped parts, only their outline goes to the HUD.
 # The SIS Building is mapped as 27 parts (cream concrete, green glass, its two glazed skillion roofs), terraced down
 # towards the river; a hand-made box on its bounding rectangle reached out over Albert Embankment.
@@ -419,7 +426,16 @@ for name, (la, lo) in HAND_LL.items():
     if hit: HAND[max(hit, key=lambda b: b['g'].area)['id']] = name
     else: print('not found:', name)
 MAPPED_ZONE = unary_union([b['g'].buffer(1) for b in B if b['id'] in MAPPED])
-HAND_ZONE = unary_union([b['g'].buffer(1) for b in B if b['id'] in HAND])
+# Trafalgar Square built by hand too: the column, the fountains, plinths and terrace, the gallery's portico and front
+# (the square's frame: u along it, v toward the gallery, from the column; true east/south of the tower, then turned)
+def _sq(U, V):
+    x, z = -232.5 + U * 0.9661 - V * 0.2581, -780.0 - U * 0.2581 - V * 0.9661
+    return (x * C + z * S, -x * S + z * C)
+ZONES = [Polygon([_sq(-53, -14), _sq(53, -14), _sq(73, 112), _sq(-73, 112)])]
+HAND_ZONE = unary_union([b['g'].buffer(1) for b in B if b['id'] in HAND] + ZONES)
+# the Abbey's precinct south of the nave (the cloisters' ranges, the Little Cloister, Ashburnham House, the School, Dean's Yard's
+# east side): old stone and brick ranges under pitched lead and slate roofs, drawn like the Palace, never as office blocks
+PRECINCT = Polygon([loc(-0.12955, 51.49938), loc(-0.12655, 51.49938), loc(-0.12655, 51.49845), loc(-0.12955, 51.49845)])
 # restaurants shown in the HUD: their building's outline and height (the building stays in the map)
 VENUE_LL = {'Fallow': (51.50915, -0.13320), 'Kawan': (51.51202, -0.13118)}
 parts = [b for b in B if b['part']]
@@ -534,7 +550,10 @@ for b in B:
     # the SIS Building's office floors are tall (≈ 4 m: 12 levels to a main roof of about 48 m, the top near 58 m)
     if MAPPED_ZONE.contains(b['rp']) and t.get('building:levels'): mh, yw, yt = mh * 1.25, yw * 1.25, yt * 1.25
     if not b['part']: n_drawn += 1
-    in_palace = PALACE_ZONE.contains(b['rp']) and 'Jewel' not in t.get('name', '')
+    in_precinct = PRECINCT.contains(b['rp']) and yt < 30
+    if in_precinct and shape == 'flat':
+        t = dict(t); t['roof:shape'] = 'hipped'; mh, yw, yt, shape = heights(t, g)
+    in_palace = in_precinct or (PALACE_ZONE.contains(b['rp']) or (PAL_OUT is not None and PAL_OUT.buffer(1).contains(b['rp']))) and 'Jewel' not in t.get('name', '')
     # Victoria Tower and the Central Tower's upper stages are built by hand in city.js
     if VT is not None and VT.buffer(1.5).contains(b['rp']): continue
     if CT is not None and CT.buffer(4).contains(b['rp']) and (mh >= 24 or b['id'] == 123557145) and b['id'] != 123557145: continue
@@ -546,7 +565,7 @@ for b in B:
         wkind = 14 if t.get('window') == 'no' or g.area < 30 else 12
         roof(palace, g, mh, yw, yt, shape, t, rcol, 13 if rcol is PAL_ROOF else 14, wcol, wkind, mh) if False else roof(palace, g, yw, yt, shape, t, rcol, 13 if rcol is PAL_ROOF else 14, wcol, wkind, mh)
         if mh > 0.5: flat(palace, g, mh, wcol, wkind, up=-1)
-        palace_parts.append({'g': g, 'yw': yw, 'mh': mh, 'shape': shape, 'area': g.area})
+        if not in_precinct: palace_parts.append({'g': g, 'yw': yw, 'mh': mh, 'shape': shape, 'area': g.area})   # the Palace's buttresses, not the precinct's
         continue
     items.append({'b': b, 'g': g, 'mh': mh, 'yw': yw, 'yt': yt, 'shape': shape, 'wc': wc, 'rc': rc})
 # Two volumes in the same place at the same height z-fight (flickering windows): OSM often has a building twice, as two
@@ -567,6 +586,19 @@ for k, it in enumerate(items):
             if it['g'].is_empty: break
     if not it['g'].is_empty: it['g'] = unary_union([p for p in polys(it['g']) if p.area > 0.5])
 print('overlaps cut', n_cut)
+# what city.js builds by hand keeps its ground: slivers of neighbours reaching in are cut away
+HAND_FP = [b['g'] for b in B if b['id'] in HAND and not b['part']] + [g for g in (tower_fp, eye) if g is not None]
+for it in items:
+    for zg in HAND_FP:
+        if not it['g'].is_empty and it['g'].intersection(zg).area > 0.5: it['g'] = unary_union([p for p in polys(it['g'].difference(zg.buffer(0.3))) if p.area > 0.5])
+# the check: no building from the map may still stand inside what city.js builds by hand
+AUDIT = [('palace', PAL_OUT)] + [(HAND[b['id']], b['g']) for b in B if b['id'] in HAND and not b['part']] + [('tower', tower_fp), ('eye', eye)]
+for name, zg in AUDIT:
+    if zg is None: continue
+    for it in items:
+        if it['g'].is_empty: continue
+        a = it['g'].intersection(zg).area
+        if a > 2: print('AUDIT', name, it['b']['id'], it['b']['t'].get('name', ''), round(a), 'm2', 'h', round(it['yt']))
 for it in items:
     b, g, mh, yw, yt, shape, wc, rc = it['b'], it['g'], it['mh'], it['yw'], it['yt'], it['shape'], it['wc'], it['rc']
     if g.is_empty: continue
@@ -697,9 +729,20 @@ if sis:
     for b in B:
         if b['part'] and zone.contains(b['rp']):
             t, g = b['t'], max(polys(b['g']), key=lambda p: p.area)
-            SP.append({'lv': num(t.get('building:levels'), 1), 'green': (t.get('building:colour') or '').lower() == '#01484a',
+            SP.append({'id': b['id'], 'lv': num(t.get('building:levels'), 1), 'green': (t.get('building:colour') or '').lower() == '#01484a',
                        'roof': t.get('roof:shape') or 'flat', 'dir': num(t.get('roof:direction')), 'rl': num(t.get('roof:levels')),
                        'pts': [[round(x, 2), round(z, 2)] for x, z in orient(g.simplify(0.2), 1.0).exterior.coords][:-1]})
+    # what the parts leave of the outline: the glazed atria between the blocks, as high as the lowest block beside them
+    PU = unary_union([b['g'] for b in B if b['part'] and zone.contains(b['rp'])])
+    # (and the slots between blocks the outline leaves out: on the landward side two light wells ran down to the street)
+    shut = PU.buffer(3.5, join_style='mitre').buffer(-3.5, join_style='mitre')
+    rest = unary_union([sis['g'], shut]).difference(PU.buffer(0.05)).buffer(-0.3, join_style='mitre').buffer(0.3, join_style='mitre')
+    for g in polys(rest):
+        if g.area < 4: continue
+        near = [q['lv'] for q, b in zip(SP, [b for b in B if b['part'] and zone.contains(b['rp'])]) if b['g'].distance(g) < 0.6]
+        SP.append({'lv': min(near) if near else 1, 'green': False, 'roof': 'atrium', 'dir': None, 'rl': None,
+                   'pts': [[round(x, 2), round(z, 2)] for x, z in orient(g.simplify(0.2), 1.0).exterior.coords][:-1]})
+        print('sis atrium', round(g.area), 'm2, levels', SP[-1]['lv'])
     LANDMARKS['SIS Building']['parts'] = SP
     print('sis parts', len(SP))
 for name, (la, lo) in VENUE_LL.items():

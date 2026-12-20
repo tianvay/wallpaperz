@@ -139,6 +139,19 @@ export function startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, 
       const st = L.k > 0.02 ? `Klappen offen · ${n ? n.vessel : ''}` : !L.ok ? 'Hebezeiten nur in der App' : n ? `${when} · ${n.vessel}` : 'keine Hebung angemeldet';
       return { ...sec, data: [['NÄCHSTE HEBUNG', st], ...(n && L.k <= 0.02 ? [['SCHIFF', `${n.kind} · ${dirs[n.dir] || ''}`]] : []), ['HEUTE', L.ok ? `${L.today} Hebung${L.today === 1 ? '' : 'en'} angemeldet` : '–'], ['QUELLE', 'towerbridge.org.uk · kurzfristig änderbar']] };
     }
+    if (sec.live === 'trafalgar') {
+      // the Oslo tree: from the first Thursday of December (switch-on 18:00) to 5 January; the fountains run most days
+      const lt = new Date(state.ms + state.offset), mo = lt.getUTCMonth() + 1, d = lt.getUTCDate(), h = lt.getUTCHours() + lt.getUTCMinutes() / 60;
+      const d1 = new Date(Date.UTC(lt.getUTCFullYear(), 11, 1)), thu = 1 + ((4 - d1.getUTCDay() + 7) % 7);
+      const tree = (mo === 12 && (d > thu || (d === thu && h >= 18))) || (mo === 1 && d <= 5) ? 'steht · Geschenk aus Oslo, seit 1947'
+        : mo === 12 ? `ab ${thu}. Dezember, 18 Uhr` : mo === 1 ? 'wieder ab Dezember' : `ab dem ersten Donnerstag im Dezember`;
+      return { ...sec, data: [['WEIHNACHTSBAUM', tree], ['BRUNNEN', h >= 23 || h < 7 ? 'nachts meist abgestellt*' : 'Fontänen bis 24 m möglich · LED-Licht'], ['VIERTER SOCKEL', 'nächstes Werk 2028: Andra Ursuța'], ['* SCHÄTZUNG', 'feste Zeiten nicht veröffentlicht']] };
+    }
+    if (sec.live === 'stmartin') {
+      const lt = new Date(state.ms + state.offset), wd = lt.getUTCDay(), h = lt.getUTCHours();
+      const st = wd === 0 && h === 9 ? 'läuten gerade' : wd === 0 && h < 9 ? 'heute 9–10 Uhr' : `Sonntag 9–10 Uhr`;
+      return { ...sec, data: [['GELÄUT', st], ['TENOR', '1.486 kg · in D'], ['UHR', 'vier Zifferblätter · Londoner Zeit']] };
+    }
     if (sec.live === 'eye') {
       const E = state.eye; if (!E) return sec;
       const st = E.closed ? 'heute geschlossen (Weihnachten)' : E.isOpen ? `dreht sich · bis ${hm(E.close)}` : E.hm < E.open ? `steht · öffnet ${hm(E.open)}` : 'steht · Feierabend';

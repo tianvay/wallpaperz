@@ -83,7 +83,7 @@ const ALL = [
     text: 'Horace Jones und John Wolfe Barry bauten sie 1886–1894: zwei gotische Türme auf Pfeilern im Fluss, oben verbunden durch die Fußgängerstege, seit 2014 mit Glasboden. Für Schiffe über 9 m heben sich die beiden Klappen – angemeldet mindestens 24 Stunden vorher.',
     data: [['SEITEN', 'Hängebrücken · je 82 m'], ['ANTRIEB', 'Hydraulik · bis 1976 mit Dampf'], ['FARBE', 'Blau-Weiß · 1977 rot-weiß-blau']] }] : []),
   { id: 'themse', name: 'DIE THEMSE', short: 'THEMSE', anchor: [PLACES.bridge.x, 3, PLACES.bridge.z - 260], dur: 18,
-    cam: { c: [PLACES.bridge.x, PLACES.bridge.z - 120], a: -Math.PI / 2 - 0.45, arc: 0.3, r: 560, h: 150, y: 0 }, live: 'themse',
+    cam: { c: [PLACES.bridge.x, PLACES.bridge.z - 120], a: -Math.PI / 2 - 0.45, arc: 0.25, r: 300, h: 2000, y: 0 }, live: 'themse',   // high above: the city plan round the river
     facts: { title: 'DIE THEMSE', sub: 'TIDENFLUSS // VON DEN COTSWOLDS ZUR NORDSEE', at: [PLACES.bridge.x, PLACES.bridge.z - 260], where: 'WESTMINSTER REACH', strip: 'tide',
       rows: [['LÄNGE', '≈ 346 km'], ['GEZEITEN', 'bis Teddington Lock · 88 km landeinwärts'], ['TIDENHUB', 'an der London Bridge bis ≈ 7 m'], ['THAMES BARRIER', 'seit 1982 · schützt vor Sturmfluten'], ['UFERMAUERN', 'Bazalgette, 1860er Jahre']] },
     text: 'Zweimal am Tag kommt die Flut aus der Nordsee die Themse herauf: In Westminster steigt und fällt das Wasser um mehrere Meter, im Modell live nach dem Pegel. Die Uferstraßen sind Joseph Bazalgettes Kanalisation nach dem „Großen Gestank“ von 1858; unter dem Fluss läuft seit 2025 der Thames Tideway Tunnel.',
@@ -98,7 +98,7 @@ const ALL = [
 ];
 // the tour: the tower closed, then once exploded (clockwork and bells), closed again; then out over Westminster and the City
 const ORDER = ['turm', 'ziffer', 'inschrift', 'uhrwerk', 'pendel', 'treppe', 'glocke', 'viertel', 'ayrton', 'dach', 'westminster', 'abbey', 'victoria', 'parlament',
-  'mi6', 'bruecke', 'themse', 'eye', 'fallow', 'kawan', 'stpauls', 'tate', 'globe', 'shard', 'ramsay', 'h22', 'bsk', 'academy', 'luckycat', 'rgrhigh', 'terrace',
+  'mi6', 'bruecke', 'themse', 'eye', 'trafalgar', 'natgallery', 'stmartin', 'fallow', 'kawan', 'stpauls', 'tate', 'globe', 'shard', 'ramsay', 'h22', 'bsk', 'academy', 'luckycat', 'rgrhigh', 'terrace',
   'leadenhall', 'gherkin', 'walkie', 'tower', 'towerbridge'];
 export const SECTIONS = ORDER.map((id) => ALL.find((x) => x.id === id)).filter(Boolean);
 
@@ -172,6 +172,25 @@ function bishopsgate() {
 function sights() {
   const S = SIGHTS, out = [];
   const one = (id, o) => { if (S[id]) out.push({ id, anchor: [S[id].at[0], o.ay, S[id].at[1]], dur: 16, ...o, facts: { at: S[id].at, ...o.facts } }); };
+  // Trafalgar Square (sources, read 20 Dec 2026: Wikipedia, Historic England list entries 1066235/1066236/1217661 via
+  // britishlistedbuildings.co.uk, london.gov.uk, nationalgallery.org.uk, Survey of London vol. 20, dove.cccbr.org.uk,
+  // Westminster City Council 3 Dec 2026)
+  one('trafalgar', { name: 'TRAFALGAR SQUARE', short: 'TRAFALGAR SQ', ay: 52, live: 'trafalgar', dur: 18, cam: { c: S.trafalgar && S.trafalgar.at, a: 1.15, arc: 0.45, r: 125, h: 45, y: 16 },
+    facts: { title: 'TRAFALGAR SQUARE', sub: "NELSON'S COLUMN // CHARLES BARRY · WILLIAM RAILTON", where: 'CITY OF WESTMINSTER', strip: 'day',
+      rows: [['ANGELEGT', '1840–1845 · Charles Barry'], ['NELSON', '51,6 m bis zum Hut · Statue 5,2 m'], ['LÖWEN', 'Landseer, 1867 · je ≈ 6 m lang'], ['BRUNNEN', 'Lutyens, 1939 · Jellicoe und Beatty'], ['FOURTH PLINTH', '„Lady in Blue“ · Tschabalala Self']] },
+    text: 'Der Platz erinnert an die Seeschlacht von Trafalgar 1805. Nelson blickt von seiner Granitsäule Whitehall hinunter zur Admiralität; die Reliefs am Sockel sind aus erbeuteten französischen Kanonen gegossen. Auf dem vierten Sockel wechseln zeitgenössische Werke – seit September 2026 Tschabalala Selfs blaue Bronzefrau.',
+    data: [] });
+  one('natgallery', { name: 'THE NATIONAL GALLERY', short: 'NATIONAL GALLERY', ay: 34, cam: { c: S.natgallery && S.natgallery.at, a: 1.35, arc: 0.3, r: 150, h: 38, y: 14 },
+    facts: { title: 'THE NATIONAL GALLERY', sub: 'GEMÄLDEGALERIE // WILLIAM WILKINS', where: 'TRAFALGAR SQUARE', strip: 'hours',
+      hours: { label: 'GEÖFFNET · EINTRITT FREI', days: [[10, 18], [10, 18], [10, 18], [10, 18], [10, 18], [10, 21], [10, 18]], closed: ['12-24', '12-25', '12-26', '01-01'], src: 'nationalgallery.org.uk' },
+      rows: [['ERBAUT', '1832–1838'], ['FRONT', '≈ 141 m · Portland-Stein'], ['PORTIKUS', '8 korinthische Säulen'], ['SAMMLUNG', '≈ 2.300 Gemälde · 13.–20. Jh.'], ['SAINSBURY WING', 'Venturi Scott Brown, 1991']] },
+    text: 'William Wilkins’ lange Front über dem Platz: ein Portikus mit acht korinthischen Säulen, dahinter die kleine Kuppel, an den Enden zwei Türmchen – Summerson verglich sie mit Uhr und Vasen auf einem Kaminsims. Der Eintritt ist frei, freitags bis 21 Uhr.',
+    data: [] });
+  one('stmartin', { name: 'ST MARTIN-IN-THE-FIELDS', short: 'ST MARTIN', ay: 62, live: 'stmartin', cam: { c: S.stmartin && S.stmartin.at, a: 2.7, arc: 0.35, r: 115, h: 40, y: 26 },
+    facts: { title: 'ST MARTIN-IN-THE-FIELDS', sub: 'PFARRKIRCHE // JAMES GIBBS', where: 'TRAFALGAR SQUARE', strip: 'day',
+      rows: [['ERBAUT', '1722–1726'], ['TURM', '59 m · über dem Kirchenboden'], ['PORTIKUS', '6 korinthische Säulen'], ['GLOCKEN', '12 + 1 · Whitechapel, 1988'], ['VORBILD', 'für Kirchen bis nach Amerika']] },
+    text: 'James Gibbs setzte den Turm hinter einen Tempelportikus mitten aufs Dach – eine Lösung, die in Neuengland hundertfach nachgebaut wurde. Im Giebel das Wappen Georgs I.; die Krypta ist heute Café, abends gibt es Konzerte bei Kerzenlicht.',
+    data: [] });
   one('stpauls', { name: "ST PAUL'S CATHEDRAL", short: "ST PAUL'S", ay: 100, cam: { c: S.stpauls && S.stpauls.at, a: Math.PI / 2 + 0.35, arc: 0.3, r: 270, h: 115, y: 60 },
     facts: { title: "ST PAUL'S CATHEDRAL", sub: 'KATHEDRALE // SIR CHRISTOPHER WREN', where: 'CITY OF LONDON', strip: 'day',
       rows: [['ERBAUT', '1675–1710'], ['HÖHE', '111 m bis zum Kreuz'], ['VORGÄNGER', "Old St Paul's · Brand 1666"], ['GALERIEN', 'Whispering 257 · Golden 528 Stufen'], ['HOCHZEIT', 'Charles und Diana, 1981']] },
@@ -183,7 +202,7 @@ function sights() {
       rows: [['FERTIG', '2012'], ['HÖHE', '310 m · höchstes Haus Großbritanniens'], ['ETAGEN', '95 · davon 72 nutzbar'], ['FASSADE', '≈ 11.000 Glasscheiben'], ['AUSSICHT', 'Etage 68–72 · ≈ 244 m']] },
     text: 'Renzo Pianos „vertikale Stadt“ über der London Bridge Station: Büros, Restaurants, ein Hotel und Wohnungen übereinander. Acht geneigte Glasflächen laufen nach oben zusammen, berühren sich aber nicht – die Spitze bleibt offen wie ein Splitter.',
     data: [] });
-  one('gherkin', { name: '30 ST MARY AXE', short: 'GHERKIN', ay: 150, cam: { c: S.gherkin && S.gherkin.at, a: Math.PI / 2 + 0.7, arc: 0.3, r: 330, h: 150, y: 95 },
+  one('gherkin', { name: '30 ST MARY AXE', short: 'GHERKIN', ay: 150, cam: { c: S.gherkin && S.gherkin.at, a: -1.1, arc: 0.3, r: 300, h: 175, y: 95 },
     facts: { title: '30 ST MARY AXE', sub: '„THE GHERKIN“ // FOSTER + PARTNERS', where: 'CITY OF LONDON', strip: 'day',
       rows: [['FERTIG', '2004'], ['HÖHE', '180 m · 41 Etagen'], ['TRAGWERK', 'Stahl-Diagrid an der Fassade'], ['GEBOGENES GLAS', 'nur die Linse ganz oben'], ['VORHER', 'die Baltic Exchange']] },
     text: 'Norman Fosters Turm steht, wo 1992 eine IRA-Bombe die Baltic Exchange zerstörte. Das Stahlgitter der Fassade trägt ihn; die dunklen Spiralen sind Lichtschächte, die Luft und Licht durch die Etagen führen. Ganz oben liegt unter der gläsernen Kuppel eine Bar.',

@@ -279,15 +279,20 @@ for (k, name), items in groups.items():
         if wet.length < 40: continue
         segs = [wet] if wet.geom_type == 'LineString' else [g for g in wet.geoms if g.geom_type == 'LineString']
         a = segs[0].coords[0]; b = segs[-1].coords[-1]
-        if best is None or wet.length > best[2]: best = (a, b, wet.length)
+        if best is None or wet.length > best[2]: best = (a, b, wet.length, ln)
     if best is None: continue
-    (ax, az), (bx, bz), L = best
+    (ax, az), (bx, bz), L, full = best
     # stretch the crossing 14 m onto each bank (the abutments) and keep a little width from all its ways
     dx, dz = bx - ax, bz - az; D = math.hypot(dx, dz) or 1; dx /= D; dz /= D
     ax, az, bx, bz = ax - dx * 14, az - dz * 14, bx + dx * 14, bz + dz * 14
     if bx < ax: ax, az, bx, bz = bx, bz, ax, az
     tram = any(t.get('railway') == 'tram' for t, _ in items) or any(t.get('railway') == 'tram' for t, l in bridge_ways if l.distance(LineString([(ax, az), (bx, bz)])) < 8)
-    bridge_out.append({'name': name or k, 'k': k, 'a': (ax, az), 'b': (bx, bz), 'tram': tram})
+    # how far the mapped bridge reaches beyond the crossing on each side (the Waldschlösschenbrücke runs on over the
+    # meadows): city.js carries the deck on to there
+    ux, uz = (bx - ax) / (math.hypot(bx - ax, bz - az) or 1), (bz - az) / (math.hypot(bx - ax, bz - az) or 1)
+    s = [(x - ax) * ux + (z - az) * uz for x, z in full.coords]
+    pre, post = max(0.0, -min(s)), max(0.0, max(s) - math.hypot(bx - ax, bz - az))
+    bridge_out.append({'name': name or k, 'k': k, 'a': (ax, az), 'b': (bx, bz), 'tram': tram, 'pre': pre if pre > 8 else 0, 'post': post if post > 8 else 0})
 # the two railway bridges by the Marienbrücke stand beside it: one crossing for them
 # (and the unnamed tram ways on a named bridge are that bridge: the named one wins)
 bridge_out = sorted(bridge_out, key=lambda b: (b['k'] in ('road', 'rail'), -math.hypot(b['b'][0] - b['a'][0], b['b'][1] - b['a'][1])))
@@ -337,7 +342,7 @@ def collect(elems):
 B = collect(DET)
 seen = set(); B = [b for b in B if not (b['id'] in seen or seen.add(b['id']))]
 # built by hand in city.js (their outlines, parts and all, leave the map): found by a point inside each
-HAND_LL = {'Frauenkirche': (51.05186, 13.74157), 'Yenidze': (51.05893, 13.72668)}
+HAND_LL = {'Frauenkirche': (51.05186, 13.74157), 'Yenidze': (51.05893, 13.72668), 'Kreuzkirche': (51.04875, 13.73888), 'Semperoper': (51.05448, 13.73522), 'Residenzschloss': (51.05308, 13.73700), 'Georgenbau': (51.05299, 13.73807), 'Albertinum': (51.05236, 13.74386), 'Hofkirche': (51.053486, 13.737333), 'Neues Rathaus': (51.047681, 13.740284)}
 # kept in the map, but outlined for the HUD and given to city.js for what it adds (the Rathausmann, the Kronentor's crown,
 # the Kunstakademie's glass dome, the Fürstenzug, the Semperoper's quadriga)
 SITE_ID = {'Semperoper': 242305584, 'Zwinger': 4283218, 'Residenzschloss': 5764, 'Hofkirche': 14879154, 'Kunstakademie': 5761,
@@ -355,7 +360,14 @@ for name, (la, lo) in HAND_LL.items():
     if b: HAND[b['id']] = name
     else: print('not found:', name)
 HAND.update(HAND_ID)
-HAND_ZONE = unary_union([b['g'].buffer(0.8) for b in B if b['id'] in HAND and not b['part']]) if HAND else Polygon()
+# whole precincts built by hand in city.js (the Zwinger: every gallery and pavilion inside its outer ring)
+ZONES = [Polygon([(-464.8, -71.9), (-452.9, -110.7), (-438.5, -120.0), (-448.1, -133.6), (-458.6, -149.7), (-466.2, -166.6), (-482.8, -187.4), (-493.2, -203.6), (-502.2, -219.5),
+                  (-513.8, -221.9), (-544.0, -228.8), (-565.4, -232.4), (-591.8, -224.3), (-621.0, -191.8), (-636.0, -150.0), (-604.4, -86.0), (-570.0, -34.0), (-530.3, -34.1),
+                  (-516.5, -27.7), (-495.6, -27.5), (-481.2, -36.9), (-472.1, -67.8)]).buffer(2.0),
+         # the Residenzschloss with its courts (the cushion roof over the Kleiner Hof is a part of its own) and the Albertinum
+         Polygon([(-339.8, -24.7), (-346.3, -29.3), (-340.4, -57.6), (-361.7, -59.9), (-360.4, -71.5), (-384.6, -70.2), (-383.9, -77.2), (-379.5, -76.9), (-374.9, -144.6), (-263.8, -131.9), (-283.7, -61.7), (-288.5, -14.1)]).buffer(1.0),
+         Polygon([(174.7, -80.1), (206.0, -47.4), (210.0, -51.1), (223.0, -37.1), (248.8, -0.7), (213.2, 42.6), (183.6, 11.0), (140.2, -35.0)]).buffer(1.0)]
+HAND_ZONE = unary_union([b['g'].buffer(0.8) for b in B if b['id'] in HAND and not b['part']] + ZONES)
 parts = [b for b in B if b['part']]
 tree = shapely.STRtree([b['rp'] for b in parts])
 print('buildings + parts', len(B), 'parts', len(parts))
@@ -515,6 +527,14 @@ for it in items:
     roof(city, g, yw, yt, shape, t, rcol, 11, wcol, wkind, mh)
     if mh > 0.5: flat(city, g, mh, wcol, 17, up=-1)
 print('overlaps cut', n_cut)
+# the check: no building from the map may still stand inside what city.js builds by hand
+REITER = Point(loc(13.741308, 51.058112)).buffer(4.5)
+AUDIT = [(HAND[b['id']], b['g']) for b in B if b['id'] in HAND and not b['part']] + [('reiter', REITER)]
+for name, zg in AUDIT:
+    for it in items:
+        if it['g'].is_empty: continue
+        a = it['g'].intersection(zg).area
+        if a > 2: print('AUDIT', name, it['b']['id'], it['b']['t'].get('name', ''), round(a), 'm2', 'h', round(it['yt']))
 print('city tris', city.count() // 3, 'drawn', n_drawn, 'skipped', n_skip)
 
 # ---------------------------------------------------------------------------------------------- trees
@@ -589,7 +609,7 @@ for name, m in (('ground', ground), ('walls', walls_m), ('city', city), ('river'
 open(os.path.join(OUT, 'data', 'dresden.bin'), 'wb').write(bytes(blob))
 def rb(b):
     (ax, az), (bx, bz) = b['a'], b['b']
-    return {'name': b['name'], 'k': b['k'], 'x': round(ax, 2), 'z': round(az, 2), 'ang': round(math.atan2(-(bz - az), bx - ax), 5), 'len': round(math.hypot(bx - ax, bz - az), 2), 'tram': b['tram']}
+    return {'name': b['name'], 'k': b['k'], 'x': round(ax, 2), 'z': round(az, 2), 'ang': round(math.atan2(-(bz - az), bx - ax), 5), 'len': round(math.hypot(bx - ax, bz - az), 2), 'tram': b['tram'], 'pre': round(b['pre'], 1), 'post': round(b['post'], 1)}
 # the river's middle line, from west to east, for the steamers (sampled across the water every 40 m)
 mid = []
 for x in range(-2560, 6560, 40):

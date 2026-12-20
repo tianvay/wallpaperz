@@ -184,7 +184,7 @@ function frame(tp, manual) {
   const local = (ms + off) / 1000, step = Math.floor(local / 2) * 2, secs = ((step % 60) + 60) % 60;
   const mins = (Math.floor(step / 60) % 60 + 60) % 60 + secs / 60, hrs = (Math.floor(step / 3600) % 12 + 12) % 12 + mins / 60;
   for (const d of DIALS) { d.min.rotation.z = -mins / 60 * Math.PI * 2; d.hour.rotation.z = -hrs / 12 * Math.PI * 2; }
-  parts.ziffer.userData.dialMat.emissiveIntensity = 1.5 * lights;
+  parts.ziffer.userData.dialMat.emissiveIntensity = 0.5 * lights;
   // pendulum: 4 s for a full swing, phase from the clock
   const ph = (ms % 4000) / 4000 * Math.PI * 2;
   MV.pend.rotation.z = 0.03 * Math.sin(ph);
@@ -285,6 +285,7 @@ function frame(tp, manual) {
     WEST.localToWorld(wantLook); WEST.localToWorld(wantPos);
     camera.position.copy(wantPos); camera.lookAt(wantLook);
   }
+  { const nr = Math.max(2, Math.min(120, (camera.position.y - 150) * 0.07)); if (Math.abs(camera.near - nr) > 0.5) { camera.near = nr; camera.updateProjectionMatrix(); } }   // high up (the river's plan view) a near plane of 2 m leaves the depth too coarse: bridge decks and roads flicker
   composer.render();
   hud(t, dt);
 }

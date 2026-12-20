@@ -53,3 +53,61 @@ seasons, Advent candles...) must read it **from the system clock every time it d
   transparent things are drawn (the kit's scene pass does that), or fog sheets lose to the ground's contours beneath them.
 - The browser pane pauses animation while it is hidden. For a quick check, use a temporary test page that drives
   `requestAnimationFrame` itself, and delete it afterwards.
+
+## City wallpapers (`wallpapers\cities\`): the quality standard
+
+The three.js cities (London, Dresden) are built from OpenStreetMap by `tools\osm\<city>.py` and dressed in `city.js`.
+The Dresden Kreuzkirche is the reference the user called "absolut wunderschön": every new city and every new sight
+starts at that level, never with generic map blocks.
+
+### Every sight the tour highlights
+1. **Research first**, in a subagent, before writing code:
+   - OSM outline and every `building:part` (Overpass, out geom), converted into the city's frame.
+   - Published heights, plans and sections (Wikipedia de/en, official site, heritage texts, old building surveys).
+   - Commons photos from several sides; stage heights cross-checked against the photos.
+   - Ask for numbers per stage and part, with a source per number, and say which are photo estimates.
+   - Also ask where the sculptures, clocks and lights really are. The Semperoper quadriga stands on the Exedra, not on
+     some roof edge.
+2. **Take it out of the map** (`HAND_LL` in the converter) and **build it by hand** in `city.js`:
+   - Extrusions of the real plan, lathes for domes, helms and onions, boxes and cylinders for orders.
+   - Pilasters, columns, cornices with their copper weathering, balustrades, dormers, portals with steps,
+     inscriptions drawn on canvas.
+   - Never put a shape on top of map geometry and never guess a placement when it can be looked up.
+3. **Materials with structure, never flat colours:**
+   - Stone: `sandMat(dark)` (ashlar with patina patches; dark 0.3–0.45 reads well).
+   - Copper: verdigris with the `copper` pattern. Gilt: `M.gold`.
+   - Glass towers: `towerGlass({ mull, floor, fin, hfin })` with mullions, spandrels and office floors lit at night.
+   - Stained glass, lead and slate patterns as needed.
+   - Where a surface needs a real texture (sgraffito, mosaics, a painted ceiling, a dial), make it: draw it on a
+     canvas, or generate it (ChatGPT or the local FLUX.3 klein, see above) and recolour it to the palette.
+   - **Textures: always use the local image generator.** Facades, panels, curtain walls, roofs and materials of
+     sights are generated with FLUX.3 klein (`/api/generate`, `"model": "flux3"`, 1024×1024, orthographic, evenly lit,
+     seamless prompt; a few seeds, pick one) and saved under the city's `tex/`, not left to shader patterns alone.
+     The user asked for this explicitly; it is no fallback here, unlike for the wallpaper pictures.
+4. **Night matters as much as day:** windows lit (warm, not every one), floodlit stone (`STONES`), glowing domes kept
+   subtle (no blobs), lamps.
+5. **Live details** from the system clock (`Date.now()` on every frame):
+   - Clock hands in the city's time zone.
+   - Bells and chimes.
+   - Opening hours (e.g. London Eye turning only while open), seasonal things (Christmas markets, steamers).
+6. **Camera:** the section's flight must show the whole sight clearly. Check every one: the Gherkin was once hidden
+   behind other buildings.
+7. **Check before showing:**
+   - Close up, from at least two sides, by day and at night (`?grab&pin&focus=N&t=...`, `__cam` / `?cam=`).
+   - Look for floating parts, missing roofs, open walls (wrong wall winding), z-fighting and generic map blocks
+     left over at the sight.
+
+### The city as a whole
+- **Rivers:**
+  - A section with the city plan seen from about 2 km above the river.
+  - A live river level (Pegel for the Elbe, tide gauge for the Thames: level, rising or falling, next high or low water)
+    with a curve in the HUD.
+  - Bridges built by hand on their mapped lines, approaches included (bridges that run on over meadows).
+  - Water reflections damped when seen from above, so banks and bridges do not shimmer.
+- **Audit the converter output:**
+  - No map block may overlap a hand-built sight.
+  - No slivers (`AUDIT` prints in the converters).
+  - Courtyard roofs and atria closed.
+- **The HUD shows real, live data** where it exists: weather, sun and moon, the river level, opening hours, market
+  seasons, the next chime.
+- **Depth range:** the near plane grows with the camera's height (high views flicker otherwise).

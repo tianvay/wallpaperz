@@ -71,6 +71,7 @@ function frame(tp, manual) {
   if (cq) { camera.position.set(cq[0], cq[1], cq[2]); look.set(cq[3], cq[4], cq[5]); }
   else { camera.position.copy(cp.p); look.copy(cp.l); }
   camera.lookAt(look);
+  { const nr = Math.max(2, Math.min(120, (camera.position.y - 150) * 0.07)); if (Math.abs(camera.near - nr) > 0.5) { camera.near = nr; camera.updateProjectionMatrix(); } }   // high up (the river's plan view) a near plane of 2 m leaves the depth too coarse: bridge decks and roads flicker
   const span = Math.min(700, Math.max(160, camera.position.distanceTo(look) * 0.8));
   for (const L of [sunL, moonL]) {
     const dir = L === sunL ? sunDir : L.position.clone().normalize();

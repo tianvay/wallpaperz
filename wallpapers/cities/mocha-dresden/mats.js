@@ -80,6 +80,14 @@ const PAT = {
     vec2 cell = floor(vec2(u.x / 1.35, vBP.y / 3.75));
     WEM = wall * (1.0 - fr) * step(0.62, fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5)) * step(0.12, sy) * 0.75;
     RF = mix(0.25, 1.6, fr); }`,
+  // a dome of coloured glass (the Yenidze): leaded ribs and rings, each pane its own tint, lit from inside at night
+  stained: `{ float ang = atan(vBP.z, vBP.x) / 6.2831853 * 32.0, ring = vBP.y / 1.1;
+    vec2 fw = vec2(fwidth(ang), fwidth(ring)); float aa = 1.0 - smoothstep(0.25, 0.6, max(fw.x, fw.y));
+    float rib = max(1.0 - smoothstep(0.0, 0.07 + fw.x, min(fract(ang), 1.0 - fract(ang))), 1.0 - smoothstep(0.0, 0.08 + fw.y, min(fract(ring), 1.0 - fract(ring)))) * aa;
+    vec2 cl = floor(vec2(ang, ring)); float h = fract(sin(dot(cl, vec2(12.9898, 78.233))) * 43758.5);
+    vec3 tint = h < 0.4 ? vec3(0.55, 0.72, 1.0) : h < 0.65 ? vec3(0.55, 0.95, 0.85) : h < 0.88 ? vec3(1.0, 0.85, 0.55) : vec3(1.0, 0.62, 0.6);
+    diffuseColor.rgb = mix(diffuseColor.rgb * tint, col2, rib);
+    WEM = (1.0 - rib) * (0.75 + 0.5 * h); EMT = tint; RF = mix(0.3, 1.0, rib); }`,
   thatch: `{ float g = vn(vec3(vBP.x * 9.0, vBP.y * 1.2, vBP.z * 9.0)), m = fb(vBP * 0.8);
     diffuseColor.rgb *= (0.75 + 0.35 * g) * (0.85 + 0.25 * m); RF = 1.0; }`,
 };
@@ -95,7 +103,7 @@ export function boxMat({ map = null, tile = [4, 4], color = 0xffffff, rough = 0.
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBP; varying vec3 vBN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBP = position; vBN = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vBP; varying vec3 vBN; uniform vec2 tile; uniform float glow; uniform vec3 col2; float RF = 1.0, WEM = 1.0; ${GLSL_NOISE}
+      varying vec3 vBP; varying vec3 vBN; uniform vec2 tile; uniform float glow; uniform vec3 col2; float RF = 1.0, WEM = 1.0; vec3 EMT = vec3(1.0); ${GLSL_NOISE}
       vec2 boxUV(){ vec3 a = abs(vBN);
         if (a.y > max(a.x, a.z) * 1.4) return vBP.xz / tile;
         return (a.x > a.z ? vec2(-vBP.z * sign(vBN.x), vBP.y) : vec2(vBP.x * sign(vBN.z), vBP.y)) / tile; }`)
@@ -118,7 +126,7 @@ export function boxMat({ map = null, tile = [4, 4], color = 0xffffff, rough = 0.
           float det = dot(sX, R1); vec3 nb = abs(det) * normal - sign(det) * (dH.x * R1 + dH.y * R2);
           if (abs(det) > 1e-10 && dot(nb, nb) > 1e-20) normal = normalize(nb); }   // degenerate derivatives (edge pixels) would give NaN
         #endif`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= WEM;\n totalEmissiveRadiance += diffuseColor.rgb * glow * (0.75 + 0.25 * vn(vBP * 0.08));');   // floodlit at night
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= WEM * EMT;\n totalEmissiveRadiance += diffuseColor.rgb * glow * (0.75 + 0.25 * vn(vBP * 0.08));');   // floodlit at night
   };
   m.customProgramCacheKey = () => 'box' + (map ? 1 : 0) + bump + (pat || '');
   return m;

@@ -71,6 +71,15 @@ const PAT = {
     diffuseColor.rgb = mix(diffuseColor.rgb, col2, win);
     float on = step(0.5, fract(sin(dot(cell + floor(vBP.xz * 0.05), vec2(12.9898, 78.233))) * 43758.5));
     WEM = win * on; RF = mix(1.0, 0.15, win); }`,
+  // generated facade textures (tex/mi6_*.jpg): the windows are read from the picture itself (teal pixels), so they light at night
+  texwin: `{ float wall = step(abs(vBN.y), 0.5); vec2 c = floor(boxUV() * vec2(4.0, 4.0));
+    float win = wall * smoothstep(0.03, 0.1, (tx.g - tx.r)), on = step(0.55, fract(sin(dot(c + floor(vBP.xz * 0.02), vec2(12.9898, 78.233))) * 43758.5));
+    diffuseColor.rgb = mix(diffuse * (0.85 + 0.1 * vn(vBP * 0.4)), diffuseColor.rgb, wall);   // roofs: plain stone, no windows
+    WEM = win * on; RF = mix(1.0, 0.2, win); }`,
+  texglass: `{ float fr = smoothstep(0.45, 0.6, dot(tx.rgb, vec3(0.33))), wall = step(abs(vBN.y), 0.5); RF = mix(0.25, 1.4, fr);
+    vec2 q = boxUV() * vec2(14.0, 3.0), c = floor(q); float sy = fract(q.y);
+    float on = step(0.86, fract(sin(dot(c + floor(vBP.xz * 0.02), vec2(12.9898, 78.233))) * 43758.5));
+    WEM = wall * (1.0 - fr) * on * smoothstep(0.08, 0.2, sy) * (1.0 - smoothstep(0.7, 0.85, sy)) * 0.35; }`,   // a few office bays lit behind the green glass
   // its green curtain walls: dark mullions every 1.35 m, a fin every second one, a transom and the slab edge per storey
   curtain: `{ vec2 u = boxUV() * tile; vec2 fw = fwidth(u); float aa = 1.0 - smoothstep(0.05, 0.25, max(fw.x, fw.y)), wall = step(abs(vBN.y), 0.85);
     float bx = fract(u.x / 1.35), mul = (1.0 - smoothstep(0.0, 0.04 + fw.x / 1.35, min(bx, 1.0 - bx))) * aa;
@@ -82,6 +91,14 @@ const PAT = {
     vec2 cell = floor(vec2(u.x / 1.35, vBP.y / 3.75));
     WEM = wall * (1.0 - fr) * step(0.62, fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5)) * step(0.12, sy) * 0.75;
     RF = mix(0.25, 1.6, fr); }`,
+  // a dome of coloured glass (the Yenidze): leaded ribs and rings, each pane its own tint, lit from inside at night
+  stained: `{ float ang = atan(vBP.z, vBP.x) / 6.2831853 * 32.0, ring = vBP.y / 1.1;
+    vec2 fw = vec2(fwidth(ang), fwidth(ring)); float aa = 1.0 - smoothstep(0.25, 0.6, max(fw.x, fw.y));
+    float rib = max(1.0 - smoothstep(0.0, 0.07 + fw.x, min(fract(ang), 1.0 - fract(ang))), 1.0 - smoothstep(0.0, 0.08 + fw.y, min(fract(ring), 1.0 - fract(ring)))) * aa;
+    vec2 cl = floor(vec2(ang, ring)); float h = fract(sin(dot(cl, vec2(12.9898, 78.233))) * 43758.5);
+    vec3 tint = h < 0.4 ? vec3(0.55, 0.72, 1.0) : h < 0.65 ? vec3(0.55, 0.95, 0.85) : h < 0.88 ? vec3(1.0, 0.85, 0.55) : vec3(1.0, 0.62, 0.6);
+    diffuseColor.rgb = mix(diffuseColor.rgb * tint, col2, rib);
+    WEM = (1.0 - rib) * (0.75 + 0.5 * h); EMT = tint; RF = mix(0.3, 1.0, rib); }`,
   thatch: `{ float g = vn(vec3(vBP.x * 9.0, vBP.y * 1.2, vBP.z * 9.0)), m = fb(vBP * 0.8);
     diffuseColor.rgb *= (0.75 + 0.35 * g) * (0.85 + 0.25 * m); RF = 1.0; }`,
 };
@@ -97,7 +114,7 @@ export function boxMat({ map = null, tile = [4, 4], color = 0xffffff, rough = 0.
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBP; varying vec3 vBN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBP = position; vBN = normal;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vBP; varying vec3 vBN; uniform vec2 tile; uniform float glow; uniform vec3 col2; float RF = 1.0, WEM = 1.0; ${GLSL_NOISE}
+      varying vec3 vBP; varying vec3 vBN; uniform vec2 tile; uniform float glow; uniform vec3 col2; float RF = 1.0, WEM = 1.0; vec3 EMT = vec3(1.0); ${GLSL_NOISE}
       vec2 boxUV(){ vec3 a = abs(vBN);
         if (a.y > max(a.x, a.z) * 1.4) return vBP.xz / tile;
         return (a.x > a.z ? vec2(-vBP.z * sign(vBN.x), vBP.y) : vec2(vBP.x * sign(vBN.z), vBP.y)) / tile; }`)
@@ -120,7 +137,7 @@ export function boxMat({ map = null, tile = [4, 4], color = 0xffffff, rough = 0.
           float det = dot(sX, R1); vec3 nb = abs(det) * normal - sign(det) * (dH.x * R1 + dH.y * R2);
           if (abs(det) > 1e-10 && dot(nb, nb) > 1e-20) normal = normalize(nb); }   // degenerate derivatives (edge pixels) would give NaN
         #endif`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= WEM;\n totalEmissiveRadiance += diffuseColor.rgb * glow * (0.75 + 0.25 * vn(vBP * 0.08));');   // floodlit at night
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= WEM * EMT;\n totalEmissiveRadiance += diffuseColor.rgb * glow * (0.75 + 0.25 * vn(vBP * 0.08));');   // floodlit at night
   };
   m.customProgramCacheKey = () => 'box' + (map ? 1 : 0) + bump + (pat || '');
   return m;
@@ -367,7 +384,7 @@ export function buildTower() {
   }
   {
     const g = mk('ziffer'), dmap = dialCanvas(false), lmap = dialCanvas(true);
-    const dialMat = softMaps(new THREE.MeshStandardMaterial({ map: dmap, emissiveMap: lmap, emissive: mix(P.yellow, P.text, 0.55), emissiveIntensity: 0, roughness: 0.35, metalness: 0.1 }), 0.8);
+    const dialMat = softMaps(new THREE.MeshStandardMaterial({ map: dmap, emissiveMap: lmap, emissive: mix(P.yellow, P.peach, 0.25), emissiveIntensity: 0, roughness: 0.35, metalness: 0.1 }), 0.8);
     const frameMat = softMaps(new THREE.MeshStandardMaterial({ map: TX.frame, roughness: 0.55, metalness: 0.4, color: mix(P.yellow, P.text, 0.4) }), 1.3);
     const insMat = softMaps(new THREE.MeshStandardMaterial({ map: inscriptionTexture(), roughness: 0.5, metalness: 0.3 }), 0.6);
     const handMat = new THREE.MeshStandardMaterial({ color: mix(P.crust, P.blue, 0.35), metalness: 0.5, roughness: 0.4 });

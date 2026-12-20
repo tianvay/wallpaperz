@@ -391,6 +391,7 @@ export function updateSky(t, dt, ms, state) {
   const wd = (W.dir + 180) * rad; skyU.wind.value.set(Math.sin(wd), -Math.cos(wd)).multiplyScalar(0.5 + W.wind / 20);
   scene.fog.color.copy(cur.hor);
   scene.fog.density = cur.fogD * (W.kind === 'fog' ? 9 : 1) * (1 + 2 * Math.max(0, 1 - W.vis / 10)) * (W.kind === 'rain' || W.kind === 'snow' ? 1.8 : 1);
+  scene.fog.density *= 1 - 0.85 * Math.min(1, Math.max(0, (camera.position.y - 250) / 750));   // high above the city (the river's plan view) the haze thins
   sunL.position.copy(sunDir).multiplyScalar(400); sunL.color.copy(cur.light); sunL.intensity = cur.lightI * smooth(-0.01, 0.06, e) * dim;
   sunL.shadow.radius = 2 + 10 * overcast;
   const moonUp = smooth(-0.02, 0.1, moonDir.y), night = smooth(0.02, -0.15, e);

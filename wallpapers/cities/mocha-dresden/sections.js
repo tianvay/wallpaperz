@@ -35,7 +35,7 @@ one('fuerstenzug', { name: 'FÜRSTENZUG', short: 'FÜRSTENZUG', ay: 8, dur: 16, 
     rows: [['LÄNGE', '102 m'], ['FLIESEN', '≈ 23.000 · Meissen, 1904–1907'], ['ENTWURF', 'Wilhelm Walther, 1872–1876'], ['HERRSCHER', '35 Wettiner · 1127 bis 1904'], ['1945', 'nahezu unbeschadet']] },
   text: 'Das größte Porzellanbild der Welt: 35 Markgrafen, Herzöge, Kurfürsten und Könige aus dem Haus Wettin reiten über die Wand des Langen Gangs, dazu Gelehrte, Künstler, Handwerker und Kinder. Walthers Sgraffito verwitterte schnell und wurde deshalb auf Porzellanfliesen übertragen.',
   data: [] });
-one('schloss', { name: 'RESIDENZSCHLOSS', short: 'SCHLOSS', ay: 95, prismH: 28, dur: 18, cam: { a: 0.25, arc: 0.35, r: 260, h: 95, y: 50 },
+one('schloss', { name: 'RESIDENZSCHLOSS', short: 'SCHLOSS', ay: 95, prismH: 28, dur: 18, cam: { a: 0.7, arc: 0.45, r: 230, h: 105, y: 35 },
   facts: { title: 'RESIDENZSCHLOSS', sub: 'HAUSMANNSTURM // GRÜNES GEWÖLBE', where: 'TASCHENBERG', strip: 'hours',
     hours: { label: 'MUSEEN', days: [[10, 18], null, [10, 18], [10, 18], [10, 18], [10, 18], [10, 18]], closed: ['12-24'], src: 'skd.museum · dienstags Ruhetag' },
     rows: [['SITZ', 'Wettiner von 1485 bis 1918'], ['HAUSMANNSTURM', '100,27 m · ältester Teil um 1400'], ['MUSEEN', 'Grünes Gewölbe · Rüstkammer'], ['WIEDERAUFBAU', 'seit 1986'], ['KUPPELDACH', 'Kleiner Schlosshof, 2008']] },
@@ -43,15 +43,15 @@ one('schloss', { name: 'RESIDENZSCHLOSS', short: 'SCHLOSS', ay: 95, prismH: 28, 
   data: [['EINBRUCH', '25. November 2019 · Grünes Gewölbe'], ['WIEDER DA', 'die meisten Stücke seit 2022']] });
 one('hofkirche', { name: 'KATHOLISCHE HOFKIRCHE', short: 'HOFKIRCHE', ay: 80, prismH: 30, dur: 16, cam: { a: -Math.PI / 2 + 0.2, arc: 0.35, r: 230, h: 60, y: 40 },
   facts: { title: 'KATHEDRALE SS. TRINITATIS', sub: 'HOFKIRCHE // GAETANO CHIAVERI', where: 'SCHLOSSPLATZ', strip: 'day',
-    rows: [['BAUZEIT', '1739 – 1755'], ['TURM', '83 m'], ['FIGUREN', '78 Heilige auf den Balustraden'], ['ORGEL', 'Gottfried Silbermanns letzte'], ['GRUFT', 'Wettiner · Herz Augusts des Starken']] },
+    rows: [['BAUZEIT', '1739 – 1755'], ['TURM', '86 m · bis zum Kreuz'], ['FIGUREN', '78 Heilige · je 3–3,5 m'], ['ORGEL', 'Gottfried Silbermanns letzte'], ['GRUFT', 'Wettiner · Herz Augusts des Starken']] },
   text: 'Der katholisch gewordene Kurfürst baute seine Hofkirche im protestantischen Dresden – über einen Gang ist sie mit dem Schloss verbunden. Die Heiligen auf den Balustraden schuf Lorenzo Mattielli. Seit 1980 ist sie Kathedrale des Bistums Dresden-Meißen.',
   data: [] });
-one('semperoper', { name: 'SEMPEROPER', short: 'SEMPEROPER', ay: 45, prismH: 30, dur: 18, live: 'semper', cam: { a: 0.3, arc: 0.35, r: 230, h: 55, y: 20 },
+one('semperoper', { name: 'SEMPEROPER', short: 'SEMPEROPER', ay: 45, prismH: 30, dur: 18, live: 'semper', cam: { a: 0.95, arc: 0.4, r: 140, h: 42, y: 18 },
   facts: { title: 'SEMPEROPER', sub: 'GOTTFRIED SEMPER // STAATSOPER DRESDEN', where: 'THEATERPLATZ', strip: 'shows',
     rows: [['ERSTER BAU', '1841 · abgebrannt 1869'], ['ZWEITER BAU', '1871 – 1878'], ['WIEDERERÖFFNET', '13. Februar 1985'], ['PLÄTZE', '≈ 1.300'], ['ORCHESTER', 'Sächsische Staatskapelle']] },
   text: 'Gottfried Semper baute das Opernhaus zweimal; den zweiten Bau führte sein Sohn Manfred aus. Über dem Portal lenkt Dionysos mit Ariadne ein Pantherviergespann. Hier wurden Wagners „Holländer“ und „Tannhäuser“ und neun Opern von Richard Strauss uraufgeführt.',
   data: [] });
-one('zwinger', { name: 'ZWINGER', short: 'ZWINGER', ay: 30, prismH: 18, dur: 18, cam: { a: Math.PI / 2 + 0.6, arc: 0.3, r: 300, h: 140, y: 5 },
+one('zwinger', { name: 'ZWINGER', short: 'ZWINGER', ay: 30, prismH: 18, dur: 18, cam: { a: Math.PI / 2 + 0.6, arc: 0.3, r: 250, h: 120, y: 8 },
   facts: { title: 'ZWINGER', sub: 'PÖPPELMANN · PERMOSER // BAROCK', where: 'OSTRA-ALLEE', strip: 'hours',
     hours: { label: 'MUSEEN', days: [[10, 18], null, [10, 18], [10, 18], [10, 18], [10, 18], [10, 18]], closed: ['12-24'], src: 'skd.museum · dienstags Ruhetag' },
     rows: [['BAUZEIT', '1710 – 1728'], ['ARCHITEKT', 'Matthäus Daniel Pöppelmann'], ['FIGUREN', 'Balthasar Permoser'], ['KRONENTOR', 'mit der polnischen Krone'], ['GALERIE', 'Alte Meister · Sixtinische Madonna']] },
@@ -83,7 +83,7 @@ one('yenidze', { name: 'YENIDZE', short: 'YENIDZE', ay: 50, prismH: 24, dur: 16,
     rows: [['BAUZEIT', '1908 – 1909'], ['BAUHERR', 'Hugo Zietz · Zigarettenfabrik'], ['KUPPEL', 'Buntglas · 20 m hoch'], ['MINARETT', 'der Fabrikschornstein'], ['HEUTE', 'Büros · Lesungen in der Kuppel']] },
   text: 'Fabrikbauten mit Schornsteinen waren in der Altstadt nicht erlaubt – also tarnte Hugo Zietz seine Zigarettenfabrik als Moschee und den Schornstein als Minarett. Der Name stammt von der Tabakregion Yenidze im damaligen Osmanischen Reich. Nachts leuchtet die bunte Glaskuppel.',
   data: [] });
-one('kreuzkirche', { name: 'KREUZKIRCHE', short: 'KREUZKIRCHE', ay: 80, prismH: 22, dur: 16, cam: { a: -0.4, arc: 0.35, r: 220, h: 70, y: 40 },
+one('kreuzkirche', { name: 'KREUZKIRCHE', short: 'KREUZKIRCHE', ay: 80, prismH: 22, dur: 16, cam: { a: -0.4, arc: 0.35, r: 150, h: 58, y: 44 },
   facts: { title: 'KREUZKIRCHE', sub: 'KREUZCHOR // ALTMARKT', where: 'AN DER KREUZKIRCHE', strip: 'day',
     rows: [['KIRCHE', 'Neubau ab 1764 · Weihe 1792'], ['TURM', '92 m'], ['KREUZCHOR', 'seit über 800 Jahren'], ['1945', 'ausgebrannt'], ['INNEN', 'Rauputz seit 1955']] },
   text: 'Die evangelische Hauptkirche der Stadt, Heimat des Dresdner Kreuzchors. Im Siebenjährigen Krieg von preußischen Kanonen zerstört und neu gebaut, 1945 ausgebrannt; innen ließ man den rauen Putz der Notzeit bewusst stehen.',
@@ -93,9 +93,9 @@ one('striezel', { name: 'STRIEZELMARKT', short: 'STRIEZELMARKT', ay: 18, dur: 16
     rows: [['ERSTMALS', '1434'], ['PYRAMIDE', 'Erzgebirgische Stufenpyramide · 14,62 m'], ['STOLLENFEST', 'Samstag vor dem 2. Advent'], ['BUDEN', '≈ 230'], ['NAME', 'vom „Striezel“, dem Stollen']] },
   text: 'Einer der ältesten Weihnachtsmärkte Deutschlands. Mitten darin dreht sich die erzgebirgische Stufenpyramide; zum Stollenfest wird ein riesiger Christstollen durch die Altstadt gefahren und angeschnitten. Außerhalb der Adventszeit ist der Altmarkt ein offener Platz.',
   data: [] });
-one('rathaus', { name: 'NEUES RATHAUS', short: 'RATHAUS', ay: 85, dur: 16, cam: { a: Math.PI / 2 - 0.5, arc: 0.35, r: 260, h: 90, y: 50 },
+one('rathaus', { name: 'NEUES RATHAUS', short: 'RATHAUS', ay: 85, dur: 16, cam: { a: Math.PI / 2 - 0.5, arc: 0.35, r: 290, h: 70, y: 78 },
   facts: { title: 'NEUES RATHAUS', sub: 'RATHAUSTURM // RATHAUSMANN', where: 'DR.-KÜLZ-RING', strip: 'day',
-    rows: [['BAUZEIT', '1905 – 1910'], ['ARCHITEKTEN', 'Karl Roth · Edmund Bräter'], ['TURM', '≈ 100 m mit Figur'], ['RATHAUSMANN', '4,9 m · Richard Guhr'], ['AUSSICHT', 'Plattform in 68 m']] },
+    rows: [['BAUZEIT', '1905 – 1910'], ['ARCHITEKTEN', 'Karl Roth · Edmund Bräter'], ['TURM', '100,3 m mit Figur'], ['RATHAUSMANN', '5,05 m · Richard Guhr, 1908'], ['AUSSICHT', 'Rundgang in 68 m · 16 Tugenden']] },
   text: 'Auf dem Turm steht der vergoldete Rathausmann und streckt seine Hand segnend über die Stadt. Nach 1945 stand er auf dem ausgebrannten Turm über der Trümmerwüste – ein berühmtes Foto von Richard Peter. Vom Turm aus geht der Blick über die ganze Altstadt.',
   data: [] });
 one('waldschloesschen', { bridge: 'waldschloesschen', name: 'WALDSCHLÖSSCHENBRÜCKE', short: 'WALDSCHLÖSSCHEN', ay: 10, dur: 16, cam: { a: Math.PI + 0.5, arc: 0.3, r: 460, h: 130, y: 0 },
@@ -109,7 +109,7 @@ one('blaueswunder', { bridge: 'blaueswunder', name: 'BLAUES WUNDER', short: 'BLA
   text: 'Die Hängebrücke von Claus Köpcke und Hans Manfred Krüger spannt sich ohne Pfeiler im Fluss über die Elbe – das galt 1893 als technisches Wunder. Im Mai 1945 sollte sie gesprengt werden; zwei Dresdner durchtrennten die Zündleitungen. Ob sie wirklich von Anfang an blau war, ist bis heute umstritten.',
   data: [['OBERHALB', 'Standseilbahn und Schwebebahn'], ['DAMPFER', 'Anlegestelle Blasewitz']] });
 // the Elbe last: the gauge, and the steamers at their landing stages below the terrace
-one('frauenkirche', { name: 'DIE ELBE', short: 'ELBE', ay: 2, dur: 18, live: 'elbe', cam: { c: [60, -240], a: Math.PI + 0.35, arc: 0.3, r: 420, h: 30, y: -2 },
+one('frauenkirche', { name: 'DIE ELBE', short: 'ELBE', ay: 2, dur: 18, live: 'elbe', cam: { c: [60, -240], a: Math.PI + 0.35, arc: 0.25, r: 300, h: 2000, y: 0 },   // high above: the city plan round the river
   facts: { title: 'DIE ELBE', sub: 'PEGEL DRESDEN // ELBE-KM 55,6', where: 'AUGUSTUSBRÜCKE', strip: 'pegel',
     rows: [['MITTEL', '156 cm (2011–2020)'], ['REKORD', '940 cm · 17. August 2002'], ['NIEDRIGSTER', '21 cm · 1947 und 1952'], ['PEGELNULL', '102,70 m ü. NHN'], ['DAMPFER', 'älteste Raddampferflotte der Welt']] },
   text: 'Die Elbe fließt in einem weiten Bogen durch die Stadt; die Wiesen an ihren Ufern sind Überschwemmungsgebiet und wurden nie bebaut. Der Wasserspiegel hier im Modell folgt dem Pegel an der Augustusbrücke, live alle 15 Minuten. Von April bis Oktober fahren die Raddampfer der Sächsischen Dampfschiffahrt.',
