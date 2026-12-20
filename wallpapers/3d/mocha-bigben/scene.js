@@ -5,7 +5,7 @@
 // URL options: ?t=ISO ?speed=n ?focus=n ?wx=… ?cam=x,y,z,lx,ly,lz ?fx=0 ?hd=1 ?grab ?ayrton=1|0
 import { THREE, A, Q, num, now, rad, P, mix, smooth, scene, camera, composer, renderer, cur, sunDir, updateSky, WX } from './base.js';
 import { buildTower, M, DIAL_Y, BELL_Y, FACES, onFace } from './tower.js';
-import { WEST, updateCity, RIVER } from './city.js';
+import { WEST, updateCity, RIVER, TB } from './city.js';
 import { SECTIONS } from './sections.js';
 import { startHud } from './hud.js';
 
@@ -89,15 +89,70 @@ let ringI = 0;
 function ring(t, big) { const r = rings[ringI++ % rings.length]; r.born = t; r.big = big; r.m.material.color.copy(big ? P.peach : P.lav); r.m.visible = true; }
 
 // ---------------------------------------------------------------------------------------------- state for the HUD
-export const FOCUS = 10;
+export const FOCUS = 7;   // seconds per tower section (the places out in London have their own, longer)
 const F0 = num('focus', 0), CAM = Q.has('cam') ? Q.get('cam').split(',').map(Number) : null;
 export const state = { section: SECTIONS[0], index: 0, ft: 0, explode: 0, ms: 0, t: 0, sun: null, moon: null, weather: null, chime: null, lastEv: null, nextEv: null,
   hourMoment: 0, ayrton: AYR, lit: false, offset: 0 };
 const BELLS = parts.glocken.userData.bells, MV = parts.uhrwerk.userData, DIALS = parts.ziffer.userData.dials;
 const tmpV = new THREE.Vector3(), camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), wantPos = new THREE.Vector3(), wantLook = new THREE.Vector3();
-let camCx = 0, camCz = 0, camA = 0.6, camH = 50, camInit = false;
-const SEC_START = SECTIONS.slice(0, F0 % SECTIONS.length).reduce((a, x) => a + (x.dur || FOCUS), 0), SEC_TOTAL = SECTIONS.reduce((a, x) => a + (x.dur || FOCUS), 0);
-let ex = 0, hourK = 0, lastT = null, lastMs = null, camR = 170, camY = 48, lookY = 50, goAngle = 0, chimeAngle = 0, strikeAngle = 0;
+let ex = 0, hourK = 0, lastT = null, lastMs = null, goAngle = 0, chimeAngle = 0, strikeAngle = 0;
+
+// ---------------------------------------------------------------------------------------------- the tour and the camera's path
+// The sections follow one another in a fixed loop, and the camera follows one fixed path through it: in each section it
+// stands on its own arc (cam: centre c, bearing a ± arc, distance r, height h, looking at height y; the tower sections
+// circle on round the tower), and at the start of each section it flies from the last view to the new one on a curve
+// that rises over the roofs on the long legs. Everything is a function of the time in the loop, so the path is the same
+// every round. The tower opens once, for the clockwork and the bells, and stays closed for the rest of the round.
+const DUR = SECTIONS.map((x) => x.dur || FOCUS), START = DUR.map((_, k) => DUR.slice(0, k).reduce((a, x) => a + x, 0));
+const TOUR = START[START.length - 1] + DUR[DUR.length - 1], SEC_START = START[F0 % SECTIONS.length];
+const EXI = SECTIONS.map((x, k) => (x.explode ? k : -1)).filter((k) => k >= 0);
+const EXP = EXI.length ? [START[EXI[0]], START[EXI[EXI.length - 1]] + DUR[EXI[EXI.length - 1]]] : [-1e9, -1e9];
+const SPIN = Math.PI * 2 / 300, autoH = (r, ly) => Math.max(8, ly - 10 + r * 0.1 + 12 * smooth(120, 40, r));   // close-ups look slightly down
+function hold(k, u) {
+  const sec = SECTIONS[k], cs = sec.cam || { r: 175, y: 50 }, c = cs.c || [0, 0];
+  const a = cs.a !== undefined ? cs.a + (cs.arc || 0) * (u * 2 - 1) : 0.6 + (START[k] + u * DUR[k]) * SPIN;
+  return { p: new THREE.Vector3(c[0] + Math.cos(a) * cs.r, cs.h !== undefined ? cs.h : autoH(cs.r, cs.y), c[1] + Math.sin(a) * cs.r), l: new THREE.Vector3(c[0], cs.y, c[1]) };
+}
+const LEG = SECTIONS.map((_, k) => {
+  const a = hold((k + SECTIONS.length - 1) % SECTIONS.length, 1), b = hold(k, 0), d = a.p.distanceTo(b.p), top = Math.max(a.p.y, b.p.y) + Math.min(520, d * 0.2);
+  return { a, b, T: Math.min(DUR[k] * 0.5, Math.max(2.2, 1.6 + d / 380)), P1: a.p.clone().lerp(b.p, 0.25).setY(top), P2: a.p.clone().lerp(b.p, 0.75).setY(top) };
+});
+const path = { p: new THREE.Vector3(), l: new THREE.Vector3() };
+function camAt(k, tt) {
+  const g = LEG[k];
+  if (tt >= g.T) { const h = hold(k, (tt - g.T) / (DUR[k] - g.T)); path.p.copy(h.p); path.l.copy(h.l); return path; }
+  const s = tt / g.T, e = s * s * s * (s * (6 * s - 15) + 10), v = 1 - e;
+  path.p.set(0, 0, 0).addScaledVector(g.a.p, v * v * v).addScaledVector(g.P1, 3 * v * v * e).addScaledVector(g.P2, 3 * v * e * e).addScaledVector(g.b.p, e * e * e);
+  path.l.copy(g.a.l).lerp(g.b.l, Math.min(1, e * 1.25));   // it turns towards where it is going
+  return path;
+}
+
+// ---------------------------------------------------------------------------------------------- Tower Bridge lifts
+// towerbridge.org.uk lists the lifts only as a web page the wallpaper may not read itself (no CORS): the app downloads it
+// and hands the list over ("mocha:bridgelifts", see source/BridgeLifts.cs). Times are London local time. The bascules
+// rise in the minutes before the listed time and come down a few minutes after (a full lift takes about five minutes).
+// ?tblift=HH:MM tests one lift today, outside the app.
+const LIFTS = { list: [], updated: null, ok: false };
+if (Q.has('tblift')) LIFTS.test = Q.get('tblift');
+else if (window.chrome && window.chrome.webview) {
+  window.chrome.webview.addEventListener('message', (m) => {
+    try { const o = JSON.parse(m.data); if (o && o.type === 'bridgelifts') { LIFTS.list = o.lifts || []; LIFTS.updated = o.updated; LIFTS.ok = true; } } catch (_) {}
+  });
+  const ask = () => window.chrome.webview.postMessage('mocha:bridgelifts'); ask(); setInterval(ask, 30 * 6e4);
+}
+function liftsNow(ms, off) {
+  if (LIFTS.test && !LIFTS.ok) { LIFTS.list = [{ d: new Date(ms + off).toISOString().slice(0, 10), t: LIFTS.test.padStart(5, '0'), dir: 'up', kind: 'Test', vessel: 'Testschiff' }]; LIFTS.ok = true; }
+  let k = 0, next = null, today = 0;
+  const day = new Date(ms + off).toISOString().slice(0, 10);
+  for (const L of LIFTS.list) {
+    const [y, mo, d] = L.d.split('-').map(Number), [h, mi] = L.t.split(':').map(Number);
+    const at = Date.UTC(y, mo - 1, d, h, mi) - off;   // today's offset (the lists reach a few days ahead)
+    k = Math.max(k, smooth(at - 180e3, at - 90e3, ms) * (1 - smooth(at + 240e3, at + 330e3, ms)));
+    if (L.d === day) today++;
+    if (at + 330e3 > ms && (!next || at < next.at)) next = { ...L, at };
+  }
+  return { k, next, today, ok: LIFTS.ok };
+}
 
 // ---------------------------------------------------------------------------------------------- frame
 const FPS = num('fps', 30);
@@ -165,10 +220,12 @@ function frame(tp, manual) {
   for (const m of [M.stone, M.ashlar, M.plain]) m.userData.U.glow.value = 0.42 * lights;
   M.roof.userData.U.glow.value = 0.15 * lights; M.window.emissiveIntensity = 0.8 * lights;
   const cityInfo = updateCity(t, ms, lights, scene.fog); state.eye = cityInfo.eye; state.tide = cityInfo.tide;
+  const lift = liftsNow(ms, off); state.lifts = lift;
+  if (TB.leaves) for (const h of TB.leaves) h.rotation.z = lift.k * 80 * rad;
 
   // the story: sections take turns; layers float apart for the inside parts
-  let tt = (t + SEC_START) % SEC_TOTAL, i = 0;
-  while (tt >= (SECTIONS[i].dur || FOCUS)) { tt -= SECTIONS[i].dur || FOCUS; i++; }
+  let tt = (t + SEC_START) % TOUR, i = 0;
+  while (tt >= DUR[i]) { tt -= DUR[i]; i++; }
   if (Q.has('pin')) { i = F0 % SECTIONS.length; tt = t % (SECTIONS[i].dur || FOCUS); }   // tests: stay on the section ?focus= names
   const sec = SECTIONS[i];
   state.section = sec; state.index = i; state.ft = tt; state.dur = sec.dur || FOCUS;
@@ -177,7 +234,8 @@ function frame(tp, manual) {
   const strikesLast = ((((Math.round((prevHour + off) / 36e5)) % 24) + 23) % 12 + 1) * STRIKE;
   const hm = (nextHour - ms < 30000) || (ms - prevHour < (strikesLast + 3) * 1000);
   hourK += ((hm && !CAM ? 1 : 0) - hourK) * Math.min(1, dt * 0.6); state.hourMoment = hourK;
-  ex += ((sec.explode && hourK < 0.2 ? 1 : 0) - ex) * Math.min(1, dt * 0.5); state.explode = ex;
+  const tl = START[i] + tt;   // the time in the loop: the tower opens just before the clockwork and closes after the bells
+  ex = smooth(EXP[0] - 3, EXP[0] + 0.3, tl) * (1 - smooth(EXP[1] - 1.2, EXP[1] + 1.8, tl)) * (1 - smooth(0, 0.3, hourK)); state.explode = ex;
   for (const id in LAYERS) {
     const L = LAYERS[id], k = smooth(L.delay, L.delay + 0.55, ex);
     L.cur = k; L.group.position.y = L.lift * k;
@@ -193,27 +251,15 @@ function frame(tp, manual) {
     r.m.material.opacity = (1 - age / life) * (r.big ? 0.7 : 0.45);
   }
 
-  // camera: a slow circle round the tower; each section has its own distance and height, the exploded view stands
-  // back. The sections out in Westminster circle their own centre (cam.c) or swing to and fro about one bearing (cam.a)
-  // so the camera stays over the river, at a set height (cam.h)
-  const ang = (t / 420) * Math.PI * 2 + 0.6;
-  const cs = sec.cam || (sec.explode ? { r: 300, y: 88 } : { r: 175, y: 50 });
-  let r = cs.r, ly = cs.y;
-  if (sec.explode) { r = 175 + (r - 175) * ex; ly = 50 + (ly - 50) * ex; }   // close-ups of the inside wait until the parts are apart
-  r = r + (78 - r) * hourK; ly = ly + (BELL_Y + 2 - ly) * hourK;
-  const k = camInit ? Math.min(1, dt * 0.45) : 1;
-  const cx = (cs.c ? cs.c[0] : 0) * (1 - hourK), cz = (cs.c ? cs.c[1] : 0) * (1 - hourK);
-  camCx += (cx - camCx) * k; camCz += (cz - camCz) * k;
-  camR += (r - camR) * k; lookY += (ly - lookY) * k;
-  const wantA = cs.a !== undefined && hourK < 0.5 ? cs.a + (cs.arc || 0) * Math.sin(t / 45 * Math.PI * 2) : ang;
-  let dA = wantA - camA; dA = Math.atan2(Math.sin(dA), Math.cos(dA)); camA += dA * (camInit ? Math.min(1, dt * 0.8) : 1);
-  const autoH = Math.max(8, lookY - 10 + camR * 0.1 + 12 * smooth(120, 40, camR));   // close-ups look slightly down
-  const wantH = cs.h !== undefined ? cs.h + (autoH - cs.h) * hourK : autoH;
-  camH += (wantH - camH) * k; camInit = true;
+  // camera: on its path; at the full hour it comes to the belfry wherever it is, rising over the roofs on the way
+  const cp = camAt(i, tt), ba = 0.6 + t * SPIN, br = 78, by = BELL_Y + 2;
+  wantPos.set(Math.cos(ba) * br, autoH(br, by), Math.sin(ba) * br); wantLook.set(0, by, 0);
+  const far = cp.p.distanceTo(wantPos);
+  wantPos.lerpVectors(cp.p, wantPos, hourK); wantPos.y += Math.sin(Math.PI * hourK) * Math.min(450, far * 0.2);
+  wantLook.lerpVectors(cp.l, wantLook, Math.min(1, hourK * 1.3));
   if (CAM) { camera.position.set(CAM[0], CAM[1], CAM[2]); camera.lookAt(CAM[3], CAM[4], CAM[5]); }
   else {
-    wantLook.set(camCx, lookY, camCz); WEST.localToWorld(wantLook);
-    wantPos.set(camCx + Math.cos(camA) * camR, camH, camCz + Math.sin(camA) * camR); WEST.localToWorld(wantPos);
+    WEST.localToWorld(wantLook); WEST.localToWorld(wantPos);
     camera.position.copy(wantPos); camera.lookAt(wantLook);
   }
   composer.render();

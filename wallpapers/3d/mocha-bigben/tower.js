@@ -274,7 +274,7 @@ export function buildTower() {
       const fr = new THREE.Mesh(new THREE.PlaneGeometry(9.4, 9.4), frameMat); fr.position.z = 0.02; out.add(fr);   // in front of the wall face (6.30), not in it
       const dial = new THREE.Mesh(new THREE.CircleGeometry(DIAL_R, 96), dialMat); dial.position.z = 0.05; out.add(dial);
       const rim = new THREE.Mesh(new THREE.TorusGeometry(DIAL_R + 0.08, 0.12, 8, 96), M.gold); rim.position.z = 0.08; out.add(rim);
-      const ins = new THREE.Mesh(new THREE.PlaneGeometry(10.5, 0.5), insMat); ins.position.set(0, -5.05, 0.045); out.add(ins);
+      const ins = new THREE.Mesh(new THREE.PlaneGeometry(10.5, 0.5), insMat); ins.position.set(0, -5.05, 0.215); out.add(ins);   // on the front of the cornice below (6.5 m out), not inside it
       const hour = new THREE.Mesh(hourG, handMat), min = new THREE.Mesh(minG, handMat);
       hour.position.z = 0.18; min.position.z = 0.3; hour.castShadow = min.castShadow = true; out.add(hour, min);
       const boss = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.4, 16), M.gold); boss.rotation.x = Math.PI / 2; boss.position.z = 0.3; out.add(boss);

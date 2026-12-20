@@ -37,6 +37,7 @@ class TrayApp : ApplicationContext
 {
     readonly Config cfg = Config.Load();
     readonly CalendarFeed calendar;
+    readonly BridgeLifts lifts = new();
     readonly NotifyIcon tray;
     readonly List<WallpaperWindow> windows = new();
     readonly System.Windows.Forms.Timer watchdog = new() { Interval = 2000 };
@@ -46,6 +47,9 @@ class TrayApp : ApplicationContext
     bool userPaused, fsPaused, busy;
     IntPtr host;
 
+    // what a page may ask the app for
+    string Answer(string msg) => msg switch { "mocha:calendar" => calendar.Message, "mocha:bridgelifts" => lifts.Message, _ => null };
+
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
     public TrayApp()
@@ -53,6 +57,7 @@ class TrayApp : ApplicationContext
         MigrateRunKey();
         calendar = new CalendarFeed(cfg);
         calendar.Changed += () => { foreach (var w in windows) w.Post(calendar.Message); };
+        lifts.Changed += () => { foreach (var w in windows) w.Post(lifts.Message); };
         wallpapersMenu = new ToolStripMenuItem("Wallpapers");
         pauseItem = new ToolStripMenuItem("Pause", null, (_, _) => { userPaused = !userPaused; ApplyPause(); });
         fsItem = new ToolStripMenuItem("Pause when a fullscreen app runs", null, (_, _) =>
@@ -240,7 +245,7 @@ class TrayApp : ApplicationContext
         var origin = SystemInformation.VirtualScreen.Location;
         foreach (var screen in Screen.AllScreens)
         {
-            var w = new WallpaperWindow(wp.Entry, HomeLocation.Query(cfg), () => calendar.Message, host,
+            var w = new WallpaperWindow(wp.Entry, HomeLocation.Query(cfg), Answer, host,
                 new Rectangle(screen.Bounds.X - origin.X, screen.Bounds.Y - origin.Y, screen.Bounds.Width, screen.Bounds.Height));
             w.Start();
             windows.Add(w);

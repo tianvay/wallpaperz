@@ -29,6 +29,14 @@ S2, W2, N2, E2 = 51.465, -0.19, 51.525, -0.055
 river = f"""[out:json][timeout:300][bbox:{S2},{W2},{N2},{E2}];
 ( way["natural"="water"]["water"="river"]; relation["natural"="water"]["water"="river"]; way["waterway"="riverbank"]; relation["waterway"="riverbank"]; );
 out body geom;"""
-run(detail, 'detail.json')
+ONLY = [a for a in sys.argv[1:] if a.startswith('--')]   # --city or --tower: fetch just that area
+if not ONLY: run(detail, 'detail.json')
 time.sleep(5)
-run(river, 'river.json')
+# a second detailed area: the City round 22 Bishopsgate (Bank, Leadenhall, the Gherkin, Liverpool Street)
+S3, W3, N3, E3 = 51.5080, -0.0950, 51.5195, -0.0730
+if not ONLY or '--city' in ONLY: run(detail.replace(f'[bbox:{S},{W},{N},{E}]', f'[bbox:{S3},{W3},{N3},{E3}]'), 'detail_city.json')
+time.sleep(5)
+# a third: Tower Bridge and the Tower of London
+S4, W4, N4, E4 = 51.5010, -0.0840, 51.5082, -0.0690
+if not ONLY or '--tower' in ONLY: run(detail.replace(f'[bbox:{S},{W},{N},{E}]', f'[bbox:{S4},{W4},{N4},{E4}]'), 'detail_tower.json')
+if not ONLY: run(river, 'river.json')

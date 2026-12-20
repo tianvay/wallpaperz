@@ -32,16 +32,16 @@ static class Program
 class WallpaperWindow : NativeWindow
 {
     readonly string path, query;
-    readonly Func<string> calendar;
+    readonly Func<string, string> answer;
     readonly Rectangle area;
     CoreWebView2Controller ctl;
     bool closed;
 
     // query: appended to web wallpapers, e.g. "?loc=48.16,10.80" for the home location
-    // calendar: the current "mocha:calendar" answer (see CalendarFeed)
-    public WallpaperWindow(string path, string query, Func<string> calendar, IntPtr host, Rectangle bounds)
+    // answer: the app's reply to a page's request ("mocha:calendar", see CalendarFeed; "mocha:bridgelifts", see BridgeLifts)
+    public WallpaperWindow(string path, string query, Func<string, string> answer, IntPtr host, Rectangle bounds)
     {
-        this.path = path; this.query = query ?? ""; this.calendar = calendar; area = bounds;
+        this.path = path; this.query = query ?? ""; this.answer = answer; area = bounds;
         CreateHandle(new CreateParams
         {
             ClassName = null, Caption = "MochaWallpaper", Parent = host,
@@ -109,7 +109,7 @@ class WallpaperWindow : NativeWindow
         {
             string msg = null;
             try { msg = e.TryGetWebMessageAsString(); } catch { }
-            if (msg == "mocha:calendar") Post(calendar?.Invoke());
+            if (msg != null && msg.StartsWith("mocha:")) Post(answer?.Invoke(msg));
         };
 
         var dir = Path.GetDirectoryName(path)!;

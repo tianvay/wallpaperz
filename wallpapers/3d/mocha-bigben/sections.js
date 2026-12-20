@@ -3,15 +3,12 @@
 // 'ins' mean the dial or inscription facing the camera); cam: distance and height of the camera's circle.
 // Facts: parliament.uk (Big Ben facts and figures, Great Clock, Great Bell, conservation 2017–2022), Wikipedia.
 import { DIAL_Y, BELL_Y } from './tower.js';
-import { PLACES, STATS } from './city.js';
+import { PLACES, STATS, ZONE, ZONE_HA, BISHOPSGATE, ABBEY, TB, LEADENHALL } from './city.js';
 
-export const SECTIONS = [
-  { id: 'turm', name: 'ELIZABETH TOWER', short: 'TURM', anchor: [6, 38, 6], cam: { r: 175, y: 50 },
+const ALL = [
+  { id: 'turm', name: 'ELIZABETH TOWER', short: 'TURM', anchor: [6, 38, 6], cam: { r: 175, y: 50 }, dur: 16,   // longer: the flight home from Tower Bridge comes first
     text: 'Der Uhrturm am Nordende des Parlaments, 1843–1859 von Charles Barry und Augustus Pugin erbaut. Seit 2012 heißt er Elizabeth Tower – Big Ben ist eigentlich nur die große Glocke.',
-    data: [['HÖHE', '96 m · 11 Etagen'], ['GRUNDFLÄCHE', '12 × 12 m']] },
-  { id: 'schaft', name: 'SCHAFT', short: 'SCHAFT', anchor: [6, 22, -6], layers: ['schaft'], cam: { r: 125, y: 28 },
-    text: 'Ein Kern aus Ziegeln, verkleidet mit sandfarbenem Anston-Kalkstein. Innen führen 334 Stufen hinauf zur Glockenstube. Der Turm neigt sich leicht nach Nordwesten.',
-    data: [['STUFEN', '334 · 399 bis zum Licht'], ['NEIGUNG', '≈ 23 cm auf 55 m']] },
+    data: [['HÖHE', '96 m · 11 Etagen'], ['GRUNDFLÄCHE', '12 × 12 m'], ['STUFEN', '334 · 399 bis zum Licht'], ['NEIGUNG', '≈ 23 cm nach Nordwesten']] },
   { id: 'uhrwerk', name: 'DAS UHRWERK', short: 'UHRWERK', anchor: [-1.6, 54.5, 0], layers: ['uhrwerk'], explode: true, cam: { r: 34, y: 60 },
     text: 'Entworfen von Edmund Beckett Denison, gebaut von Dent, seit dem 31. Mai 1859 in Gang. Drei Räderwerke: Gehwerk, Viertelschlag und Stundenschlag.',
     data: [['GEWICHT', '≈ 5 t Gusseisen'], ['GENAUIGKEIT', 'Stundenschlag ± 1 s']] },
@@ -33,30 +30,125 @@ export const SECTIONS = [
   { id: 'ayrton', name: 'AYRTON-LICHT', short: 'AYRTON-LICHT', anchor: [0, 89.6, 2], layers: ['ayrton'], cam: { r: 68, y: 86 }, live: 'ayrton',
     text: 'Die Laterne über der Glockenstube brennt, wenn das Parlament nach Einbruch der Dunkelheit tagt – seit 1873, benannt nach dem Minister Acton Smee Ayrton.',
     data: [] },
-  { id: 'dach', name: 'DACH UND SPITZE', short: 'DACH', anchor: [3.5, 82, 3.5], layers: ['dach', 'spitze'], explode: true, cam: { r: 150, y: 140 },
+  { id: 'dach', name: 'DACH UND SPITZE', short: 'DACH', anchor: [3.5, 82, 3.5], layers: ['dach', 'spitze'], cam: { r: 125, y: 84 },
     text: 'Gusseiserne Dachplatten mit vergoldeten Ornamenten, darüber die eiserne Spitze. Bei der Restaurierung 2017–2022 wurden 3.343 Dachteile aufgearbeitet oder neu gegossen.',
     data: [['RESTAURIERUNG', '≈ 80 Mio. £'], ['SPITZE', '96 m']] },
-  { id: 'westminster', name: 'WESTMINSTER', short: 'WESTMINSTER', anchor: [0, 97, 0], dur: 20, cam: { c: [80, 60], r: 620, h: 250, y: 10 },
-    text: `Das ganze Viertel ist aus OpenStreetMap gebaut: jedes Haus mit Höhe und Dachform, jede Straße, jeder Baum und das echte Themseufer – von Battersea bis zur Tower Bridge.`,
-    data: [['GEBÄUDE', `${STATS.buildings.toLocaleString('de-DE')} aus der Karte`], ['BÄUME · STRASSEN', `${STATS.trees.toLocaleString('de-DE')} · ${STATS.roadKm} km mit Verkehr`]] },
+  { id: 'westminster', name: 'WESTMINSTER', short: 'WESTMINSTER', zone: ZONE, dur: 20,
+    anchor: ZONE ? [ZONE.reduce((a, p) => a + p[0], 0) / ZONE.length, 0, ZONE.reduce((a, p) => a + p[1], 0) / ZONE.length] : [0, 97, 0],
+    cam: { c: [-90, 170], a: 0.55, arc: 0.3, r: 560, h: 330, y: 0 },
+    facts: { title: 'WESTMINSTER', sub: "UNESCO-WELTERBE // PALAST · ABBEY · ST MARGARET'S", at: ZONE ? [ZONE.reduce((a, p) => a + p[0], 0) / ZONE.length, ZONE.reduce((a, p) => a + p[1], 0) / ZONE.length] : [0, 0], where: 'CITY OF WESTMINSTER', strip: 'day',
+      rows: [['WELTERBE', 'seit 1987 · Nr. 426'], ['FLÄCHE', `${ZONE_HA.toLocaleString('de-DE', { maximumFractionDigits: 1 })} ha`], ['WESTMINSTER ABBEY', 'Neubau ab 1245 · Krönungen seit 1066'], ["ST MARGARET'S", 'Kirche des Parlaments · 1523'], ['MODELL', `OpenStreetMap · ${STATS.buildings.toLocaleString('de-DE')} Gebäude`]] },
+    text: `Seit 1987 Welterbe der UNESCO: der Palast, Westminster Abbey und St Margaret's Church (markiert). Ringsum ist das ganze Viertel aus OpenStreetMap gebaut – jedes Haus mit Höhe und Dachform, jede Straße, jeder Baum.`,
+    data: [['WELTERBE', `seit 1987 · ${ZONE_HA.toLocaleString('de-DE', { maximumFractionDigits: 1 })} ha`], ['GEBÄUDE', `${STATS.buildings.toLocaleString('de-DE')} aus der Karte`], ['BÄUME · STRASSEN', `${STATS.trees.toLocaleString('de-DE')} · ${STATS.roadKm} km mit Verkehr`]] },
   { id: 'parlament', name: 'PALACE OF WESTMINSTER', short: 'PARLAMENT', anchor: [PLACES.central.x, 92, PLACES.central.z], dur: 18,
     cam: { c: [-20, 140], a: 0, arc: 0.45, r: 240, h: 30, y: 30 }, live: 'parlament',
+    facts: { title: 'PALACE OF WESTMINSTER', sub: 'HOUSES OF PARLIAMENT // NEUGOTIK', at: [PLACES.central.x, PLACES.central.z], where: 'AN DER THEMSE', strip: 'day',
+      rows: [['BAUZEIT', '1840 – 1870'], ['ARCHITEKTEN', 'Charles Barry · A. W. N. Pugin'], ['FLUSSFRONT', '≈ 266 m'], ['INNEN', '1.100 Räume · 100 Treppen · 4,8 km Gänge'], ['ÄLTESTER TEIL', 'Westminster Hall, 1097']] },
     text: 'Nach dem Brand von 1834 von Charles Barry und A. W. N. Pugin im Perpendicular-Stil neu gebaut. Über 1.100 Räume, 100 Treppen und 4,8 km Gänge; über der Central Lobby der achteckige Mittelturm, 91 m.',
     data: [] },
   { id: 'victoria', name: 'VICTORIA TOWER', short: 'VICTORIA TOWER', anchor: [PLACES.victoria.x, 100, PLACES.victoria.z], dur: 16,
     cam: { c: [PLACES.victoria.x, PLACES.victoria.z], a: 0.35, arc: 0.35, r: 175, h: 55, y: 62 },
+    facts: { title: 'VICTORIA TOWER', sub: 'SÜDTURM DES PALASTS // ARCHIV', at: [PLACES.victoria.x, PLACES.victoria.z], where: 'PALACE OF WESTMINSTER', strip: 'day',
+      rows: [['BAUZEIT', '1843 – 1860'], ['HÖHE', '98,5 m · Fahnenmast 22,3 m'], ['GRUNDSTEIN', '22. Dezember 1843'], ['EINGANG', "Sovereign's Entrance · 15 m hoch"], ['ARCHIV', 'Parlamentsakten seit 1497']] },
     text: 'Der höchste Turm des Palasts: 98,5 m bis zum Fuß des Fahnenmasts. Durch den Sovereign\'s Entrance an seinem Fuß fährt der König zur State Opening; innen lagern die Parlamentsarchive.',
-    data: [['GRUNDSTEIN', '22. Dezember 1843'], ['FAHNE', 'Union Flag · täglich seit 2010']] },
+    data: [['FAHNE', 'Union Flag · täglich seit 2010']] },
   { id: 'bruecke', name: 'WESTMINSTER BRIDGE', short: 'BRÜCKE', anchor: [PLACES.bridge.x, 8, PLACES.bridge.z], dur: 18,
     cam: { c: [PLACES.bridge.x, PLACES.bridge.z], a: Math.PI / 2, arc: 0.3, r: 230, h: 26, y: 3 }, live: 'bridge',
+    facts: { title: 'WESTMINSTER BRIDGE', sub: 'GUSSEISEN // THOMAS PAGE · CHARLES BARRY', at: [PLACES.bridge.x, PLACES.bridge.z], where: 'ÜBER DIE THEMSE', strip: 'tide',
+      rows: [['ERÖFFNET', '24. Mai 1862'], ['MASSE', '≈ 250 m lang · 26 m breit'], ['BÖGEN', '7 elliptische Bögen'], ['FARBE', 'Grün wie die Bänke des Unterhauses'], ['STRASSE', 'A302 · Busse, Taxis, Fußgänger']] },
     text: 'Thomas Pages Gusseisenbrücke von 1862, gotische Details von Charles Barry: sieben elliptische Bögen auf Granitpfeilern, grün gestrichen wie die Bänke des Unterhauses. Die Themse steigt und fällt hier mit der Tide.',
     data: [] },
-  ...(PLACES.bishopsgate ? [{ id: 'ramsay', name: '22 BISHOPSGATE', short: 'GORDON RAMSAY', anchor: [PLACES.bishopsgate.x, PLACES.bishopsgate.y, PLACES.bishopsgate.z], dur: 18,
-    cam: { c: [PLACES.bishopsgate.x, PLACES.bishopsgate.z], a: Math.atan2(-PLACES.bishopsgate.z, -PLACES.bishopsgate.x), arc: 0.12, r: 1300, h: 240, y: 170 }, live: 'ramsay',
-    text: 'Das höchste Haus der City, 278 m. Ganz oben, im 60. Stock, hat Gordon Ramsay Anfang 2025 Londons höchste Restaurants eröffnet: Lucky Cat (asiatisch) und Restaurant Gordon Ramsay High, dazu eine Bar und seine Kochschule.',
-    data: [] }] : []),
+  ...(PLACES.bishopsgate ? bishopsgate() : []),
+  ...(PLACES.abbey ? [{ id: 'abbey', name: 'WESTMINSTER ABBEY', short: 'ABBEY', anchor: [ABBEY.at[0], 52, ABBEY.at[1]], dur: 18,
+    cam: { c: ABBEY.at, a: ABBEY.view, arc: 0.35, r: 215, h: 78, y: 30 },
+    facts: { title: 'WESTMINSTER ABBEY', sub: 'KRÖNUNGSKIRCHE // GOTIK AB 1245', at: ABBEY.at, where: 'CITY OF WESTMINSTER', strip: 'hours',
+      hours: { label: 'BESICHTIGUNG', days: [null, [9.5, 15.5], [9.5, 15.5], [9.5, 15.5], [9.5, 15.5], [9.5, 15.5], [9.5, 15]], src: 'westminster-abbey.org · kurzfristig änderbar' },
+      rows: [['NEUBAU', 'ab 1245 · Heinrich III.'], ['WESTTÜRME', '68,7 m · Hawksmoor, 1745'], ['GEWÖLBE', '≈ 31 m · Englands höchstes gotisches'], ['KRÖNUNGEN', '40 seit 1066 · zuletzt 2023'], ['GRÄBER', 'über 3.300 Menschen · 18 Monarchen']] },
+    text: 'Krönungskirche seit 1066. Heinrich III. ließ sie ab 1245 neu bauen, das Langhaus war erst 1517 fertig, die Westtürme setzte Nicholas Hawksmoor 1745 auf. Strebebögen tragen das höchste gotische Gewölbe Englands; im Südosten das achteckige Kapitelhaus.',
+    data: [['BESUCHER', '1,72 Mio. im Jahr 2024'], ['SONNTAG', 'nur zu den Gottesdiensten'], ['GALERIEN', 'im Triforium · 16 m über dem Boden']] }] : []),
+  ...(PLACES.leadenhall ? [{ id: 'leadenhall', name: 'THE LEADENHALL BUILDING', short: 'CHEESEGRATER', anchor: [LEADENHALL.at[0], 160, LEADENHALL.at[1]], dur: 16,
+    cam: { c: LEADENHALL.at, a: Math.PI / 2 + 0.3, arc: 0.25, r: 400, h: 250, y: 110 },
+    facts: { title: 'LEADENHALL BUILDING', sub: '„THE CHEESEGRATER“ // ROGERS STIRK HARBOUR + PARTNERS', at: LEADENHALL.at, where: 'CITY OF LONDON', strip: 'day',
+      rows: [['FERTIG', '2014'], ['HÖHE', '224,5 m · 48 Etagen'], ['NEIGUNG', "10,62° · für den Blick auf St Paul's"], ['TRAGWERK', 'Stahl-Megaframe · Arup'], ['VERKAUFT', '2017 an CC Land · 1,15 Mrd. £']] },
+    text: "Die Südseite kippt um 10,62° nach hinten, damit der Turm von der Fleet Street aus nicht hinter der Kuppel von St Paul's steht. Ein Stahl-Megaframe trägt ihn, seine Diagonalen treffen sich alle sieben Etagen; Aufzüge und Technik sitzen im gelben Kern auf der Nordseite.",
+    data: [['SPITZNAME', 'vom Stadtplaner Peter Rees'], ['UNTEN', 'sieben Etagen hoher offener Platz'], ['NACHBAR', '22 Bishopsgate · ≈ 90 m']] }] : []),
+  ...(PLACES.towerbridge ? [{ id: 'towerbridge', name: 'TOWER BRIDGE', short: 'TOWER BRIDGE', anchor: [TB.at[0], 62, TB.at[1]], dur: 18,
+    cam: { c: TB.at, a: TB.view, arc: 0.4, r: 280, h: 40, y: 26 }, live: 'towerbridge',
+    facts: { title: 'TOWER BRIDGE', sub: 'KLAPP- UND HÄNGEBRÜCKE // JONES · WOLFE BARRY', at: TB.at, where: 'ÜBER DIE THEMSE', strip: 'hours',
+      hours: { label: 'AUSSTELLUNG · GLASBODEN', days: [[9.5, 18], [9.5, 18], [9.5, 18], [9.5, 18], [9.5, 18], [9.5, 18], [9.5, 18]], closed: ['12-24', '12-25', '12-26'], src: 'towerbridge.org.uk' },
+      rows: [['ERÖFFNET', '30. Juni 1894'], ['TÜRME', '65 m · dazwischen 61 m'], ['STEGE', '≈ 42 m über Hochwasser'], ['KLAPPEN', 'je ≈ 1.070 t · in ≈ 5 min oben'], ['ÖFFNUNGEN', 'über 500 im Jahr']] },
+    text: 'Horace Jones und John Wolfe Barry bauten sie 1886–1894: zwei gotische Türme auf Pfeilern im Fluss, oben verbunden durch die Fußgängerstege, seit 2014 mit Glasboden. Für Schiffe über 9 m heben sich die beiden Klappen – angemeldet mindestens 24 Stunden vorher.',
+    data: [['SEITEN', 'Hängebrücken · je 82 m'], ['ANTRIEB', 'Hydraulik · bis 1976 mit Dampf'], ['FARBE', 'Blau-Weiß · 1977 rot-weiß-blau']] }] : []),
   { id: 'eye', name: 'LONDON EYE', short: 'LONDON EYE', anchor: [PLACES.eye.x, 135, PLACES.eye.z], dur: 18,
     cam: { c: [PLACES.eye.x, PLACES.eye.z], a: Math.PI, arc: 0.35, r: 300, h: 75, y: 64 }, live: 'eye',
+    facts: { title: 'LONDON EYE', sub: 'RIESENRAD // MARKS BARFIELD', at: [PLACES.eye.x, PLACES.eye.z], where: 'SOUTH BANK', strip: 'eye',
+      rows: [['ERÖFFNET', '2000'], ['HÖHE', '135 m · Felge 120 m'], ['KABINEN', '32 · je 25 Personen · 10 t'], ['TEMPO', '26 cm/s · 30 min pro Runde'], ['LICHT', 'LED seit 2006']] },
     text: 'Das Riesenrad von Marks Barfield (2000): 135 m hoch, eine Felge von 120 m an 64 Seilspeichen, nur von einem A-Rahmen an Land gehalten. 32 Kabinen für je 25 Menschen, eine Runde in rund 30 Minuten.',
     data: [] },
 ];
+// the tour: the tower closed, then once exploded (clockwork and bells), closed again; then out over Westminster and the City
+const ORDER = ['turm', 'ziffer', 'inschrift', 'uhrwerk', 'pendel', 'glocke', 'viertel', 'ayrton', 'dach', 'westminster', 'abbey', 'victoria', 'parlament',
+  'bruecke', 'eye', 'ramsay', 'h22', 'bsk', 'academy', 'luckycat', 'rgrhigh', 'terrace', 'leadenhall', 'towerbridge'];
+export const SECTIONS = ORDER.map((id) => ALL.find((x) => x.id === id)).filter(Boolean);
+
+// 22 Bishopsgate's top floors, one section per venue (sources, read 20 Dec 2026: horizon22.co.uk, ianVisits, The Caterer,
+// Time Out, Restaurant Online, Michelin Guide, OpenTable, gordonramsayacademy.com). The storey heights are estimates:
+// level 58 at 254 m (Horizon 22), the roof at 278 m.
+function bishopsgate() {
+  const B = PLACES.bishopsgate, at = [B.x, B.z], out = BISHOPSGATE.outline, top = BISHOPSGATE.pts;
+  const [c0, c1] = BISHOPSGATE.crown, st = (c1 - c0) / 4, fl = (k) => [c0 + k * st, c0 + (k + 1) * st];
+  const LV = { 58: [254, c0], 59: fl(0), 60: fl(1), 61: fl(2) };   // level 58 (Horizon 22, 254 m) lies below the shoulder; above 61 the plant
+  // the crown's long axis, measured from its south end (0) to its north end (1); a venue takes a slice of it
+  const n = top.length, mx = top.reduce((a, p) => a + p[0], 0) / n, mz = top.reduce((a, p) => a + p[1], 0) / n;
+  let sxx = 0, szz = 0, sxz = 0; for (const [x, z] of top) { sxx += (x - mx) ** 2; szz += (z - mz) ** 2; sxz += (x - mx) * (z - mz); }
+  const phi = 0.5 * Math.atan2(2 * sxz, sxx - szz); let ax = [Math.cos(phi), Math.sin(phi)]; if (ax[1] > 0) ax = [-ax[0], -ax[1]];   // pointing north (-z)
+  const us = top.map(([x, z]) => x * ax[0] + z * ax[1]), uMin = Math.min(...us), uMax = Math.max(...us);
+  const clip = (P, k, sg) => { const o = []; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], fa = sg * (a[0] * ax[0] + a[1] * ax[1] - k), fb = sg * (b[0] * ax[0] + b[1] * ax[1] - k);
+    if (fa >= 0) o.push(a); if ((fa >= 0) !== (fb >= 0)) { const t = fa / (fa - fb); o.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); } } return o; };
+  const slice = (f0, f1) => clip(clip(top, uMin + f0 * (uMax - uMin), 1), uMin + f1 * (uMax - uMin), -1);
+  const mid = ([a, b]) => (a + b) / 2, look = Math.atan2(-B.z, -B.x);   // the camera stands on the Westminster side
+  const cam = (y, r = 150, da = 0.25) => ({ c: at, a: look + da, arc: 0.22, r, h: y + 14, y });
+  const cen = (P) => [P.reduce((q, p) => q + p[0], 0) / P.length, P.reduce((q, p) => q + p[1], 0) / P.length];   // each label sits on its own venue
+  const sec = (o) => { const c = cen(o.prism.pts); return { dur: 13, group: 'bishopsgate', ...o, anchor: [c[0], (o.lv[0] + o.lv[1]) / 2, c[1]], facts: { at, where: 'CITY OF LONDON', ...o.facts } }; };
+  return [
+    { id: 'ramsay', name: '22 BISHOPSGATE', short: '22 BISHOPSGATE', dur: 16, anchor: [B.x, 266, B.z], cam: { c: at, a: look + 0.25, arc: 0.22, r: 560, h: 210, y: 140 },
+      prism: { pts: out, y0: 0, y1: 278, col: 'mauve' },   // the whole tower
+      facts: { title: '22 BISHOPSGATE', sub: 'CITY OF LONDON // PLP ARCHITECTURE', at, where: 'CITY OF LONDON', strip: 'day',
+        rows: [['FERTIG', '2020'], ['HÖHE', '278 m · 62 Etagen'], ['GORDON RAMSAY', 'Level 59 – 61 · fünf Lokale'], ['AUSSICHT', 'Horizon 22 · Eintritt frei'], ['AUFZÜGE', '8 m/s · 41 s bis Level 58']] },
+      text: 'Das höchste Haus der City. In der gläsernen Krone hat Gordon Ramsay seit 2025 seine Lokale: Londons höchstes Restaurant, ein Sternerestaurant mit zwölf Plätzen und seit Mai 2026 sein hundertstes. Darunter die freie Aussichtsplattform Horizon 22.',
+      data: [['LEVEL 61', 'Lucky Cat Terrace'], ['LEVEL 60', 'Lucky Cat · Ramsay High'], ['LEVEL 59', 'Bread Street Kitchen · Academy'], ['LEVEL 58', 'Horizon 22']] },
+    sec({ id: 'h22', name: 'HORIZON 22', short: 'LEVEL 58', lv: LV[58], cam: cam(mid(LV[58]), 150, 0.1), prism: { pts: out, y0: LV[58][0], y1: LV[58][1], col: 'mauve' },
+      facts: { title: 'HORIZON 22', sub: 'LEVEL 58 // AUSSICHT · KOCHSCHULE', strip: 'hours',
+        hours: { label: 'HORIZON 22', days: [[10, 16], [10, 18], [10, 18], [10, 18], [10, 18], [10, 18], [10, 17]], closed: ['12-25', '12-26', '01-01'], src: 'horizon22.co.uk' },
+        rows: [['ERÖFFNET', '27. September 2023'], ['HÖHE', '254 m · The Shard: 244 m'], ['BESUCHER', '280 zugleich · ≈ 45 min'], ['BLICK', '300° · Eintritt frei'], ['RAUMHÖHE', '8,4 m']] },
+      text: 'Londons höchste Aussichtsplattform, 254 m über der Straße und frei zugänglich – das war Bedingung für die Baugenehmigung. Darüber, in der gläsernen Krone, beginnen Gordon Ramsays Etagen.',
+      data: [['AUFZUG', '8 m/s · 41 s bis hier'], ['DARÜBER', 'Level 59 – 61 · Ramsays Lokale']] }),
+    sec({ id: 'academy', name: 'GORDON RAMSAY ACADEMY', short: 'ACADEMY', lv: LV[59], cam: cam(mid(LV[59]), 120, -0.25), prism: { pts: slice(0.86, 1), y0: LV[59][0], y1: LV[59][1], col: 'red' },
+      facts: { title: 'RAMSAY ACADEMY', sub: 'KOCHSCHULE // NEBEN BREAD STREET KITCHEN', strip: 'day',
+        rows: [['KURSE', 'für 8–10 Gäste · ab 16 Jahren'], ['KLASSIKER', 'Beef Wellington · halber Tag 110 £'], ['LAUT TIME OUT', 'höchste Kochschule Europas'], ['EBENE', 'Nordende der Krone']] },
+      text: 'Die Kochschule am Nordende der Krone, neben Bread Street Kitchen: Kurse für acht bis zehn Gäste, vom Beef Wellington bis zum Sushi. Time Out nennt die Etage 58M – die Grafik des Hauses setzt die Academy neben Bread Street Kitchen.',
+      data: [['TEILNEHMER', '8–10 pro Kurs'], ['MINDESTALTER', '16 Jahre']] }),
+    sec({ id: 'bsk', name: 'BREAD STREET KITCHEN', short: 'LEVEL 59', lv: LV[59], cam: cam(mid(LV[59]), 150, 0.35), prism: { pts: slice(0, 0.86), y0: LV[59][0], y1: LV[59][1], col: 'yellow' },
+      facts: { title: 'BREAD STREET KITCHEN', sub: 'LEVEL 59 // BRITISCH-EUROPÄISCH', strip: 'day',
+        rows: [['ERÖFFNET', '6. Mai 2026'], ['PLÄTZE', '250 · die größte Bread Street Kitchen'], ['KÜCHENCHEF', "Kamarl John · vorher Claridge's"], ['BEEF WELLINGTON', '145 £'], ['JUBILÄUM', 'Ramsays 100. Restaurant']] },
+      text: 'Ramsays hundertstes Restaurant, mit 15 Monaten Verspätung eröffnet: britisch-europäische Küche, erstmals ein Fünf-Gänge-Menü der Marke. Frühstück ab 6:30 Uhr, donnerstags bis samstags legen DJs bis 3 Uhr auf.',
+      data: [['FRÜHSTÜCK', 'werktags ab 6:30'], ['NACHTS', 'DJs Do–Sa bis 3 Uhr'], ['SPORTSBAR', 'Lizenz rund um die Uhr'], ['DESIGN', 'Russell Sage']] }),
+    sec({ id: 'luckycat', name: 'LUCKY CAT', short: 'LEVEL 60', lv: LV[60], cam: cam(mid(LV[60]), 150, 0.4), prism: { pts: slice(0, 0.8), y0: LV[60][0], y1: LV[60][1], col: 'peach' },
+      facts: { title: 'LUCKY CAT', sub: 'LEVEL 60 // JAPANISCH · PANASIATISCH', strip: 'hours',
+        hours: { label: 'LUCKY CAT', days: [[12, 22], [12, 23], [12, 23], [12, 23], [12, 27], [12, 27], [12, 27]], src: 'OpenTable · Angaben schwanken' },
+        rows: [['ERÖFFNET', 'Februar 2025'], ['PLÄTZE', '120 · Privatraum 18'], ['MITTAGSMENÜ', '3 Gänge · 35 £'], ['LUCKY CAT BAR', '60 Plätze · japanischer Whisky'], ['KURIOS', '477 Winkekatzen in einer Woche geklaut']] },
+      text: "Londons höchstes Restaurant: offene Küche, Sushi-Bar und jeden Abend DJs. Durch die raumhohen Fenster sieht man Tower Bridge, The Shard und St Paul's. Nebenan die Lucky Cat Bar mit der größten Auswahl an japanischem Whisky der Gruppe.",
+      data: [['BAR', 'bis 1 Uhr · Do–So bis 3 Uhr'], ['PRIVATRAUM', 'Spanferkel-Menü 185 £ p. P.'], ['BLICK', "Tower Bridge · Shard · St Paul's"]] }),
+    sec({ id: 'rgrhigh', name: 'RESTAURANT GORDON RAMSAY HIGH', short: 'LEVEL 60', lv: LV[60], cam: cam(mid(LV[60]), 120, -0.2), prism: { pts: slice(0.8, 1), y0: LV[60][0], y1: LV[60][1], col: 'teal' },
+      facts: { title: 'RAMSAY HIGH', sub: 'RESTAURANT GORDON RAMSAY HIGH // LEVEL 60', strip: 'hours',
+        hours: { label: 'RESTAURANT GORDON RAMSAY HIGH', days: [null, null, [19, 23], [19, 23], [19, 23], [19, 23], [19, 23]], src: 'Guide Michelin' },
+        rows: [['MICHELIN', '1 Stern · seit Februar 2026'], ['PLÄTZE', '12 an der Fenstertheke'], ['KÜCHENCHEF', 'James Goodyear'], ['MENÜ', 'Überraschung · 250 £ p. P.'], ['SITZUNG', 'eine pro Abend · ab 19 Uhr']] },
+      text: 'Zwölf Plätze an einer Theke, die nicht zur Küche, sondern zum Fenster schaut. Ein Überraschungsmenü, eine Sitzung pro Abend – und seit Februar 2026 ein Michelin-Stern. Eine Hommage an Ramsays Drei-Sterne-Haus in der Royal Hospital Road.',
+      data: [['VORBILD', 'Royal Hospital Road · 3 Sterne'], ['KÜCHE', 'Modern Cuisine (Michelin)']] }),
+    sec({ id: 'terrace', name: 'LUCKY CAT TERRACE', short: 'LEVEL 61', lv: LV[61], cam: cam(mid(LV[61]), 140, 0.6), prism: { pts: slice(0, 0.16), y0: LV[61][0], y1: LV[61][1], col: 'pink' },
+      facts: { title: 'LUCKY CAT TERRACE', sub: 'LEVEL 61 // DIE BAR GANZ OBEN', strip: 'day',
+        rows: [['EBENE', '61 · Südecke der Krone'], ['HÖHE', '≈ 272 m'], ['ERÖFFNET', '2025'], ['DACH', 'Schiebedach? Quellen uneins'], ['GEBÄUDE', '278 m · 62 Etagen']] },
+      text: 'Die oberste Etage: die Terrassenbar von Lucky Cat. Zur Eröffnung war von einem Schiebedach die Rede; nach anderen Berichten kommt man in 22 Bishopsgate nirgends ins Freie.',
+      data: [] }),
+  ];
+}

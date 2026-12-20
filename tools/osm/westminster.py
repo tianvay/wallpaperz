@@ -170,9 +170,13 @@ def walls(mesh, poly, y0, ytop, col, kind):
 
 # ---------------------------------------------------------------------------------------------- read everything
 print('reading...')
-DET = load('detail.json'); RIV = load('river.json'); TALL = load('tall.json'); WIDE = load('wide.json'); BRG = load('bridges.json')
+DET = load('detail.json') + load('detail_city.json') + load('detail_tower.json'); RIV = load('river.json'); TALL = load('tall.json'); WIDE = load('wide.json'); BRG = load('bridges.json')
 EXT = box(-3800, -2200, 3800, 3300)                                    # the modelled ground
-DETAIL = Polygon([loc(-0.1400, 51.4915), loc(-0.1085, 51.4915), loc(-0.1085, 51.5095), loc(-0.1400, 51.5095)]).buffer(-5)
+def bbox_poly(S, W, N, E): return Polygon([loc(W, S), loc(E, S), loc(E, N), loc(W, N)]).buffer(-5)
+DETAIL_W = bbox_poly(51.4915, -0.1400, 51.5095, -0.1085)                # round the tower (fetch.py)
+DETAIL_C = bbox_poly(51.5080, -0.0950, 51.5195, -0.0730)                # the City round 22 Bishopsgate
+DETAIL_T = bbox_poly(51.5010, -0.0840, 51.5082, -0.0690)                # Tower Bridge and the Tower of London
+DETAIL = unary_union([DETAIL_W] + ([DETAIL_C] if load('detail_city.json') else []) + ([DETAIL_T] if load('detail_tower.json') else []))
 
 river = unary_union([g for e in RIV if (g := to_geom(e)) is not None]).intersection(EXT.buffer(-1))
 river = unary_union([p for p in polys(river) if p.area > 400])
@@ -224,8 +228,12 @@ for e in WIDE:
 merged = {}
 for name, one, w, hw, line in routes: merged.setdefault((name, one, hw), []).append((w, line))
 routes = []
+INNER = DETAIL.buffer(-3)   # Overpass hands over whole streets: keep the traffic where the roads are drawn
 for (name, one, hw), items in merged.items():
-    u = unary_union([l for _, l in items])
+    u = unary_union([l for _, l in items]).intersection(INNER)
+    if u.is_empty or u.geom_type not in ('LineString', 'MultiLineString'):
+        u = unary_union([g for g in getattr(u, 'geoms', []) if g.geom_type in ('LineString', 'MultiLineString')])
+        if u.is_empty: continue
     m = linemerge(u) if u.geom_type == 'MultiLineString' else u
     w = max(x for x, _ in items)
     for ln in getattr(m, 'geoms', [m]):
@@ -252,6 +260,7 @@ bridges = []
 def bridge_kind(name, t):
     n = (name or '').lower()
     if 'westminster' in n: return 'westminster'
+    if n == 'tower bridge': return 'towerbridge'
     if 'lambeth' in n: return 'lambeth'
     if 'jubilee' in n: return 'jubilee'
     if 'waterloo bridge' in n: return 'waterloo'
@@ -382,6 +391,8 @@ def collect(elems, outside_detail=False):
     return items
 B = collect(DET) + collect(TALL, outside_detail=True)
 seen = set(); B = [b for b in B if not (b['id'] in seen or seen.add(b['id']))]
+# built by hand in city.js: Westminster Abbey with its Chapter House, and the Leadenhall Building (the Cheesegrater)
+HAND = {364313092: 'Westminster Abbey', 363961396: 'Chapter House', 309413981: 'The Leadenhall Building'}
 parts = [b for b in B if b['part']]
 tree = shapely.STRtree([b['rp'] for b in parts])
 print('buildings + parts', len(B), 'parts', len(parts))
@@ -483,6 +494,7 @@ for b in B:
     if EXCLUDE.contains(b['rp']) or (eye is not None and eye.buffer(3).contains(b['rp'])): n_skip += 1; continue
     if river.buffer(-2).contains(b['rp']): n_skip += 1; continue          # boats and barges moored in the river
     if BRIDGE_ZONE.contains(b['rp']): n_skip += 1; continue
+    if b['id'] in HAND: continue
     if not b['part']:
         # an outline whose parts are mapped is drawn by its parts only
         idx = tree.query(g)
@@ -607,14 +619,43 @@ for i in range(60000):
 print('filler', len(FILL))
 
 # ---------------------------------------------------------------------------------------------- named towers
+# the UNESCO World Heritage Site (Palace, Abbey, St Margaret's): its outline marks the Westminster section in the HUD
+WHS = None
+for e in load('whs.json'):
+    g = to_geom(e)
+    if g is not None and not g.is_empty:
+        g = max(polys(g), key=lambda p: p.area).simplify(1.5)
+        WHS = {'pts': [[round(x, 1), round(z, 1)] for x, z in g.exterior.coords][:-1], 'area': round(g.area)}
+print('whs', WHS and (len(WHS['pts']), WHS['area']))
 LANDMARKS = {}
+for b in B:
+    if b['id'] in HAND:
+        cen, hl, hw_, ax = mrr(b['g'])
+        LANDMARKS[HAND[b['id']]] = {'x': round(cen[0], 1), 'z': round(cen[1], 1), 'l': round(2 * hl, 1), 'w': round(2 * hw_, 1), 'ax': [round(ax[0], 4), round(ax[1], 4)],
+            'h': num(b['t'].get('height')), 'pts': [[round(x, 2), round(z, 2)] for x, z in orient(b['g'].simplify(0.3), 1.0).exterior.coords][:-1]}
 for b in B:
     n = b['t'].get('name', '')
     if n in ('22 Bishopsgate Tower', 'The Shard') and not b['part']:
         cen, hl, hw_, ax = mrr(b['g'])
         LANDMARKS[n] = {'x': round(cen[0], 1), 'z': round(cen[1], 1), 'l': round(2 * hl, 1), 'w': round(2 * hw_, 1), 'ang': round(math.atan2(-ax[1], ax[0]), 4),
-                        'h': num(b['t'].get('height')), 'levels': num(b['t'].get('building:levels'))}
-print('landmarks', LANDMARKS)
+                        'h': num(b['t'].get('height')), 'levels': num(b['t'].get('building:levels')),
+                        'pts': [[round(x, 2), round(z, 2)] for x, z in orient(b['g'].simplify(0.3), 1.0).exterior.coords][:-1]}
+# 22 Bishopsgate steps back: the restaurants sit in its top part only, above the 260 m shoulder of the others
+L22 = LANDMARKS.get('22 Bishopsgate Tower')
+if L22:
+    out = next(b['g'] for b in B if b['t'].get('name') == '22 Bishopsgate Tower' and not b['part'])
+    p22 = [b for b in B if b['part'] and out.buffer(2).contains(b['g'].centroid)]
+    top = [b['g'] for b in p22 if (num(b['t'].get('height')) or 0) >= L22['h'] - 2]
+    if top:
+        g = max(polys(unary_union(top)), key=lambda p: p.area)
+        upper = [b['g'] for b in p22 if (num(b['t'].get('height')) or 0) >= 250]   # the floor plate at level 58 (Horizon 22)
+        up = max(polys(unary_union([u.buffer(0.3) for u in upper]).buffer(-0.3)), key=lambda p: p.area)
+        L22['outline'] = [[round(x, 2), round(z, 2)] for x, z in orient(up.simplify(0.3), 1.0).exterior.coords][:-1]
+        print('22 Bishopsgate level-58 plate', round(up.area), 'm2')
+        L22['pts'] = [[round(x, 2), round(z, 2)] for x, z in orient(g.simplify(0.3), 1.0).exterior.coords][:-1]
+        L22['shoulder'] = max([num(b['t'].get('height')) or 0 for b in p22 if (num(b['t'].get('height')) or 0) < L22['h'] - 2] or [0])
+        print('22 Bishopsgate top part', len(L22['pts']), 'pts, shoulder', L22['shoulder'], 'area', round(g.area))
+print('landmarks', {k: {kk: vv for kk, vv in v.items() if kk != 'pts'} for k, v in LANDMARKS.items()})
 
 # ---------------------------------------------------------------------------------------------- write
 def pack(m):
@@ -647,7 +688,7 @@ meta = {
     'buildings': n_drawn, 'theta': round(math.degrees(THETA), 3), 'water': WATER_Y, 'layers': layers,
     'bridges': [rb(b) for b in bridge_out], 'westminsterBridge': rb(wb) if wb else None,
     'eye': {'x': round(ecen[0], 2), 'z': round(ecen[1], 2), 'ang': round(math.atan2(-eax[1], eax[0]), 5), 'len': round(2 * ehl, 1)},
-    'victoriaTower': VT_INFO, 'centralTower': CT_INFO, 'landmarks': LANDMARKS,
+    'victoriaTower': VT_INFO, 'centralTower': CT_INFO, 'landmarks': LANDMARKS, 'whs': WHS, 'detail': [[[round(x, 1), round(z, 1)] for x, z in p.exterior.coords][:-1] for p in polys(DETAIL)],
     'lamps': lamps, 'trees': TREES, 'filler': FILL, 'routes': routes,
 }
 json.dump(meta, open(os.path.join(OUT, 'data', 'westminster.json'), 'w'), separators=(',', ':'))

@@ -14,7 +14,10 @@ const BIN = await (await fetch('data/westminster.bin')).arrayBuffer();
 export const WEST = new THREE.Group(); WEST.rotation.y = -META.theta * rad; scene.add(WEST);
 export const RIVER = { y: META.water - 0.6 };
 export const live = { lampMats: [], windowMats: [], eye: null, traffic: null, routes: null, boats: [], water: null, flag: null };
-export const PLACES = {};   // anchors for the HUD and the camera (Westminster frame)
+export const ZONE = META.whs ? META.whs.pts : null;   // the World Heritage Site's outline (Westminster frame, [x, z])
+export const ZONE_HA = META.whs ? META.whs.area / 1e4 : 0;
+export const PLACES = {};
+export const BISHOPSGATE = {};   // the top part's outline and its storey height, for the HUD's floor outlines   // anchors for the HUD and the camera (Westminster frame)
 export const STATS = { trees: META.trees.length, roadKm: Math.round(META.routes.reduce((s, r) => s + r.c.reduce((a, p, i) => i ? a + Math.hypot(p[0] - r.c[i - 1][0], p[1] - r.c[i - 1][1]) : 0, 0), 0) / 1000),
   buildings: META.buildings || 5000 };
 
@@ -73,7 +76,7 @@ mapMat.onBeforeCompile = (sh) => {
         } else if (KIND < 6.5) {               // granite: ashlar courses of the river wall and its parapet
           vec2 g = q / vec2(1.4, 0.55); g.x += step(1.0, mod(floor(g.y), 2.0)) * 0.5; vec2 fw = fwidth(g);
           float j = (1.0 - band(fract(g.x), 0.03, 0.97, fw.x) * band(fract(g.y), 0.06, 0.94, fw.y)) * (1.0 - smoothstep(0.3, 0.6, max(fw.x, fw.y)));
-          float wet = smoothstep(-1.6, -2.6, vWp.y) * (0.75 + 0.25 * vn(vec3(p * 0.3, vWp.y * 2.0)));   // below the high-water mark
+          float wet = smoothstep(-4.4, -5.0, vWp.y) * (0.75 + 0.25 * vn(vec3(p * 0.3, vWp.y * 2.0)));   // below the high-water mark
           col = base * (0.85 + 0.25 * hash2(floor(g) + 3.0)) * (1.0 - 0.25 * j) * (1.0 - 0.55 * wet);
         } else if (KIND < 9.5) {
           col = base;
@@ -187,7 +190,7 @@ const bridgeGreen = mix(P.green, P.teal, 0.25).lerp(P.s1, 0.45);
   const L = BRIDGE.L, W2 = BRIDGE.w / 2, b = new Build();
   const green = boxMat({ color: bridgeGreen, rough: 0.5, metal: 0.4, bump: 0 });
   const granite = boxMat({ map: tex('ashlar'), tile: [3.2, 3.2], color: mix(P.o2, P.text, 0.35).lerp(P.lav, 0.08), bump: 0.02 });
-  const WATER = META.water, SPRING = WATER + 0.4, CROWN = -1.05, DECK = 0.28;
+  const WATER = META.water, SPRING = WATER + 0.4, CROWN = -0.35, DECK = 0.28;   // the arches' crown: high enough for a river boat at high water
   const FT = 0.3048, spansFt = [94.5, 104.5, 115, 120, 115, 104.5, 94.5], PIER = 5.2, ABUT = 3;
   const k = (L - 2 * ABUT - 6 * PIER) / (spansFt.reduce((a, s) => a + s, 0) * FT);   // the real proportions, fitted to the river's width here
   const spans = []; let x = ABUT;
@@ -295,14 +298,14 @@ const bridgeGreen = mix(P.green, P.teal, 0.25).lerp(P.s1, 0.45);
   const concrete = boxMat({ color: mix(P.o0, P.o2, 0.5), rough: 0.95, bump: 0 });
   const WATER = META.water, done = new Set();
   for (const br of META.bridges) {
-    if (br.k === 'westminster' || br.len < 100 || /Pier/.test(br.name)) continue;
+    if (br.k === 'westminster' || br.k === 'towerbridge' || br.len < 100 || /Pier/.test(br.name)) continue;
     const key = br.name + Math.round(br.x / 60) + Math.round(br.z / 60); if (done.has(key)) continue; done.add(key);
     const g = new THREE.Group(); g.position.set(br.x, 0, br.z); g.rotation.y = br.ang; WEST.add(g);
     const L = br.len, kind = br.k;
     const W = { lambeth: 18, jubilee: 4.7, rail: 14, waterloo: 25, road: 20 }[kind] || 20;
     const nSpan = { lambeth: 5, jubilee: 6, rail: 9, waterloo: 5, road: 5 }[kind] || 5;
     const mat = kind === 'lambeth' ? red : kind === 'waterloo' ? concrete : kind === 'jubilee' ? white : kind === 'rail' ? steel : stone;
-    const deckY = kind === 'jubilee' ? 2.2 : kind === 'rail' ? 1.8 : 0.4, thick = kind === 'waterloo' ? 2.4 : 1.4;
+    const deckY = kind === 'jubilee' ? 2.2 : kind === 'rail' ? 1.8 : kind === 'waterloo' ? 1.4 : 0.4, thick = kind === 'waterloo' ? 2.4 : 1.4;
     const bb = new Build();
     bb.box(mat, L + 8, thick, W, L / 2, deckY - thick, 0);
     bb.box(M.dark, L + 8, 0.06, W - 1, L / 2, deckY, 0);
@@ -409,19 +412,70 @@ cityMat.onBeforeCompile = (sh) => {
   const SH = (META.landmarks || {})['The Shard'];
   if (SH) { red.position.set(SH.x, (SH.h || 306) + 2, SH.z); WEST.add(red); } else { red.position.set(2630, 308, -420); scene.add(red); }
   live.shardLight = red;
-  // 22 Bishopsgate, the City's tallest tower (278 m): Gordon Ramsay's restaurants on its top floors, a band of warm light at night
+  // 22 Bishopsgate, the City's tallest tower (278 m, PLP Architecture, 2020). Its body comes from the map; on floors 58–61
+  // a glass skin that follows the real outline 0.3 m out shows Gordon Ramsay's restaurants (Lucky Cat, Restaurant
+  // Gordon Ramsay High, the bar and the academy): tall panes, slab edges, warm light inside after dark
   const BG = (META.landmarks || {})['22 Bishopsgate Tower'];
-  if (BG) {
-    const h = BG.h || 278, fl = h / ((BG.levels || 62) + 1.5), y0 = fl * 58, y1 = fl * 61.5;
-    PLACES.bishopsgate = new THREE.Vector3(BG.x, y1, BG.z);
-    const bandMat = new THREE.MeshStandardMaterial({ color: P.crust, emissive: mix(P.peach, P.yellow, 0.4), emissiveIntensity: 0, roughness: 0.3 });
-    live.windowMats.push(bandMat);
-    const band = new THREE.Mesh(new THREE.BoxGeometry(BG.l + 0.6, y1 - y0, BG.w + 0.6), bandMat);
-    band.position.set(BG.x, (y0 + y1) / 2, BG.z); band.rotation.y = BG.ang; WEST.add(band);
-    const beacon = new THREE.Mesh(new THREE.SphereGeometry(3, 8, 6), new THREE.MeshBasicMaterial({ color: P.peach, transparent: true, opacity: 0 }));
-    beacon.position.set(BG.x, h + 3, BG.z); WEST.add(beacon); live.bgBeacon = beacon;
+  if (BG && BG.pts) {
+    const h = BG.h || 278, fl = h / ((BG.levels || 62) + 1.5), y0 = (BG.shoulder || fl * 57.6) + 0.4, y1 = h - 0.6;   // floors 58–61, above the 260 m shoulder
+    PLACES.bishopsgate = new THREE.Vector3(BG.x, fl * 60, BG.z);
+    BISHOPSGATE.pts = BG.pts; BISHOPSGATE.outline = BG.outline || BG.pts; BISHOPSGATE.h = h; BISHOPSGATE.fl = fl; BISHOPSGATE.shoulder = BG.shoulder || 0;
+    BISHOPSGATE.crown = [y0, y1];   // four storeys up here: 58M, 59, 60, 61 (Time Out: the Ramsay floors)
+    // one tile = 6 m wide, two storeys high
+    const tile = (lit) => {
+      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 512; const g = cv.getContext('2d');
+      const rnd = mulberry(lit ? 11 : 12);
+      g.fillStyle = lit ? '#000' : '#4a5577'; g.fillRect(0, 0, 512, 512);
+      for (let s = 0; s < 2; s++) for (let p = 0; p < 4; p++) {
+        const x = p * 128 + 5, y = s * 256 + 22, w = 118, hh = 228;
+        if (lit) {
+          const on = rnd() < 0.85, warm = 0.55 + 0.45 * rnd();
+          if (on) { const gr = g.createLinearGradient(0, y, 0, y + hh); gr.addColorStop(0, `rgba(255,${190 + 40 * warm | 0},${120 + 60 * warm | 0},0.55)`); gr.addColorStop(1, `rgba(255,${170 + 50 * warm | 0},${100 + 50 * warm | 0},1)`); g.fillStyle = gr; g.fillRect(x, y, w, hh); }
+          // tables and people against the light, the odd pendant lamp
+          g.fillStyle = 'rgba(0,0,0,0.55)'; for (let k = 0; k < 3; k++) { const px = x + 10 + rnd() * (w - 30); g.fillRect(px, y + hh - 70 + rnd() * 20, 14 + rnd() * 16, 70); }
+          g.fillStyle = 'rgba(255,240,200,1)'; for (let k = 0; k < 2; k++) g.fillRect(x + 15 + rnd() * (w - 30), y + 28, 6, 6);
+        } else {
+          const gr = g.createLinearGradient(x, y, x + w, y + hh); gr.addColorStop(0, '#a3b2d4'); gr.addColorStop(0.5, '#7584ab'); gr.addColorStop(1, '#93a3c8');
+          g.fillStyle = gr; g.fillRect(x, y, w, hh);
+        }
+      }
+      if (!lit) { g.fillStyle = '#c9cfe0'; for (let s = 0; s < 2; s++) g.fillRect(0, s * 256, 512, 7); g.fillStyle = '#8b93ad'; for (let p = 0; p <= 4; p++) g.fillRect(p * 128 - 3, 0, 6, 512); }
+      const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+      t.colorSpace = THREE.SRGBColorSpace; return t;
+    };
+    const skinMat = new THREE.MeshStandardMaterial({ map: tile(false), emissiveMap: tile(true), emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0, roughness: 0.22, metalness: 0.35 });
+    live.crown = skinMat;   // lit a little by day too: people at lunch up there
+    const pts = BG.pts, n = pts.length, cx = pts.reduce((a, p) => a + p[0], 0) / n, cz = pts.reduce((a, p) => a + p[1], 0) / n;
+    const pos = [], uv = [], nor = []; let run = 0;
+    const off = (i) => {   // the outline pushed 0.3 m out, along the bisector of its two edges
+      const [px, pz] = pts[(i - 1 + n) % n], [x, z] = pts[i], [nx, nz] = pts[(i + 1) % n];
+      const e1 = [x - px, z - pz], e2 = [nx - x, nz - z], l1 = Math.hypot(...e1) || 1, l2 = Math.hypot(...e2) || 1;
+      let ox = e1[1] / l1 + e2[1] / l2, oz = -e1[0] / l1 - e2[0] / l2; const lo = Math.hypot(ox, oz) || 1; ox /= lo; oz /= lo;
+      if (ox * (x - cx) + oz * (z - cz) < 0) { ox = -ox; oz = -oz; }
+      return [x + ox * 0.3, z + oz * 0.3];
+    };
+    const O = pts.map((_, i) => off(i)), V = 2;   // the tile holds two storeys: four in the crown
+    for (let i = 0; i < n; i++) {
+      const [ax, az] = O[i], [bx, bz] = O[(i + 1) % n], L = Math.hypot(bx - ax, bz - az); if (L < 0.05) continue;
+      let ox = (bz - az) / L, oz = -(bx - ax) / L; if (ox * ((ax + bx) / 2 - cx) + oz * ((az + bz) / 2 - cz) < 0) { ox = -ox; oz = -oz; }
+      const u0 = run / 6, u1 = (run + L) / 6; run += L;
+      const A = [ax, y0, az], B = [bx, y0, bz], C = [bx, y1, bz], D = [ax, y1, az];
+      const flip = (-(bz - az)) * ox + (bx - ax) * oz <= 0;   // wind each quad so it faces out
+      const tri = flip ? [[A, u0, 0], [C, u1, V], [B, u1, 0], [A, u0, 0], [D, u0, V], [C, u1, V]] : [[A, u0, 0], [B, u1, 0], [C, u1, V], [A, u0, 0], [C, u1, V], [D, u0, V]];
+      for (const [p, u, v] of tri) { pos.push(...p); uv.push(u, v); nor.push(ox, 0, oz); }
+    }
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); sg.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    const skin = new THREE.Mesh(sg, skinMat); skin.castShadow = false; WEST.add(skin);
+    // a roof terrace rail and the cap of the tower, so the top reads as an edge and not a cut
+    const rail = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(O.map(([x, z]) => new THREE.Vector3(x, h + 1.1, z))), new THREE.LineBasicMaterial({ color: mix(P.text, P.peach, 0.3), transparent: true, opacity: 0.8 }));
+    WEST.add(rail);
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(1.4, 8, 6), new THREE.MeshBasicMaterial({ color: P.red, transparent: true, opacity: 0 }));
+    beacon.position.set(cx, h + 2.5, cz); WEST.add(beacon); live.bgBeacon = beacon;
   }
 }
+
+function mulberry(a) { return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 // ---------------------------------------------------------------------------------------------- Victoria Tower
 // the palace's south tower, 98.5 m to the base of its flagstaff (Barry, 1843–1860): a square of about 24 m with octagonal
@@ -510,6 +564,301 @@ cityMat.onBeforeCompile = (sh) => {
   }
   b.add(M.gold, new THREE.SphereGeometry(0.5, 8, 6), C.x, y0 + 35 + 32.4, C.z);
   b.done(WEST);
+}
+
+// ---------------------------------------------------------------------------------------------- shared for the landmarks
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+function lancet(w, h) {   // a pointed window, its foot at y = 0
+  const s = new THREE.Shape(), r = w / 2;
+  s.moveTo(-r, 0); s.lineTo(-r, h - w * 0.75); s.quadraticCurveTo(-r, h - w * 0.15, 0, h); s.quadraticCurveTo(r, h - w * 0.15, r, h - w * 0.75); s.lineTo(r, 0); s.closePath();
+  return new THREE.ShapeGeometry(s, 5);
+}
+// a window on a wall: ry turns its face (0 faces +z, PI faces -z, PI/2 faces +x, -PI/2 faces -x)
+function win(b, w, h, x, y, z, ry, mat = M.window) { const g = lancet(w, h); g.rotateY(ry); g.translate(x, y, z); b.add(mat, g); }
+// a ridge roof along x from x0 to x1, eaves at y, width w, rise r
+function ridgeX(b, mat, x0, x1, w, y, r, z = 0) {
+  const s = new THREE.Shape(); s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(0, r); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: x1 - x0, bevelEnabled: false }); g.rotateY(Math.PI / 2); g.translate(x0, y, z); b.add(mat, g);
+}
+function ridgeZ(b, mat, z0, z1, w, y, r, x = 0) {
+  const s = new THREE.Shape(); s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(0, r); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: z1 - z0, bevelEnabled: false }); g.translate(x, y, z0); b.add(mat, g);
+}
+function pinnacle(b, x, y, z, r, h, mat = M.ashlar) { b.cyl(mat, r, r, h * 0.55, x, y, z, 8); const c = new THREE.ConeGeometry(r * 1.05, h * 0.45, 8); c.translate(0, y + h * 0.55 + h * 0.225, 0); b.add(mat, c, x, 0, z); }
+function pyramidRoof(b, mat, x, y, z, w, d, h) { const c = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4); c.rotateY(Math.PI / 4); c.scale(w, h, d); c.translate(x, y + h / 2, z); b.add(mat, c); }
+// glass towers: floor slabs and lit panes from the world position, so any shape gets them
+function towerGlass(col) {
+  const m = new THREE.MeshStandardMaterial({ color: col, roughness: 0.22, metalness: 0.55 });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.night = cityU.night;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW2; varying vec3 vN2;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvW2 = (modelMatrix * vec4(position, 1.0)).xyz; vN2 = normalize(mat3(modelMatrix) * normal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW2; varying vec3 vN2; uniform float night;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { vec2 g = vec2(abs(vN2.x) > abs(vN2.z) ? vW2.z : vW2.x, vW2.y) / vec2(3.0, 4.2);
+        vec2 f = fract(g), id = floor(g), fw = fwidth(g);
+        float slab = smoothstep(0.84 - fw.y, 0.84 + fw.y, f.y) * clamp(1.5 - fw.y * 3.0, 0.0, 1.0);
+        diffuseColor.rgb *= 1.0 - 0.3 * slab;
+        float lit = step(0.5, fract(sin(dot(floor(id / vec2(4.0, 1.0)), vec2(12.9898, 78.233))) * 43758.5453));
+        totalEmissiveRadiance += vec3(1.0, 0.84, 0.6) * (1.0 - slab) * lit * night * 0.5 * step(abs(vN2.y), 0.7); }`);
+  };
+  return m;
+}
+
+// ---------------------------------------------------------------------------------------------- Tower Bridge
+// Horace Jones and John Wolfe Barry, 1886–1894. Two Gothic towers on piers in the river, 65 m high, joined by the high-level
+// walkways 42 m above high water; between them the two bascules (61 m) that rise for tall ships; to the banks the
+// suspension side spans (82 m), their chains hung from the towers to the shore towers. Blue and white since the 2008–2012
+// repaint. Laid on its line in the map. TB.lift (0…1) raises the bascules.
+export const TB = { lift: 0 };
+{
+  const br = META.bridges.filter((b) => b.k === 'towerbridge').sort((a, b) => b.len - a.len)[0];
+  if (br) {
+    const g = new THREE.Group(); g.position.set(br.x, 0, br.z); g.rotation.y = br.ang; WEST.add(g);
+    const L = br.len, mid = L / 2, HW = META.water + 1.2, DECK = HW + 7.6, RW = 18, b = new Build();
+    const blue = boxMat({ color: mix(P.sapph, P.blue, 0.45).lerp(P.s1, 0.2), rough: 0.45, metal: 0.4, bump: 0 });
+    const white = boxMat({ color: mix(P.text, P.o2, 0.12), rough: 0.6, metal: 0.2, bump: 0 });
+    const granite = boxMat({ map: tex('ashlar'), tile: [3.2, 3.2], color: mix(P.o2, P.text, 0.35), bump: 0.02 });
+    const TW = 19, TD = 28, T = [mid - 30.5 - TW / 2, mid + 30.5 + TW / 2], TOP = HW + 50, A = [7, L - 7];
+    PLACES.towerbridge = new THREE.Vector3(br.x + Math.cos(br.ang) * mid, 30, br.z - Math.sin(br.ang) * mid);
+    const px = Math.sin(br.ang), pz = Math.cos(br.ang);   // across the bridge (downstream side)
+    TB.view = Math.atan2(-pz, -px); TB.at = [PLACES.towerbridge.x, PLACES.towerbridge.z]; TB.ang = br.ang;
+    // the gothic tower: two halves either side of the road, joined above it; corner turrets, a steep roof
+    const tower = (cx, w, d, y0, top, tr, big) => {
+      for (const sz of [-1, 1]) b.box(M.stone, w, top - y0, (d - RW) / 2, cx, y0, sz * (RW / 2 + (d - RW) / 4));
+      b.box(M.stone, w, top - (DECK + (big ? 11 : 7)), RW, cx, DECK + (big ? 11 : 7), 0);
+      for (const y of big ? [DECK + 11, HW + 41, top - 1] : [DECK + 7, top - 1]) b.box(M.ashlar, w + 0.6, 0.8, d + 0.6, cx, y, 0);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const x = cx + sx * (w / 2 - tr * 0.7), z = sz * (d / 2 - tr * 0.7);
+        b.cyl(M.stone, tr, tr, top + 4 - y0, x, y0, z, 8);
+        const c = new THREE.ConeGeometry(tr * 1.1, big ? 8 : 4, 8); c.translate(0, top + 4 + (big ? 4 : 2), 0); b.add(M.roof, c, x, 0, z);
+        b.add(M.gold, new THREE.SphereGeometry(big ? 0.45 : 0.3, 8, 6), x, top + 4 + (big ? 8.2 : 4.2), z);
+      }
+      pyramidRoof(b, M.roof, cx, top, 0, w - 2 * tr, d - 2 * tr, big ? 13 : 6);
+      if (big) { b.cyl(M.iron, 0.3, 0.12, 6, cx, top + 12, 0, 6); b.add(M.gold, new THREE.SphereGeometry(0.4, 8, 6), cx, top + 18.2, 0); }
+      // windows in tiers on all four faces
+      const tiers = big ? [DECK + 14, DECK + 23, HW + 31, HW + 44] : [DECK + 9];
+      for (const y of tiers) {
+        for (const dz of [-RW / 2 - 2, 0, RW / 2 + 2]) if (y > DECK + 11 || dz) for (const sx of [-1, 1]) win(b, 2.2, big ? 5.5 : 3.5, cx + sx * (w / 2 + 0.05), y, dz, sx * Math.PI / 2);
+        for (const sz of [-1, 1]) for (const dx of [-w / 4, w / 4]) win(b, 2.2, big ? 5.5 : 3.5, cx + dx, y, sz * (d / 2 + 0.05), sz > 0 ? 0 : Math.PI);
+      }
+      // the road arch through it
+      for (const sx of [-1, 1]) { const a = lancet(RW - 1, big ? 13 : 8.5); a.rotateY(sx * Math.PI / 2); a.translate(cx + sx * (w / 2 + 0.08), DECK - 0.5, 0); b.add(M.dark, a); }
+    };
+    for (const cx of T) {   // the river piers with pointed cutwaters, and the main towers
+      b.box(granite, TW + 8, DECK - (HW - 6), TD + 6, cx, HW - 6, 0);
+      for (const sz of [-1, 1]) b.box(granite, (TW + 8) / Math.SQRT2, DECK - 1 - (HW - 6), (TW + 8) / Math.SQRT2, cx, HW - 6, sz * (TD / 2 + 3), Math.PI / 4);
+      tower(cx, TW, TD, DECK - 1, TOP, 2.6, true);
+    }
+    for (const cx of A) { b.box(granite, 12, DECK - (HW - 4), RW + 8, cx, HW - 4, 0); tower(cx, 11, RW + 7, DECK - 1, DECK + 15, 1.6, false); }
+    // the high-level walkways: two lattice girders, blue, a glass floor since 2014
+    const x0 = T[0] + TW / 2, x1 = T[1] - TW / 2, wy = HW + 42, wh = 4.6;
+    for (const sz of [-1, 1]) {
+      const zc = sz * (TD / 2 - 3.2);
+      b.box(blue, x1 - x0, 0.7, 4.2, (x0 + x1) / 2, wy, zc); b.box(blue, x1 - x0, 0.6, 4.2, (x0 + x1) / 2, wy + wh - 0.6, zc);
+      for (const fz of [-1, 1]) {
+        const z = zc + fz * 2.0;
+        for (let x = x0, k = 0; x < x1 - 0.1; x += 3.05, k++) {
+          strut(b, blue, V3(x, wy + 0.6, z), V3(Math.min(x1, x + 3.05), wy + wh - 0.6, z), 0.12);
+          strut(b, blue, V3(x, wy + wh - 0.6, z), V3(Math.min(x1, x + 3.05), wy + 0.6, z), 0.12);
+          strut(b, blue, V3(x, wy + 0.6, z), V3(x, wy + wh - 0.6, z), 0.16);
+        }
+      }
+      const gl = new THREE.BoxGeometry(x1 - x0, wh - 1.4, 3.6); gl.translate((x0 + x1) / 2, wy + wh / 2, zc); b.add(M.window, gl);
+    }
+    // the side spans: deck, and the chains from the main towers' walkway level to the top of the shore towers
+    for (const side of [0, 1]) {
+      const xa = side ? T[1] + TW / 2 : A[0] + 5.5, xb = side ? A[1] - 5.5 : T[0] - TW / 2;
+      b.box(white, xb - xa, 1.3, RW, (xa + xb) / 2, DECK - 1.3, 0); b.box(M.dark, xb - xa, 0.06, RW - 1.2, (xa + xb) / 2, DECK, 0);
+      for (const sz of [-1, 1]) b.box(white, xb - xa, 1.1, 0.35, (xa + xb) / 2, DECK, sz * (RW / 2 - 0.2));
+      const pT = V3(side ? T[1] + TW / 2 : T[0] - TW / 2, HW + 41, 0), pA = V3(side ? A[1] - 5.5 : A[0] + 5.5, DECK + 13, 0), c = V3((pT.x + pA.x) / 2, DECK - 24, 0);
+      for (const sz of [-1, 1]) {
+        const z = sz * (RW / 2 + 1.0), N = 26, P0 = [];
+        for (let i = 0; i <= N; i++) { const t = i / N, u = 1 - t; P0.push(V3(u * u * pT.x + 2 * u * t * c.x + t * t * pA.x, Math.max(DECK + 1.4, u * u * pT.y + 2 * u * t * c.y + t * t * pA.y), z)); }
+        for (let i = 0; i < N; i++) {
+          const a = P0[i], e = P0[i + 1], up = V3(0, 1.5, 0);
+          strut(b, blue, a, e, 0.42); strut(b, blue, a.clone().add(up), e.clone().add(up), 0.3);
+          strut(b, blue, a, e.clone().add(up), 0.12); strut(b, blue, a.clone().add(up), a, 0.14);
+          if (a.y > DECK + 2.5) strut(b, blue, a, V3(a.x, DECK + 0.9, z), 0.1);
+        }
+      }
+    }
+    // the approaches on land rise to the shore towers
+    for (const [xa, xb] of [[-36, A[0] - 5.5], [A[1] + 5.5, L + 36]]) {
+      const len = xb - xa, rise = xa < 0 ? DECK : -DECK, gr = new THREE.BoxGeometry(Math.hypot(len, rise), 1.2, RW);
+      gr.translate(0, -0.6, 0); gr.rotateZ(Math.atan2(rise, len)); gr.translate((xa + xb) / 2, DECK / 2, 0); b.add(white, gr);
+    }
+    b.done(g, true);
+    // the bascules: 30.5 m leaves, hinged at the towers, counterweighted inside the piers; they rise up to 86°
+    const leafLen = (x1 - x0) / 2, leaves = [];
+    for (const side of [0, 1]) {
+      const pivot = new THREE.Group(); pivot.position.set(side ? x1 : x0, DECK, 0); pivot.rotation.y = side ? Math.PI : 0; g.add(pivot);
+      const hinge = new THREE.Group(); pivot.add(hinge); leaves.push(hinge);
+      const lb = new Build();
+      lb.box(blue, leafLen - 0.15, 1.8, RW, (leafLen - 0.15) / 2, -1.9, 0); lb.box(M.dark, leafLen - 0.15, 0.06, RW - 1.2, (leafLen - 0.15) / 2, -0.1, 0);
+      for (const sz of [-1, 1]) { lb.box(white, leafLen - 0.15, 1.1, 0.35, (leafLen - 0.15) / 2, -0.1, sz * (RW / 2 - 0.2)); lb.box(blue, leafLen - 0.15, 0.5, 0.6, (leafLen - 0.15) / 2, 1.0, sz * (RW / 2 - 0.2)); }
+      lb.done(hinge, true);
+    }
+    TB.leaves = leaves;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------- Westminster Abbey
+// Henry III's church (from 1245), the nave finished 1517, the Lady Chapel of Henry VII (1503–1509), Hawksmoor's west towers
+// (68.7 m, 1745). A nave of 31 m with two tiers of flying buttresses, the transepts with the north rose window, the low
+// lantern over the crossing, the polygonal east end, the octagonal Chapter House to the south-east. The plan is fitted
+// to the outline in the map; the heights are the real ones.
+export const ABBEY = {};
+{
+  const A = (META.landmarks || {})['Westminster Abbey'];
+  if (A) {
+    let e = A.ax; if (e[0] < 0) e = [-e[0], -e[1]];   // the long axis, pointing east
+    let u0 = 1e9, u1 = -1e9; for (const [x, z] of A.pts) { const u = (x - A.x) * e[0] + (z - A.z) * e[1]; u0 = Math.min(u0, u); u1 = Math.max(u1, u); }
+    const th = Math.atan2(-e[1], e[0]), g = new THREE.Group(); g.position.set(A.x + e[0] * u0, 0, A.z + e[1] * u0); g.rotation.y = th; WEST.add(g);
+    const s = (u1 - u0) / 162, X = (v) => v * s, b = new Build();
+    const at = (x, z) => [A.x + e[0] * (u0 + X(x)) - e[1] * z, A.z + e[1] * (u0 + X(x)) + e[0] * z];   // abbey plan → Westminster frame (z: south)
+    ABBEY.at = at(85, 0); ABBEY.north = Math.atan2(-e[0], e[1]);   // the bearing of its north side (towards Parliament Square)
+    ABBEY.view = Math.atan2(-e[0] - e[1] * 0.7, e[1] - e[0] * 0.7);   // north-west: the west towers and the north front
+    PLACES.abbey = new THREE.Vector3(ABBEY.at[0], 40, ABBEY.at[1]);
+    const NW = 5.8, AW = 11.5, VAULT = 31, AISLE = 16;
+    // nave and choir: the high central vessel, the aisles, the clerestory and aisle windows, the lead roofs
+    for (const [xa, xb] of [[0, 82], [100, 128]]) {
+      b.box(M.stone, X(xb - xa), VAULT + 2, NW * 2, X((xa + xb) / 2), 0, 0);
+      b.box(M.ashlar, X(xb - xa), 1, NW * 2 + 0.6, X((xa + xb) / 2), VAULT + 2, 0);
+      ridgeX(b, M.roof, X(xa), X(xb), NW * 2 + 0.4, VAULT + 3, 8);
+      for (const sz of [-1, 1]) {
+        b.box(M.stone, X(xb - xa - (xa ? 0 : 9)), AISLE, AW - NW, X((xa + xb + (xa ? 0 : 9)) / 2), 0, sz * (NW + AW) / 2);
+        // a lean-to roof (rotated, the shape's x becomes -z: so the south one is drawn mirrored)
+        const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(-sz * (AW - NW + 0.3), 0); sh.lineTo(0, 4.5); sh.closePath();
+        const lg = new THREE.ExtrudeGeometry(sh, { depth: X(xb - xa - (xa ? 0 : 9)), bevelEnabled: false }); lg.rotateY(Math.PI / 2);
+        lg.translate(X(xa + (xa ? 0 : 9)), AISLE, sz * NW); b.add(M.roof, lg);
+        for (let x = xa + (xa ? 3 : 12); x < xb - 2; x += 6.6) {
+          win(b, 2.6, 9, X(x + 3.3), 20.5, sz * (NW + 0.05), sz > 0 ? 0 : Math.PI);
+          win(b, 2.2, 7, X(x + 3.3), 4.5, sz * (AW + 0.05), sz > 0 ? 0 : Math.PI);
+          // flying buttresses: a pier with a pinnacle, two flyers to the clerestory wall
+          const bx = X(x), pz = sz * (AW + 2.2);
+          b.box(M.ashlar, 1.6, 23, 2.4, bx, 0, pz); pinnacle(b, bx, 23, pz, 0.7, 6);
+          strut(b, M.ashlar, V3(bx, 21.5, pz), V3(bx, 28, sz * NW), 0.45);
+          strut(b, M.ashlar, V3(bx, 16.5, pz), V3(bx, 21.5, sz * NW), 0.4);
+        }
+      }
+    }
+    // the west front between Hawksmoor's towers: the great west window, the portal
+    win(b, 6.5, 15, -0.08, 13, 0, -Math.PI / 2);
+    { const p = lancet(4, 7.5); p.rotateY(-Math.PI / 2); p.translate(-0.1, 0, 0); b.add(M.dark, p); }
+    for (const sz of [-1, 1]) {   // the west towers, 68.7 m to the pinnacles
+      const tz = sz * 8.7, TS = 9.4;
+      b.box(M.stone, TS, 56, TS, X(4.7), 0, tz);
+      for (const y of [16, 33, 44, 56]) b.box(M.ashlar, TS + 0.5, 0.8, TS + 0.5, X(4.7), y, tz);
+      for (const [dx, dz, ry] of [[-TS / 2 - 0.05, 0, -Math.PI / 2], [0, sz * (TS / 2 + 0.05), sz > 0 ? 0 : Math.PI], [TS / 2 + 0.05, 0, Math.PI / 2]]) {
+        win(b, 2.4, 8, X(4.7) + dx, 46, tz + dz, ry); win(b, 2, 6, X(4.7) + dx, 35, tz + dz, ry);
+      }
+      if (sz < 0) b.add(M.gold, new THREE.TorusGeometry(1.4, 0.18, 6, 24).rotateX(0), X(4.7), 39.5, tz - TS / 2 - 0.1);   // the one-handed clock (1738)
+      for (const cx of [-1, 1]) for (const cz of [-1, 1]) pinnacle(b, X(4.7) + cx * (TS / 2 - 0.8), 56, tz + cz * (TS / 2 - 0.8), 0.9, 12.7);
+      for (let k = -1; k <= 1; k++) for (const [dx, dz] of [[k * 2.5, -TS / 2 + 0.3], [k * 2.5, TS / 2 - 0.3], [-TS / 2 + 0.3, k * 2.5], [TS / 2 - 0.3, k * 2.5]]) b.box(M.ashlar, 0.8, 1.6, 0.8, X(4.7) + dx, 56.8, tz + dz);
+    }
+    // the transepts, the north rose window, the lantern over the crossing
+    const tx = X(91), TWD = 18;
+    b.box(M.stone, TWD, VAULT + 2, 66, tx, 0, -3);
+    ridgeZ(b, M.roof, -36, 30, TWD + 0.4, VAULT + 3, 8, tx);
+    win(b, 5, 9, tx, 1, -36.08, Math.PI, M.dark);
+    { const r = new THREE.CircleGeometry(5, 24); r.rotateY(Math.PI); r.translate(tx, 21, -36.06); b.add(M.window, r);
+      const ring = new THREE.TorusGeometry(5.1, 0.35, 6, 32); ring.translate(tx, 21, -36.2); b.add(M.ashlar, ring);
+      for (let k = 0; k < 8; k++) { const sp = new THREE.BoxGeometry(0.25, 10, 0.3); sp.rotateZ(k * Math.PI / 8); sp.translate(tx, 21, -36.2); b.add(M.ashlar, sp); } }
+    for (const cx of [-1, 1]) for (const zz of [-36, 30]) pinnacle(b, tx + cx * (TWD / 2 - 0.6), 0, zz, 1.4, 44);
+    b.box(M.stone, 13, 14, 13, tx, VAULT + 2, 0); b.box(M.ashlar, 13.6, 0.8, 13.6, tx, VAULT + 16, 0);
+    for (const sx of [-1, 1]) { win(b, 2.2, 7, tx + sx * 6.55, VAULT + 6, -3, sx * Math.PI / 2); win(b, 2.2, 7, tx + sx * 6.55, VAULT + 6, 3, sx * Math.PI / 2);
+      win(b, 2.2, 7, tx - 3, VAULT + 6, sx * 6.55, sx > 0 ? 0 : Math.PI); win(b, 2.2, 7, tx + 3, VAULT + 6, sx * 6.55, sx > 0 ? 0 : Math.PI); }
+    for (const cx of [-1, 1]) for (const cz of [-1, 1]) pinnacle(b, tx + cx * 6, VAULT + 16, cz * 6, 0.7, 6);
+    pyramidRoof(b, M.roof, tx, VAULT + 16.5, 0, 12, 12, 3.5);
+    // the east end: Henry III's polygonal apse with its ring of chapels
+    b.cyl(M.stone, 6.4, 6.4, VAULT + 2, X(128), 0, 0, 8, Math.PI / 8);
+    { const c = new THREE.ConeGeometry(6.8, 8, 8); c.rotateY(Math.PI / 8); c.translate(X(128), VAULT + 6, 0); b.add(M.roof, c); }
+    b.cyl(M.stone, 12.5, 12.5, AISLE, X(125), 0, 0, 10);
+    { const c = new THREE.ConeGeometry(13, 4, 10); c.translate(X(125), AISLE + 2, 0); b.add(M.roof, c); }
+    // Henry VII's Lady Chapel: lower, with octagonal turrets and ogee caps along its sides
+    const lx0 = 137, lx1 = 158;
+    b.box(M.stone, X(lx1 - lx0), 25, 14, X((lx0 + lx1) / 2), 0, 0); ridgeX(b, M.roof, X(lx0), X(lx1), 14.4, 25, 5);
+    for (const sz of [-1, 1]) b.box(M.stone, X(lx1 - lx0), 17, 3.5, X((lx0 + lx1) / 2), 0, sz * 8.75);
+    b.cyl(M.stone, 7.4, 7.4, 25, X(lx1), 0, 0, 8, Math.PI / 8);
+    { const c = new THREE.ConeGeometry(7.6, 5, 8); c.rotateY(Math.PI / 8); c.translate(X(lx1), 27.5, 0); b.add(M.roof, c); }
+    for (let x = lx0 + 2; x <= lx1; x += 5.2) for (const sz of [-1, 1]) {
+      b.cyl(M.ashlar, 0.9, 0.9, 28, X(x), 0, sz * 10.8, 8);
+      b.add(M.ashlar, new THREE.SphereGeometry(1.15, 8, 6), X(x), 28.6, sz * 10.8);
+      const c = new THREE.ConeGeometry(0.9, 2.6, 8); c.translate(X(x), 30.6, sz * 10.8); b.add(M.ashlar, c);
+      if (x < lx1 - 3) { win(b, 3, 10, X(x + 2.6), 10, sz * 10.55, sz > 0 ? 0 : Math.PI); strut(b, M.ashlar, V3(X(x), 22, sz * 10.8), V3(X(x), 24, sz * 7), 0.3); }
+    }
+    b.done(g, true);
+    // the Chapter House (1250–1259): an octagon 18 m across with tall windows, a low roof and flying buttresses all round
+    const C = (META.landmarks || {})['Chapter House'];
+    if (C) {
+      const cb = new Build(), R = 9.3, cg = new THREE.Group(); cg.position.set(C.x, 0, C.z); WEST.add(cg);
+      ABBEY.chapter = [C.x, C.z];
+      cb.cyl(M.stone, R, R, 19, 0, 0, 0, 8, Math.PI / 8);
+      { const c = new THREE.ConeGeometry(R * 1.04, 8, 8); c.rotateY(Math.PI / 8); c.translate(0, 23, 0); cb.add(M.roof, c); }
+      for (let k = 0; k < 8; k++) {
+        const a = k * Math.PI / 4, ap = R * Math.cos(Math.PI / 8) + 0.05;
+        win(cb, 4, 11, Math.sin(a) * ap, 5, Math.cos(a) * ap, a);
+        const ca = a + Math.PI / 8, px = Math.sin(ca), pz = Math.cos(ca);
+        cb.box(M.ashlar, 1.4, 15, 1.4, px * (R + 5), 0, pz * (R + 5), -ca); pinnacle(cb, px * (R + 5), 15, pz * (R + 5), 0.6, 5);
+        strut(cb, M.ashlar, V3(px * (R + 5), 13.5, pz * (R + 5)), V3(px * R, 17.5, pz * R), 0.4);
+      }
+      cb.done(cg, true);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------- the Leadenhall Building
+// "The Cheesegrater", Rogers Stirk Harbour + Partners with Arup, 2014: 224.5 m, 48 storeys. Its south face leans back at
+// 10.62° so that it keeps out of the view of St Paul's from Fleet Street; a steel megaframe braces it, the diagonals
+// meeting every seven storeys; the lifts, risers and plant sit in a yellow core on the north side; the lowest seven
+// storeys are left open as a public space.
+export const LEADENHALL = {};
+{
+  const Lh = (META.landmarks || {})['The Leadenhall Building'];
+  if (Lh) {
+    let ax = Lh.ax; if (ax[1] < 0) ax = [-ax[0], -ax[1]];   // the long axis, pointing south
+    const g = new THREE.Group(); g.position.set(Lh.x, 0, Lh.z); g.rotation.y = Math.atan2(ax[0], ax[1]); WEST.add(g);
+    PLACES.leadenhall = new THREE.Vector3(Lh.x, 120, Lh.z); LEADENHALL.at = [Lh.x, Lh.z]; LEADENHALL.south = Math.atan2(ax[1], ax[0]);
+    const H = Lh.h || 224.5, D = Lh.l, Wd = Lh.w, Y0 = 30, CORE = 8, tn = Math.tan(10.62 * rad), b = new Build();
+    const zN = -D / 2 + CORE, zs = (y) => D / 2 - y * tn;
+    const glass = towerGlass(mix(P.blue, P.s1, 0.55).lerp(P.text, 0.12));
+    const frame = boxMat({ color: mix(P.text, P.o1, 0.35), rough: 0.5, metal: 0.5, bump: 0 });
+    const yellow = boxMat({ color: mix(P.yellow, P.peach, 0.2), rough: 0.6, metal: 0.2, bump: 0 });
+    const orange = boxMat({ color: mix(P.peach, P.red, 0.25), rough: 0.6, metal: 0.2, bump: 0 });
+    // the glass wedge
+    const sh = new THREE.Shape(); sh.moveTo(-zN, Y0); sh.lineTo(-zs(Y0), Y0); sh.lineTo(-zs(H - 4), H - 4); sh.lineTo(-zN, H - 4); sh.closePath();
+    const wg = new THREE.ExtrudeGeometry(sh, { depth: Wd - 1, bevelEnabled: false }); wg.rotateY(Math.PI / 2); wg.translate(-(Wd - 1) / 2, 0, 0); b.add(glass, wg);
+    // the north core: yellow steel tables, the lift shafts with orange counterweights, plant on top
+    b.box(frame, Wd * 0.8, H + 6, CORE, 0, 0, -D / 2 + CORE / 2);
+    for (const x of [-Wd * 0.3, -Wd * 0.1, Wd * 0.1, Wd * 0.3]) b.box(yellow, 3.2, H, 1.2, x, 0, -D / 2 - 0.5);
+    for (let y = 12; y < H; y += 28) for (const x of [-Wd * 0.2, 0, Wd * 0.2]) b.box(orange, 2.2, 3.5, 1.4, x, y + (x * 7 % 9), -D / 2 - 0.6);
+    for (let y = 4.2; y < H; y += 4.2) b.box(yellow, Wd * 0.8 + 0.4, 0.5, 0.6, 0, y, -D / 2 - 0.2);
+    // the megaframe: on the east and west faces and across the sloping south face, nodes every seven storeys
+    const nk = Math.round((H - Y0) / 29), hk = (H - 4 - Y0) / nk, F = 0.55;
+    for (const sx of [-1, 1]) {
+      const x = sx * (Wd / 2 - 0.2);
+      strut(b, frame, V3(x, 0, zN), V3(x, H - 4, zN), F * 1.4); strut(b, frame, V3(x, 0, zs(0)), V3(x, H - 4, zs(H - 4)), F * 1.4);
+      for (let k = 0; k < nk; k++) {
+        const ya = Y0 + k * hk, yb = ya + hk;
+        strut(b, frame, V3(x, ya, zN), V3(x, ya, zs(ya)), F);
+        strut(b, frame, V3(x, ya, zN), V3(x, yb, zs(yb)), F); strut(b, frame, V3(x, ya, zs(ya)), V3(x, yb, zN), F);
+      }
+      strut(b, frame, V3(x, 0, zN), V3(x, Y0, zs(Y0)), F * 1.2);   // the raking legs over the open base
+    }
+    for (let k = 0; k <= nk; k++) {
+      const y = Y0 + k * hk, z = zs(y) + 0.3;
+      strut(b, frame, V3(-Wd / 2, y, z), V3(Wd / 2, y, z), F);
+      if (k < nk) for (const [xa, xb] of [[-Wd / 2, 0], [0, Wd / 2]]) {
+        const y2 = y + hk, z2 = zs(y2) + 0.3;
+        strut(b, frame, V3(xa, y, z), V3((xa + xb) / 2, y2, z2), F * 0.8); strut(b, frame, V3((xa + xb) / 2, y2, z2), V3(xb, y, z), F * 0.8);
+      }
+    }
+    // the public space below: a glass lobby set back, escalators up
+    b.box(glass, Wd * 0.55, 9, D * 0.35, 0, 0, zN + D * 0.2);
+    b.box(frame, Wd + 0.6, 4, D - CORE - (H - 4) * tn + 0.6, 0, H - 4, zN + (D - CORE - (H - 4) * tn) / 2);
+    b.done(g, true);
+  }
 }
 
 // ---------------------------------------------------------------------------------------------- the London Eye
@@ -625,20 +974,48 @@ const lightG = new THREE.SphereGeometry(0.22, 6, 4);
 }
 
 // ---------------------------------------------------------------------------------------------- boats
-// a sightseeing boat and a Thames Clipper on the river, up and down along its middle
-const BOAT_PATH = new THREE.CatmullRomCurve3([[150, 1252], [184, 648], [191, 43], [191, -494], [285, -857], [513, -1072], [849, -1193], [1252, -1246]]
-  .map(([x, z]) => new THREE.Vector3(x, 0, z)));
+// sightseeing boats and Thames Clippers on the river. Their course runs through the middle of every bridge (the centre
+// of its main arch) and keeps right of it, as on the Thames: one lane each way, 18 m out from the middle, drawn in
+// to 5.5 m near a bridge so both lanes pass under the main arch. All boats keep one speed and set off at even
+// gaps, and a boat turns round only far out in the haze, so two boats never share a stretch of a lane.
+export const BOAT_PATH = (() => {
+  const base = [[150, 1252], [184, 648], [191, 43], [191, -494], [285, -857], [513, -1072], [849, -1193], [1080, -1232]].map(([x, z]) => new THREE.Vector3(x, 0, z));
+  const rough = new THREE.CatmullRomCurve3(base), pts = rough.getSpacedPoints(400);
+  const at = (v) => { let bi = 0, bd = 1e9; pts.forEach((p, i) => { const d = p.distanceToSquared(v); if (d < bd) { bd = d; bi = i; } }); return { i: bi / 400, d: Math.sqrt(bd) }; };
+  // the middle of each bridge that the path runs under: its main arch
+  const mids = [], seen = new Set(), rank = (k) => (k === 'rail' ? 3 : k === 'jubilee' ? 1 : 2);
+  for (const br of META.bridges) {   // the bridges as city.js builds them (same skips, same de-duplication)
+    if (br.len < 100 || /Pier/.test(br.name)) continue;
+    const key = br.name + Math.round(br.x / 60) + Math.round(br.z / 60); if (seen.has(key)) continue; seen.add(key);
+    const m = new THREE.Vector3(br.x + Math.cos(br.ang) * br.len / 2, 0, br.z - Math.sin(br.ang) * br.len / 2), hit = at(m);
+    if (hit.d > 160) continue;
+    // bridges side by side (Hungerford between the two Jubilee footbridges): one point, the middle of the one with the narrowest arch
+    const near = mids.find((o) => o.m.distanceTo(m) < 90);
+    if (!near) mids.push({ m, u: hit.i, r: rank(br.k) });
+    else if (rank(br.k) > near.r) Object.assign(near, { m, u: hit.i, r: rank(br.k) });
+  }
+  // control points: the bridge middles, plus the rough course where it is far from any bridge
+  const ctl = base.map((p) => ({ m: p, u: at(p).i })).filter((c) => mids.every((b) => Math.abs(b.u - c.u) * rough.getLength() > 160));
+  const all = [...ctl, ...mids].sort((a, b) => a.u - b.u);
+  const curve = new THREE.CatmullRomCurve3(all.map((c) => c.m), false, 'centripetal');
+  const L = curve.getLength(), bridgeS = mids.map((b) => { let bi = 0, bd = 1e9; for (let i = 0; i <= 600; i++) { const d = curve.getPointAt(i / 600).distanceToSquared(b.m); if (d < bd) { bd = d; bi = i; } } return bi / 600 * L; });
+  curve.lane = (s) => { const d = Math.min(...bridgeS.map((b) => Math.abs(b - s))); return 5.5 + 12.5 * THREE.MathUtils.smoothstep(d, 60, 170); };
+  return curve;
+})();
+export const BOAT_SPEED = 5.5;   // m/s, about 11 knots
 {
   const winMat = new THREE.MeshStandardMaterial({ color: P.crust, roughness: 0.4, emissive: mix(P.yellow, P.peach, 0.45), emissiveIntensity: 0 });
   live.windowMats.push(winMat);
-  for (const [len, w, kind] of [[32, 6, 0], [38, 8, 1], [26, 5.5, 0]]) {
+  const types = [[32, 6, 0], [36, 7.5, 1], [28, 5.6, 0], [36, 7.5, 1], [32, 6, 0], [26, 5.4, 0]];
+  types.forEach(([len, w, kind], i) => {
     const b = new THREE.Group(), hullM = new THREE.MeshStandardMaterial({ color: kind ? mix(P.blue, P.s1, 0.4) : mix(P.text, P.o1, 0.3), roughness: 0.5 });
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(w, 2, len), hullM); hull.position.y = 1; b.add(hull);
-    const bow = new THREE.Mesh(new THREE.ConeGeometry(w / 2, 5, 4, 1), hullM); bow.rotation.x = Math.PI / 2; bow.rotation.y = Math.PI / 4; bow.scale.set(1, 1, 0.5); bow.position.set(0, 1, -len / 2 - 2.2); b.add(bow);
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(w - 1, 2.2, len * 0.7), winMat); cabin.position.y = 3.1; b.add(cabin);
-    const roofB = new THREE.Mesh(new THREE.BoxGeometry(w - 0.6, 0.3, len * 0.72), hullM); roofB.position.y = 4.3; b.add(roofB);
-    b.traverse((o) => { o.castShadow = true; }); WEST.add(b); live.boats.push({ g: b, speed: kind ? 9 : 4, off: live.boats.length * 0.37 });
-  }
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(w, 1.4, len), hullM); hull.position.y = 0.7; b.add(hull);
+    const bow = new THREE.Mesh(new THREE.ConeGeometry(w / 2, 5, 4, 1), hullM); bow.rotation.x = Math.PI / 2; bow.rotation.y = Math.PI / 4; bow.scale.set(1, 1, 0.35); bow.position.set(0, 0.7, -len / 2 - 2.2); b.add(bow);
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(w - 1, 1.4, len * 0.68), winMat); cabin.position.y = 2.1; b.add(cabin);
+    const roofB = new THREE.Mesh(new THREE.BoxGeometry(w - 0.6, 0.22, len * 0.7), hullM); roofB.position.y = 2.9; b.add(roofB);   // 2.7 m above the water
+    b.traverse((o) => { o.castShadow = true; }); WEST.add(b);
+    live.boats.push({ g: b, off: i / types.length, len });
+  });
 }
 
 
@@ -702,6 +1079,7 @@ export function updateCity(t, ms, night, fog) {
   cityU.night.value = night; U.night.value = night; U.time.value = t;
   for (const m of live.lampMats) m.emissiveIntensity = 2.2 * night;
   for (const m of live.windowMats) m.emissiveIntensity = 0.9 * night;
+  if (live.crown) live.crown.emissiveIntensity = 0.18 + 0.8 * night;
   if (live.nightU) live.nightU.value = night;
   if (live.bareU) { const mo = new Date(ms).getUTCMonth(); live.bareU.value = [1, 1, 0.6, 0.2, 0, 0, 0, 0, 0, 0.2, 0.6, 1][mo]; }
   // the Eye: turning at its real pace through the opening hours, the capsules hanging level
@@ -748,13 +1126,16 @@ export function updateCity(t, ms, night, fog) {
   }
   RT.buses.instanceMatrix.needsUpdate = RT.cabs.instanceMatrix.needsUpdate = RT.heads.instanceMatrix.needsUpdate = RT.tails.instanceMatrix.needsUpdate = true;
   headMat.opacity = 0.95 * night; tailMat.opacity = 0.9 * night;
-  // boats along the river
-  for (const bt of live.boats) {
-    const len = BOAT_PATH.getLength(), u = ((ms / 1000 * bt.speed / len) + bt.off) % 2, f = u < 1 ? u : 2 - u;
-    const p = BOAT_PATH.getPointAt(f), tg = BOAT_PATH.getTangentAt(f); if (u >= 1) tg.negate();
-    const side = u < 1 ? 1 : -1;   // keep to the starboard side of the channel
-    bt.g.position.x = p.x - tg.z * side * 25; bt.g.position.z = p.z + tg.x * side * 25;
-    bt.g.rotation.y = Math.atan2(-tg.x, -tg.z);
+  // boats along the river: s runs 0..2L, out on the first half, back on the second
+  {
+    const L = BOAT_PATH.getLength(), run = (ms / 1000 * BOAT_SPEED) % (2 * L);
+    for (const bt of live.boats) {
+      const s = (run + bt.off * 2 * L) % (2 * L), back = s >= L, sp = back ? 2 * L - s : s, f = sp / L;
+      const p = BOAT_PATH.getPointAt(f), tg = BOAT_PATH.getTangentAt(f); if (back) tg.negate();
+      const lane = BOAT_PATH.lane(sp);   // keep to the right of the course (the frame's z points south)
+      bt.g.position.x = p.x - tg.z * lane; bt.g.position.z = p.z + tg.x * lane;
+      bt.g.rotation.y = Math.atan2(-tg.x, -tg.z);
+    }
   }
   // the flag
   if (live.flag) {
@@ -763,12 +1144,12 @@ export function updateCity(t, ms, night, fog) {
     pos.needsUpdate = true; F.mesh.geometry.computeVertexNormals();
   }
   // the water
-  const tide = tideNow(ms), wy = tide ? Math.min(-1.2, Math.max(-7.4, tide.level - 5.5)) : META.water;
+  const tide = tideNow(ms), wy = tide ? Math.min(-4.7, Math.max(-6.3, META.water + (tide.level - 1.05) * 0.3)) : META.water;   // the model's bridges are lower than the real ones: the tide's swing is shown at 30 %
   live.water.position.y += (wy - live.water.position.y) * 0.05;
   if (live.piers) live.piers.position.y = live.water.position.y - META.water;
   for (const bt of live.boats) bt.g.position.y = live.water.position.y - 0.3;
   const w = live.water.material.uniforms; w.time.value = t; w.fogColor.value.copy(fog.color); w.fogDensity.value = fog.density;
   live.shardLight.material.opacity = night * (Math.sin(t * 3) > 0.3 ? 1 : 0.15);
-  if (live.bgBeacon) live.bgBeacon.material.opacity = night * (0.5 + 0.5 * Math.sin(t * 1.3));
+  if (live.bgBeacon) live.bgBeacon.material.opacity = night * (Math.sin(t * 2.2) > 0.4 ? 1 : 0.1);
   return { eye: day, tide };
 }

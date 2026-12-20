@@ -1,6 +1,7 @@
 // hud.js: the cyber HUD over the 3D scene (a 2D canvas on top), on a 2560 x 1440 design grid scaled to the
 // screen's height. Panels keep to the edges, labels follow their parts through the 3D projection.
 import * as THREE from 'three';
+import { LAT, LON, riseSet } from './astro.js';
 
 const PAL = { rosewater: '#f5e0dc', pink: '#f5c2e7', mauve: '#cba6f7', red: '#f38ba8', peach: '#fab387', yellow: '#f9e2af', green: '#a6e3a1',
   teal: '#94e2d5', sky: '#89dceb', sapphire: '#74c7ec', blue: '#89b4fa', lavender: '#b4befe', text: '#cdd6f4', subtext1: '#bac2de', subtext0: '#a6adc8',
@@ -81,6 +82,7 @@ export function startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, 
     return [`AUS · SITZUNG ≈ ${hm(A.start)}–${hm(A.end)}`, 'subtext0'];
   };
   const LON_HM2 = (ms) => LON_HM.format(new Date(ms));
+  const WDAY = (t) => new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/London', weekday: 'short', day: 'numeric', month: 'numeric' }).format(new Date(t));
   function liveSection(sec) {
     if (sec.live === 'ayrton') {
       const [s] = lightText(), A = state.ayrton;
@@ -97,13 +99,12 @@ export function startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, 
       const nx = T && T.next ? `${T.next.high ? 'Hochwasser' : 'Niedrigwasser'} ≈ ${LON_HM2(T.next.t)}` : '–';
       return { ...sec, data: [['PEGEL WESTMINSTER', lv], ['NÄCHSTE TIDE', nx], ['BAUWERK', '7 Bögen · ≈ 250 × 26 m']] };
     }
-    if (sec.live === 'ramsay') {
-      // Restaurant Gordon Ramsay High: Tuesday to Saturday, 19:00–23:00 (Michelin Guide)
-      const lt = new Date(state.ms + state.offset), wd = lt.getUTCDay(), hh = lt.getUTCHours() + lt.getUTCMinutes() / 60;
-      const day = wd >= 2 && wd <= 6, open = day && hh >= 19 && hh < 23;
-      const st = open ? 'jetzt geöffnet · bis 23:00' : day && hh < 19 ? 'öffnet heute 19:00' : 'Di–Sa 19–23 Uhr';
-      return { ...sec, data: [['RESTAURANT GORDON RAMSAY HIGH', st], ['KONZEPT', '12 Plätze am Fenster · Überraschungsmenü'], ['LUCKY CAT', '60. Stock · asiatisch'],
-        ['DARUNTER', 'Horizon 22 · Aussichtsetage, Eintritt frei'], ['AUFZÜGE', '8 m/s · die schnellsten Europas']] };
+    if (sec.live === 'towerbridge') {
+      const L = state.lifts; if (!L) return sec;
+      const n = L.next, dirs = { up: 'flussaufwärts', down: 'flussabwärts' };
+      const when = n ? `${new Date(n.at + state.offset).toISOString().slice(0, 10) === new Date(state.ms + state.offset).toISOString().slice(0, 10) ? 'heute' : WDAY(n.at)} ${n.t}` : '';
+      const st = L.k > 0.02 ? `Klappen offen · ${n ? n.vessel : ''}` : !L.ok ? 'Hebezeiten nur in der App' : n ? `${when} · ${n.vessel}` : 'keine Hebung angemeldet';
+      return { ...sec, data: [['NÄCHSTE HEBUNG', st], ...(n && L.k <= 0.02 ? [['SCHIFF', `${n.kind} · ${dirs[n.dir] || ''}`]] : []), ['HEUTE', L.ok ? `${L.today} Hebung${L.today === 1 ? '' : 'en'} angemeldet` : '–'], ['QUELLE', 'towerbridge.org.uk · kurzfristig änderbar']] };
     }
     if (sec.live === 'eye') {
       const E = state.eye; if (!E) return sec;
@@ -123,6 +124,7 @@ export function startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, 
       if (open && !sec.explode && sec !== cur) continue;
       if (!open && sec.explode && sec !== cur && sec.id !== 'glocke') continue;
       if (sec.id === 'inschrift' && sec !== cur) continue;
+      if (sec.group && sec !== cur && sec.group !== cur.group && cur.id !== 'ramsay') continue;   // the venues' labels only while the camera is up there
       const p = project(anchorOf(sec)); if (!p.ok || p.x < -50 || p.x > W + 50 || p.y < -50 || p.y > 1490) continue;
       // which side the label sits on: decided once, and only changed when the point has clearly crossed the middle
       // (an anchor on the tower's axis would otherwise flip from frame to frame as the camera circles)
@@ -149,13 +151,86 @@ export function startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, 
       font(16, 600); txt(sec.short, bx + 10 + ctx.measureText(idx + '  ').width, ly + 6, focus ? 'mauve' : 'text', 16, 600, 'left', a);
     }
   }
+  // a ground outline (Westminster frame) drawn as a glowing fence: clipped at the camera's near plane, so it stays whole
+  // when the camera stands inside the zone
+  const vz = new THREE.Vector3();
+  function drawZone(pts, fade, ft) {
+    const near = -(camera.near + 1), poly = [];
+    for (let i = 0; i < pts.length; i++) {
+      const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % pts.length], n = Math.max(2, Math.ceil(Math.hypot(bx - ax, bz - az) / 40));
+      for (let k = 0; k < n; k++) poly.push(local(ax + (bx - ax) * k / n, 1, az + (bz - az) * k / n).applyMatrix4(camera.matrixWorldInverse));
+    }
+    const clip = [];   // Sutherland–Hodgman against z = near (view space looks down -z)
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length], ain = a.z < near, bin = b.z < near;
+      if (ain) clip.push(a);
+      if (ain !== bin) clip.push(a.clone().lerp(b, (near - a.z) / (b.z - a.z)));
+    }
+    if (clip.length < 3) return;
+    const scr = clip.map((p) => { vz.copy(p).applyMatrix4(camera.projectionMatrix); return [(vz.x * 0.5 + 0.5) * W, (-vz.y * 0.5 + 0.5) * 1440]; });
+    const path = () => { ctx.beginPath(); scr.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); };
+    const grow = ease(ft / 1.2);
+    path(); ctx.fillStyle = rgba('mauve', 0.07 * fade * grow); ctx.fill();
+    ctx.lineJoin = 'round';
+    path(); ctx.strokeStyle = rgba('mauve', 0.22 * fade); ctx.lineWidth = 9 * grow; ctx.stroke();
+    path(); ctx.strokeStyle = rgba('mauve', 0.95 * fade); ctx.lineWidth = 2.2; ctx.setLineDash([18, 10]); ctx.lineDashOffset = -ft * 40; ctx.stroke();
+    ctx.setLineDash([]); ctx.lineDashOffset = 0;
+  }
+  // a band of storeys drawn as a glowing prism round a building's outline (Westminster frame): bottom and top rings and
+  // the corners between them; a segment with an end behind the camera is left out
+  function drawPrism(pr, fade, ft, weak = false) {
+    const col = pr.col || 'mauve';
+    // only the faces towards the camera get the bright line; the edges behind the building stay faint
+    const grow = ease(ft / 0.9), yc = (pr.y0 + pr.y1) / 2, y0 = yc + (pr.y0 - yc) * grow, y1 = yc + (pr.y1 - yc) * grow;
+    const P = pr.pts, n = P.length, cam = WEST.worldToLocal(camera.position.clone());
+    const cx = P.reduce((a, p) => a + p[0], 0) / n, cz = P.reduce((a, p) => a + p[1], 0) / n;
+    const front = P.map(([ax, az], i) => {
+      const [bx, bz] = P[(i + 1) % n], mx = (ax + bx) / 2, mz = (az + bz) / 2;
+      let nx = bz - az, nz = -(bx - ax); if (nx * (mx - cx) + nz * (mz - cz) < 0) { nx = -nx; nz = -nz; }
+      return nx * (cam.x - mx) + nz * (cam.z - mz) > 0;
+    });
+    const above = cam.y > y1, below = cam.y < y0;
+    const lo = P.map(([x, z]) => project(local(x, y0, z))), hi = P.map(([x, z]) => project(local(x, y1, z)));
+    const lines = (vis) => {
+      ctx.beginPath();
+      const seg = (a, b) => { if (a.ok && b.ok) { ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); } };
+      for (let i = 0; i < n; i++) {
+        const f = front[i], fPrev = front[(i + n - 1) % n];
+        if ((f || below) === vis) seg(lo[i], lo[(i + 1) % n]);
+        if ((f || above) === vis) seg(hi[i], hi[(i + 1) % n]);
+        if ((f || fPrev) === vis) seg(lo[i], hi[i]);
+      }
+    };
+    ctx.lineJoin = 'round';
+    if (weak) { lines(true); ctx.strokeStyle = rgba(col, 0.55 * fade); ctx.lineWidth = 1.2; ctx.setLineDash([]); ctx.stroke(); }
+    else {
+      lines(false); ctx.strokeStyle = rgba(col, 0.22 * fade); ctx.lineWidth = 1.2; ctx.setLineDash([4, 6]); ctx.stroke();
+      lines(true); ctx.strokeStyle = rgba(col, 0.25 * fade); ctx.lineWidth = 8; ctx.setLineDash([]); ctx.stroke();
+      ctx.strokeStyle = rgba(col, 0.95 * fade); ctx.lineWidth = 2; ctx.setLineDash([14, 8]); ctx.lineDashOffset = -ft * 30; ctx.stroke();
+      ctx.setLineDash([]); ctx.lineDashOffset = 0;
+    }
+    // a fill on each face towards the camera, like the building's own graphic of its floors
+    ctx.fillStyle = rgba(col, (weak ? 0.3 : 0.42) * fade * grow);
+    for (let i = 0; i < n; i++) if (front[i]) {
+      const a = lo[i], b = lo[(i + 1) % n], c = hi[(i + 1) % n], d = hi[i];
+      if (a.ok && b.ok && c.ok && d.ok) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath(); ctx.fill(); }
+    }
+  }
   function drawFocus(sec, ft) {
     const fade = ease(ft / 0.6) * (1 - ease((ft - (state.dur - 0.6)) / 0.6));
     const ap = project(anchorOf(sec));
-    let b = sec.layers && !['ziffer'].includes(sec.layers[0]) ? screenBox(sec.layers) : null;
-    if (!b || b[2] - b[0] > W * 0.7) b = [ap.x - 70, ap.y - 50, ap.x + 70, ap.y + 50];
-    const m = 16 + 40 * (1 - ease(ft / 0.7));
-    brackets(b[0] - m, b[1] - m, b[2] + m, b[3] + m, 'mauve', 0.95 * fade, 46);
+    if (sec.zone) drawZone(sec.zone, fade, ft);
+    else if (sec.prism) {
+      // 22 Bishopsgate: every venue of the crown in its colour, the one shown outlined
+      if (sec.group || sec.id === 'ramsay') for (const o of SECTIONS) if (o.group === 'bishopsgate' && o !== sec && o.prism && o.id !== 'h22') drawPrism(o.prism, fade, ft, true);
+      drawPrism(sec.prism, fade, ft);
+    }
+    else {
+      let b = sec.layers && !['ziffer'].includes(sec.layers[0]) ? screenBox(sec.layers) : null;
+      if (!b || b[2] - b[0] > W * 0.7) b = [ap.x - 70, ap.y - 50, ap.x + 70, ap.y + 50];
+      const m = 16 + 40 * (1 - ease(ft / 0.7));
+      brackets(b[0] - m, b[1] - m, b[2] + m, b[3] + m, 'mauve', 0.95 * fade, 46);
+    }
     const cx = CARD.x + CARD.w, cy = CARD.y + 60, ex = cx + 60, draw = ease((ft - 0.3) / 0.8);
     const len0 = Math.hypot(ex - ap.x, cy - ap.y), len1 = ex - cx; let left = draw * (len0 + len1);
     ctx.strokeStyle = rgba('mauve', 0.8 * fade); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(ap.x, ap.y);
@@ -183,23 +258,84 @@ export function startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, 
   }
 
   // ------------------------------------------------------------------------------------------ panels
-  function drawFacts() {
-    const x = 70, y = 52, w = 600, h = 392;
-    panel(x, y, w, h, null);
-    txt('BIG BEN', x + 22, y + 54, 'text', 42, 700);
-    txt('ELIZABETH TOWER // 3D-EXPLOSIONSANSICHT', x + 22, y + 84, 'lavender', 16, 600, 'left', 0.85);
-    txt('51°30′02″N  0°07′28″W  · WESTMINSTER, LONDON', x + 22, y + 110, 'overlay2', 15);
-    const rows = [['BAUZEIT', '1843 – 1859'], ['ARCHITEKTEN', 'Charles Barry · A. W. N. Pugin'], ['HÖHE', '96 m · 334 Stufen'],
-      ['GROSSE GLOCKE', '13,7 t · Ton E'], ['UHR IN GANG', 'seit 31. Mai 1859']];
-    rows.forEach(([k, vv], i) => { const yy = y + 148 + i * 26; txt(k, x + 22, yy, 'overlay2', 15, 600); txt(vv, x + w - 22, yy, 'text', 17, 400, 'right'); });
-    // the pendulum, live: a small swinging bar and its beat counter
-    const px = x + 22, py = y + 300, pw = w - 44, ms = state.ms, ph = Math.sin((ms % 4000) / 4000 * Math.PI * 2);
-    txt('PENDEL LIVE', px, py, 'overlay2', 15, 600); txt(`Schlag ${Math.floor(ms / 2000) % 10000}`, px + pw, py, 'subtext0', 15, 400, 'right');
+  // the top panel: Big Ben's own facts, or the place the camera is at, with a live strip of its own
+  const KX = 111320 * Math.cos(LAT * Math.PI / 180), KZ = 110950, TH = 7 * Math.PI / 180;
+  function dms(v, pos, neg) { const a = Math.abs(v), d = Math.floor(a), m = Math.floor((a - d) * 60), s = Math.round(((a - d) * 60 - m) * 60); return `${d}°${pad(m)}′${pad(Math.min(59, s))}″${v >= 0 ? pos : neg}`; }
+  function coordOf([x, z]) {   // Westminster frame → latitude and longitude
+    const ex = x * Math.cos(TH) - z * Math.sin(TH), sz = x * Math.sin(TH) + z * Math.cos(TH);
+    return `${dms(LAT - sz / KZ, 'N', 'S')}  ${dms(LON + ex / KX, 'E', 'W')}`;
+  }
+  let factsKey = null, factsT = 0, rsCache = null;
+  function bar(px, py, pw, spans, mark, color) {
     ctx.fillStyle = rgba('surface1', 0.8); ctx.fillRect(px, py + 16, pw, 6);
-    ctx.fillStyle = rgba('peach', 0.95); ctx.fillRect(px + pw / 2 + ph * pw * 0.45 - 4, py + 12, 8, 14);
-    ctx.fillStyle = rgba('peach', 0.25); ctx.fillRect(px + pw / 2 - 1, py + 10, 2, 18);
-    const tick = (ms % 2000) < 140; txt(tick ? 'TICK' : '', px, py + 52, 'peach', 14, 700);
-    txt('4,4 m · 310 kg · 2 s pro Schlag', px + pw, py + 52, 'overlay0', 13, 400, 'right');
+    for (const [a, b, c, al] of spans) { ctx.fillStyle = rgba(c, al); ctx.fillRect(px + pw * clamp(a, 0, 1), py + 16, pw * (clamp(b, 0, 1) - clamp(a, 0, 1)), 6); }
+    if (mark !== null) { ctx.fillStyle = rgba(color, 0.95); ctx.fillRect(px + pw * clamp(mark, 0, 1) - 4, py + 12, 8, 14); }
+  }
+  function drawFacts() {
+    const x = 70, y = 52, w = 600, h = 392, sec = state.section, F = sec.facts, key = F ? sec.id : 'bigben';
+    if (key !== factsKey) { factsKey = key; factsT = state.t; }
+    const a = ease((state.t - factsT) / 0.7);
+    panel(x, y, w, h, null);
+    const px = x + 22, py = y + 300, pw = w - 44, ms = state.ms;
+    if (!F) {
+      txt('BIG BEN', x + 22, y + 54, 'text', 42, 700, 'left', a);
+      txt('ELIZABETH TOWER // 3D-EXPLOSIONSANSICHT', x + 22, y + 84, 'lavender', 16, 600, 'left', 0.85 * a);
+      txt('51°30′02″N  0°07′28″W  · WESTMINSTER, LONDON', x + 22, y + 110, 'overlay2', 15, 400, 'left', a);
+      const rows = [['BAUZEIT', '1843 – 1859'], ['ARCHITEKTEN', 'Charles Barry · A. W. N. Pugin'], ['HÖHE', '96 m · 334 Stufen'],
+        ['GROSSE GLOCKE', '13,7 t · Ton E'], ['UHR IN GANG', 'seit 31. Mai 1859']];
+      rows.forEach(([k, vv], i) => { const yy = y + 148 + i * 26; txt(k, x + 22, yy, 'overlay2', 15, 600, 'left', a); txt(vv, x + w - 22, yy, 'text', 17, 400, 'right', a); });
+      // the pendulum, live: a small swinging bar and its beat counter
+      const ph = Math.sin((ms % 4000) / 4000 * Math.PI * 2);
+      txt('PENDEL LIVE', px, py, 'overlay2', 15, 600); txt(`Schlag ${Math.floor(ms / 2000) % 10000}`, px + pw, py, 'subtext0', 15, 400, 'right');
+      ctx.fillStyle = rgba('surface1', 0.8); ctx.fillRect(px, py + 16, pw, 6);
+      ctx.fillStyle = rgba('peach', 0.95); ctx.fillRect(px + pw / 2 + ph * pw * 0.45 - 4, py + 12, 8, 14);
+      ctx.fillStyle = rgba('peach', 0.25); ctx.fillRect(px + pw / 2 - 1, py + 10, 2, 18);
+      const tick = (ms % 2000) < 140; txt(tick ? 'TICK' : '', px, py + 52, 'peach', 14, 700);
+      txt('4,4 m · 310 kg · 2 s pro Schlag', px + pw, py + 52, 'overlay0', 13, 400, 'right');
+      return;
+    }
+    font(42, 700); const big = ctx.measureText(F.title).width > w - 44 ? 34 : 42;
+    txt(F.title, x + 22, y + 54, 'text', big, 700, 'left', a);
+    txt(F.sub, x + 22, y + 84, 'lavender', 16, 600, 'left', 0.85 * a);
+    txt(`${coordOf(F.at)}  · ${F.where}`, x + 22, y + 110, 'overlay2', 15, 400, 'left', a);
+    F.rows.forEach(([k, vv], i) => { const yy = y + 148 + i * 26; txt(k, x + 22, yy, 'overlay2', 15, 600, 'left', a); txt(vv, x + w - 22, yy, 'text', 17, 400, 'right', a); });
+    const lt = new Date(ms + state.offset), hNow = (lt.getUTCHours() + lt.getUTCMinutes() / 60) / 24;
+    const hm = (t) => { const d = new Date(t + state.offset); return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`; };
+    const hOf = (t) => { const d = new Date(t + state.offset); return (d.getUTCHours() + d.getUTCMinutes() / 60) / 24; };
+    if (F.strip === 'day') {
+      const day0 = Math.floor(ms / 864e5); if (!rsCache || rsCache.d !== day0) rsCache = { d: day0, v: riseSet(ms) };
+      const rs = rsCache.v, r = rs.rise ? hOf(rs.rise.t) : 0.33, s = rs.set ? hOf(rs.set.t) : 0.67;
+      txt('TAG IN LONDON', px, py, 'overlay2', 15, 600, 'left', a);
+      txt(rs.rise && rs.set ? `Sonne ↑ ${hm(rs.rise.t)} · ↓ ${hm(rs.set.t)}` : '', px + pw, py, 'subtext0', 15, 400, 'right', a);
+      bar(px, py, pw, [[r, s, 'yellow', 0.45]], hNow, 'peach');
+      txt('0', px, py + 52, 'overlay0', 13, 400, 'left', a); txt('12', px + pw / 2, py + 52, 'overlay0', 13, 400, 'center', a); txt('24 Uhr', px + pw, py + 52, 'overlay0', 13, 400, 'right', a);
+    } else if (F.strip === 'tide') {
+      const td = state.tide, lo = -3, hi = 4.5;
+      txt('PEGEL LIVE', px, py, 'overlay2', 15, 600, 'left', a);
+      txt(td ? `${td.level >= 0 ? '+' : '−'}${Math.abs(td.level).toFixed(2).replace('.', ',')} m NN · ${td.rising ? 'steigend ▲' : 'fallend ▼'}` : 'lädt …', px + pw, py, 'subtext0', 15, 400, 'right', a);
+      bar(px, py, pw, [[0, (0 - lo) / (hi - lo), 'blue', 0.35]], td ? (td.level - lo) / (hi - lo) : null, 'teal');
+      txt('Niedrigwasser', px, py + 52, 'overlay0', 13, 400, 'left', a); txt('Tidenhub bis 7 m', px + pw / 2, py + 52, 'overlay0', 13, 400, 'center', a); txt('Hochwasser', px + pw, py + 52, 'overlay0', 13, 400, 'right', a);
+    } else if (F.strip === 'eye') {
+      const e = state.eye, f = e ? e.turns % 1 : 0;
+      txt('RUNDE LIVE', px, py, 'overlay2', 15, 600, 'left', a);
+      txt(!e ? '' : e.isOpen ? `Runde ${Math.floor(e.turns) + 1} · ${Math.round(f * 100)} %` : e.closed ? 'heute geschlossen' : `steht · ${pad(e.open)}:00 – 20:30`, px + pw, py, 'subtext0', 15, 400, 'right', a);
+      bar(px, py, pw, [[0, e && e.isOpen ? f : 0, 'mauve', 0.6]], e && e.isOpen ? f : null, 'mauve');
+      txt('Einstieg', px, py + 52, 'overlay0', 13, 400, 'left', a); txt('135 m', px + pw / 2, py + 52, 'overlay0', 13, 400, 'center', a); txt('Ausstieg', px + pw, py + 52, 'overlay0', 13, 400, 'right', a);
+    } else if (F.strip === 'hours') {
+      // opening hours by weekday (Sunday first), closing past midnight as 24 + h; the bar shows today and the
+      // small hours left over from yesterday
+      const H = F.hours, wd = lt.getUTCDay(), md = `${pad(lt.getUTCMonth() + 1)}-${pad(lt.getUTCDate())}`, shut = (H.closed || []).includes(md);
+      const today = shut ? null : H.days[wd], yest = H.days[(wd + 6) % 7], hh = hNow * 24, spans = [];
+      if (yest && yest[1] > 24) spans.push([0, (yest[1] - 24) / 24, 'peach', 0.6]);
+      if (today) spans.push([today[0] / 24, Math.min(24, today[1]) / 24, 'peach', 0.6]);
+      const open = spans.some(([a0, b0]) => hNow >= a0 && hNow < b0);
+      const fmt = (v) => { const w = v >= 24 ? v - 24 : v; return `${Math.floor(w)}`.padStart(2, '0') + ':' + pad(Math.round((w % 1) * 60)); };
+      const status = open ? `jetzt geöffnet · bis ${fmt(today && hh >= today[0] ? today[1] : yest[1])}` : shut ? 'heute geschlossen' : !today ? 'heute Ruhetag' : hh < today[0] ? `öffnet heute ${fmt(today[0])}` : 'heute geschlossen';
+      txt(H.label, px, py, 'overlay2', 15, 600, 'left', a);
+      txt(status, px + pw, py, open ? 'green' : 'subtext0', 15, 400, 'right', a);
+      bar(px, py, pw, spans, hNow, 'peach');
+      txt('0', px, py + 52, 'overlay0', 13, 400, 'left', a); txt('12', px + pw / 2, py + 52, 'overlay0', 13, 400, 'center', a); txt(`Quelle: ${H.src}`, px + pw, py + 52, 'overlay0', 13, 400, 'right', a);
+    }
   }
 
   function drawLive(t) {
