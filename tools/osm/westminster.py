@@ -401,11 +401,14 @@ HAND = {364313092: 'Westminster Abbey', 363961396: 'Chapter House', 309413981: '
 # and the landmarks of the City and the South Bank, found by a point inside each (lat, lon)
 HAND_LL = {"St Paul's Cathedral": (51.51385, -0.09835), 'The Shard': (51.50450, -0.08650), '30 St Mary Axe': (51.51448, -0.08033),
            '20 Fenchurch Street': (51.51130, -0.08350), 'White Tower': (51.50812, -0.07595), 'Tate Modern': (51.50775, -0.09935),
-           'Switch House': (51.50705, -0.09945), "Shakespeare's Globe": (51.50810, -0.09715)}
+           'Switch House': (51.50705, -0.09945), "Shakespeare's Globe": (51.50810, -0.09715),
+           # the SIS Building: built in city.js from its 27 mapped parts (their outlines, levels and colours), with
+           # Farrell's details added by hand: the towers' grooves and steps, the fan-crowned drum, pylons, parapets
+           'SIS Building': (51.48720, -0.12420)}
 # landmarks the map models well enough by itself: drawn from their mapped parts, only their outline goes to the HUD.
 # The SIS Building is mapped as 27 parts (cream concrete, green glass, its two glazed skillion roofs), terraced down
 # towards the river; a hand-made box on its bounding rectangle reached out over Albert Embankment.
-MAPPED_LL = {'SIS Building': (51.48720, -0.12420)}
+MAPPED_LL = {}
 MAPPED = {}
 for name, (la, lo) in MAPPED_LL.items():
     p = Point(loc(lo, la)); hit = [b for b in B if not b['part'] and b['g'].buffer(2).contains(p)]
@@ -687,6 +690,18 @@ for b in B:
         cen, hl, hw_, ax = mrr(b['g'])
         LANDMARKS[HAND.get(b['id']) or MAPPED[b['id']]] = {'x': round(cen[0], 1), 'z': round(cen[1], 1), 'l': round(2 * hl, 1), 'w': round(2 * hw_, 1), 'ax': [round(ax[0], 4), round(ax[1], 4)],
             'h': num(b['t'].get('height')), 'pts': [[round(x, 2), round(z, 2)] for x, z in orient(b['g'].simplify(0.3), 1.0).exterior.coords][:-1]}
+# the SIS Building's parts, for city.js
+sis = next((b for b in B if HAND.get(b['id']) == 'SIS Building'), None)
+if sis:
+    zone, SP = sis['g'].buffer(1), []
+    for b in B:
+        if b['part'] and zone.contains(b['rp']):
+            t, g = b['t'], max(polys(b['g']), key=lambda p: p.area)
+            SP.append({'lv': num(t.get('building:levels'), 1), 'green': (t.get('building:colour') or '').lower() == '#01484a',
+                       'roof': t.get('roof:shape') or 'flat', 'dir': num(t.get('roof:direction')), 'rl': num(t.get('roof:levels')),
+                       'pts': [[round(x, 2), round(z, 2)] for x, z in orient(g.simplify(0.2), 1.0).exterior.coords][:-1]})
+    LANDMARKS['SIS Building']['parts'] = SP
+    print('sis parts', len(SP))
 for name, (la, lo) in VENUE_LL.items():
     p = Point(loc(lo, la)); hit = sorted([b for b in B if not b['part'] and b['g'].distance(p) < 12], key=lambda b: b['g'].distance(p))
     if not hit: print('venue not found:', name); continue

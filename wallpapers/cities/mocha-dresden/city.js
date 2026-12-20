@@ -62,9 +62,10 @@ function sandMat(dark = 0, tile = [3.2, 3.2], color = mix(P.text, P.yellow, 0.22
   return m;
 }
 const sand = sandMat(0), sandOld = sandMat(0.4), sandDome = sandMat(0.14, [2.4, 2.4]);
-const copper = boxMat({ color: mix(P.teal, P.green, 0.35).lerp(P.s1, 0.35), rough: 0.6, metal: 0.25, bump: 0 });
+// verdigris: the pale blue-green of old copper (the Hofkirche's onion, the Semperoper's and the Schloss's roofs)
+const copper = boxMat({ color: mix(P.teal, P.green, 0.25).lerp(P.text, 0.12), rough: 0.55, metal: 0.05, bump: 0, tile: [1, 1], pat: 'copper', col2: mix(P.teal, P.s1, 0.45).lerp(P.green, 0.15) });
 const gold = M.gold, bronze = M.bronze, iron = M.iron;
-const plaster = boxMat({ color: mix(P.text, P.rose, 0.2).lerp(P.o2, 0.2), rough: 0.9, bump: 0 });
+const plaster = boxMat({ color: mix(P.text, P.rose, 0.2).lerp(P.o2, 0.2), rough: 0.9, bump: 0, pat: 'plaster' });
 const STONES = [sand, sandOld, sandDome, plaster];
 
 // ---------------------------------------------------------------------------------------------- the map's meshes
@@ -218,9 +219,11 @@ export function elbeAt(x) {
 // Albertbrücke and Marienbrücke: sandstone arches; the railway bridge beside the Marienbrücke too.
 const BRIDGE_ROADS = [];
 {
-  const steel = new THREE.MeshStandardMaterial({ color: mix(P.s1, P.o0, 0.5), roughness: 0.6, metalness: 0.5 });
-  const blue = new THREE.MeshStandardMaterial({ color: mix(P.blue, P.sky, 0.35).lerp(P.o1, 0.25), roughness: 0.5, metalness: 0.45 });
-  const white = new THREE.MeshStandardMaterial({ color: mix(P.text, P.o2, 0.25), roughness: 0.45, metalness: 0.4 });
+  // painted steel: riveted plates, rust running from the seams
+  const rust = mix(P.maroon, P.peach, 0.35).lerp(P.s0, 0.4);
+  const steel = boxMat({ color: mix(P.s1, P.o0, 0.5), rough: 0.6, metal: 0.5, bump: 0, tile: [1, 1], pat: 'paint', col2: rust });
+  const blue = boxMat({ color: mix(P.blue, P.sky, 0.35).lerp(P.o1, 0.25), rough: 0.5, metal: 0.45, bump: 0, tile: [1, 1], pat: 'paint', col2: rust });
+  const white = boxMat({ color: mix(P.text, P.o2, 0.25), rough: 0.45, metal: 0.4, bump: 0, tile: [1, 1], pat: 'paint', col2: mix(P.o1, P.peach, 0.3) });
   const road = new THREE.MeshStandardMaterial({ color: mix(P.crust, P.s0, 0.5), roughness: 0.8 });
   const WY = META.water;
   for (const br of META.bridges) {
@@ -287,7 +290,8 @@ const BRIDGE_ROADS = [];
         }
       }
       // the piers stand on the banks: a sandstone foot under each pylon
-      for (const px of [xs[1], xs[2]]) b.box(sand, 5, 2.5 - (WY - 3), W + 5, px, WY - 3, 0);
+      // (up to the underside of the deck: a foot reaching higher stood across the roadway like a barrier)
+      for (const px of [xs[1], xs[2]]) b.box(sand, 5, hump(px) - thick - 0.05 - (WY - 3), W + 5, px, WY - 3, 0);
     }
     if (k === 'waldschloesschen') {
       // the steel arch under the deck, meeting it in the middle; plain piers on the meadows
@@ -546,28 +550,195 @@ function figure(b, mat, x, y, z, h, arm = 0) {   // a standing figure, h tall, o
   if (SO) {
     // the portal faces the Theaterplatz (east): the outline's easternmost point, set back onto the exedra's roof
     let e = SO.pts[0]; for (const p of SO.pts) if (p[0] > e[0]) e = p;
-    const x = e[0] - 9, z = e[1] * 0.3 + SO.z * 0.7, y = roofAt(x, z);   // on the exedra's roof, as mapped
-    b.box(bronze, 5.5, 1.4, 3, x, y, z);
-    for (let i = 0; i < 4; i++) { const zz = z - 1.5 + i; b.box(bronze, 2.6, 1.1, 0.5, x + 3.2, y + 0.6, zz); b.box(bronze, 0.5, 0.9, 0.4, x + 4.4, y + 1.4, zz); }
-    figure(b, bronze, x - 0.6, y + 1.4, z - 0.5, 3.2, 1.2); figure(b, bronze, x - 0.6, y + 1.4, z + 0.6, 3.0, 0.4);
+    // it crowns the portal: the highest roof within the first 25 m behind the front, at that roof's front edge
+    const z = e[1] * 0.3 + SO.z * 0.7; let x = e[0] - 9, y = 0, x0 = null;   // (y is the roof under the plinth)
+    for (let d = 1; d < 25; d += 0.5) { const h = roofAt(e[0] - d, z); if (h > y + 0.3) { y = h; x0 = e[0] - d; } }
+    if (x0 !== null) { x = x0 - 3.2; y = roofAt(x, z); }
+    // dark bronze, on a low plinth: the chariot with Dionysus and Ariadne, four panthers in front, standing on their legs
+    const qb = boxMat({ color: mix(P.crust, P.teal, 0.22).lerp(P.s0, 0.3), rough: 0.5, metal: 0.4, bump: 0, pat: 'bronze', col2: mix(P.teal, P.green, 0.4).lerp(P.s1, 0.3) });
+    b.box(sand, 8.5, 0.8, 5, x + 1.2, y, z); y += 0.8;
+    b.box(qb, 2.6, 1.6, 2.6, x - 1, y, z);
+    for (let i = 0; i < 4; i++) {
+      const zz = z - 1.65 + i * 1.1;
+      b.box(qb, 2.4, 0.75, 0.55, x + 2.4, y + 0.75, zz); b.box(qb, 0.55, 0.6, 0.45, x + 3.7, y + 1.2, zz);
+      for (const lx of [1.4, 3.3]) b.box(qb, 0.22, 0.75, 0.3, x + lx, y, zz);
+    }
+    figure(b, qb, x - 1.2, y + 1.6, z - 0.5, 3.0, 1.2); figure(b, qb, x - 1.2, y + 1.6, z + 0.6, 2.8, 0.4);
     mark('semperoper', 'Semperoper', 45);
   }
-  // the Goldener Reiter (Neustädter Markt): horse and rider on a tall plinth
+  // the Goldener Reiter (Neustädter Markt): Vinache's model, driven in copper by Ludwig Wiedemann and fire-gilded,
+  // 1732–1736. August the Strong as a Roman Caesar in scale armour, on a lion skin, the marshal's baton held low and
+  // forward; the horse rears in a courbette on its lowered, bent hind legs, both forelegs folded, the long tail resting on
+  // the slab as a third support. It faces north-east up the Hauptstraße (towards Poland), its back to the bridge.
+  // Longuelune's sandstone pedestal (completed by Lipsius in 1884/85): plinth, a body with S-volutes at the corners and
+  // the gilt Latin inscriptions on the long sides, the AR cipher under a crown at the rear end, a heavy cornice and the
+  // slab; three steps round it, domed bollards on the island. Heights from photos: steps 0.45 m, pedestal 4.1 m,
+  // statue 3.2 m. The pedestal's plan and axis from the map (4.65 × 2.77 m, 33°).
   {
-    const x = (13.74143 - META.origin[1]) * Math.cos(META.origin[0] * Math.PI / 180) * 111320, z = -(51.05764 - META.origin[0]) * 110540;
-    b.box(sand, 4.2, 5.5, 7, x, 0, z, 0.35); b.box(sand, 5, 0.6, 7.8, x, 5.5, z, 0.35);
-    const horse = new THREE.BoxGeometry(1.4, 1.6, 4.4); horse.rotateX(-0.25); horse.translate(0, 8.2, 0); horse.rotateY(0.35); horse.translate(x, 0, z); b.add(gold, horse);
-    for (const [dx, dz] of [[-0.5, -1.5], [0.5, -1.5], [-0.5, 1.4], [0.5, 1.4]]) { const l = new THREE.CylinderGeometry(0.16, 0.13, 2.2, 6); l.translate(dx, 7.0, dz); l.rotateY(0.35); l.translate(x, 0, z); b.add(gold, l); }
-    const neck = new THREE.CylinderGeometry(0.4, 0.55, 2.2, 8); neck.rotateX(0.6); neck.translate(0, 9.6, -2.4); neck.rotateY(0.35); neck.translate(x, 0, z); b.add(gold, neck);
-    figure(b, gold, x, 8.6, z, 2.8, 0.9);
-    SIGHTS.reiter = { at: [x, z], h: 12, ay: 16, pts: null };
+    const x = (13.741308 - META.origin[1]) * Math.cos(META.origin[0] * Math.PI / 180) * 111320, z = -(51.058112 - META.origin[0]) * 110540;
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = Math.atan2(Math.cos(33 * Math.PI / 180), Math.sin(33 * Math.PI / 180)); CITY.add(g);
+    const rb = new Build(), stoneR = sandMat(0.96, [2.2, 2.2]), stepR = sandMat(0.35, [2.2, 2.2]);
+    const au = boxMat({ color: mix(P.yellow, P.peach, 0.12).lerp(P.text, 0.15), metal: 0.8, rough: 0.22, bump: 0, pat: 'gilt', col2: mix(P.peach, P.yellow, 0.4).lerp(P.s0, 0.3), emissive: mix(P.yellow, P.peach, 0.3).multiplyScalar(0.12) });
+    STONES.push(stoneR, stepR, au);                                   // floodlit at night
+    // the platform: three steps
+    for (let i = 0; i < 3; i++) rb.box(stepR, 8.5 - i * 0.7, 0.15, 6.5 - i * 0.7, 0, i * 0.15, 0);
+    // the pedestal
+    const Y0 = 0.45;
+    rb.box(stoneR, 4.95, 0.95, 3.05, 0, Y0, 0); rb.box(stoneR, 4.8, 0.12, 2.9, 0, Y0 + 0.95, 0);
+    rb.box(stoneR, 4.65, 2.35, 2.77, 0, Y0 + 1.07, 0);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {                   // the corner volutes, an S on each face
+      for (const [yy, rr] of [[1.32, 0.2], [3.02, 0.14]]) {                // the scrolls at the foot and the head of each console
+        const s = new THREE.CylinderGeometry(rr, rr, 0.34, 14); s.rotateZ(Math.PI / 2); s.rotateY(Math.PI / 4); s.translate(sx * 2.36, Y0 + yy, sz * 1.42); rb.add(stoneR, s);
+      }
+      rb.box(stoneR, 0.3, 1.5, 0.3, sx * 2.3, Y0 + 1.5, sz * 1.36);
+      const mask = new THREE.SphereGeometry(0.17, 10, 8); mask.scale(1, 1.1, 1); mask.translate(sx * 2.36, Y0 + 3.22, sz * 1.42); rb.add(stoneR, mask);   // the lion masks
+    }
+    rb.box(stoneR, 4.85, 0.15, 2.95, 0, Y0 + 3.42, 0);                      // the cornice, stepping out
+    rb.box(stoneR, 5.05, 0.3, 3.15, 0, Y0 + 3.57, 0);
+    rb.box(stoneR, 4.4, 0.4, 2.5, 0, Y0 + 3.87, 0);                         // the slab the horse stands on
+    for (const sz of [-1, 1]) {                                             // the oval cartouches on the long sides
+      const c = new THREE.CylinderGeometry(0.62, 0.62, 0.1, 28); c.rotateX(Math.PI / 2); c.scale(1.45, 1, 1); c.translate(0, Y0 + 2.25, sz * 1.42); rb.add(stoneR, c);
+    }
+    for (const sx of [-1, 1]) {                                             // the crowned cartouches on the ends
+      const c = new THREE.CylinderGeometry(0.5, 0.5, 0.1, 24); c.rotateZ(Math.PI / 2); c.scale(1, 1.25, 1); c.translate(sx * 2.37, Y0 + 2.2, 0); rb.add(stoneR, c);
+      const cr = new THREE.CylinderGeometry(0.3, 0.24, 0.22, 12, 1, true); cr.translate(sx * 2.42, Y0 + 2.95, 0); rb.add(au, cr);
+      for (let k = 0; k < 5; k++) { const p = new THREE.SphereGeometry(0.05, 6, 4); p.translate(sx * 2.42, Y0 + 3.1, -0.2 + k * 0.1); rb.add(au, p); }
+      for (const a of [0.6, 2.5]) { const br = new THREE.TorusGeometry(0.62, 0.035, 5, 16, 1.6); br.rotateY(Math.PI / 2); br.rotateX(a); br.translate(sx * 2.42, Y0 + 2.15, 0); rb.add(au, br); }   // laurel and palm
+    }
+    // the gilt inscriptions, drawn on canvas
+    const insc = (lines, w, h, size) => {
+      const cv = document.createElement('canvas'); cv.width = 1024; cv.height = Math.round(1024 * h / w); const c = cv.getContext('2d');
+      c.fillStyle = '#2a2622'; c.fillRect(0, 0, cv.width, cv.height);
+      c.fillStyle = '#e8c46a'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `600 ${size}px Georgia, serif`;
+      lines.forEach((l, i) => c.fillText(l, cv.width / 2, cv.height / 2 + (i - (lines.length - 1) / 2) * size * 1.3));
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+      const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.5, metalness: 0.2, emissive: new THREE.Color(1, 0.9, 0.7), emissiveMap: t, emissiveIntensity: 0 });
+      m.userData.k = 0.35; live.windowMats.push(m); return m;
+    };
+    const main = insc(['FRID. AVGVSTVS I.', 'DVX SAXONIAE S.R.I. PRINCEPS', 'ELECTOR ARCHIMARESCHALCVS', 'IDEMQVE REX POLONIAE', 'AVGVSTVS II.'], 1.5, 0.95, 50);
+    const donor = insc(['FRID. AVGVSTI II.', 'PATRI ET ANTECESSORI', 'POSVIT', 'A.D. MDCCXXXVI'], 1.5, 0.95, 60);
+    const cipher = insc(['AR'], 0.62, 0.8, 380);
+    for (const [m, sz] of [[main, 1], [donor, -1]]) {
+      const pl = new THREE.Mesh(new THREE.CircleGeometry(0.5, 32), m); pl.scale.set(1.5, 0.95, 1); pl.position.set(0, Y0 + 2.25, sz * 1.476); if (sz < 0) pl.rotation.y = Math.PI; g.add(pl);
+    }
+    { const pl = new THREE.Mesh(new THREE.CircleGeometry(0.4, 28), cipher); pl.scale.set(1, 1.2, 1); pl.position.set(-2.426, Y0 + 2.2, 0); pl.rotation.y = -Math.PI / 2; g.add(pl); }
+    // the bollards round the island
+    for (let i = 0; i < 14; i++) {
+      const a = i / 14 * Math.PI * 2, bx = Math.cos(a) * 6.4, bz = Math.sin(a) * 5.2;
+      rb.cyl(stepR, 0.19, 0.17, 0.7, bx, 0, bz, 10); const d = new THREE.SphereGeometry(0.17, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2); d.translate(bx, 0.7, bz); rb.add(stepR, d);
+    }
+    // ---- the statue, on the slab (y = TOP); x forward, z to the horse's left
+    const TOP = Y0 + 4.27, P3 = (px, py, pz) => V3(px, TOP + py, pz);
+    const ell = (cx, cy, cz, rx, ry, rz, tilt = 0, mat = au) => { const s = new THREE.SphereGeometry(1, 22, 14); s.scale(rx, ry, rz); s.rotateZ(tilt); s.translate(cx, TOP + cy, cz); rb.add(mat, s); };
+    const joint = (p, r) => { const s = new THREE.SphereGeometry(r, 10, 8); s.translate(p.x, p.y, p.z); rb.add(au, s); };
+    // a limb or a strand through points [x, y, z, r]: tapered segments with a ball at each joint
+    const chain = (pts) => { for (let i = 0; i < pts.length; i++) { const p = P3(pts[i][0], pts[i][1], pts[i][2]); if (i) { const q = pts[i - 1]; strut(rb, au, P3(q[0], q[1], q[2]), p, q[3], pts[i][3], 10); } joint(p, pts[i][3]); } };
+    // a quadratic curve sampled into a chain, the radius running r0 -> rm -> r1
+    const curve = (a, c, e, r0, rm, r1, n = 8, wob = 0) => {
+      const pts = []; for (let i = 0; i <= n; i++) { const u = i / n, w = (1 - u) * (1 - u), v = 2 * u * (1 - u), s = u * u;
+        const r = u < 0.5 ? r0 + (rm - r0) * u * 2 : rm + (r1 - rm) * (u - 0.5) * 2;
+        pts.push([w * a[0] + v * c[0] + s * e[0], w * a[1] + v * c[1] + s * e[1], w * a[2] + v * c[2] + s * e[2] + wob * Math.sin(u * 9), r]); }
+      chain(pts);
+    };
+    const T = 18 * Math.PI / 180;
+    // the horse: barrel tilted up to the front, the lowered hindquarters, the deep chest
+    ell(0.02, 1.12, 0, 0.98, 0.44, 0.38, T);
+    ell(-0.76, 0.93, 0, 0.5, 0.48, 0.42, T * 0.6);
+    ell(0.82, 1.38, 0, 0.42, 0.5, 0.37, T * 1.5);
+    // the neck, arched and nearly upright, the head tucked in, nose down and forward
+    for (let i = 0; i <= 9; i++) {                                             // deep and flat-sided, thinning to the poll
+      const u = i / 9, w = (1 - u) * (1 - u), v = 2 * u * (1 - u), q = u * u, r = 0.38 - 0.2 * u;
+      ell(w * 0.74 + v * 0.98 + q * 1.28, w * 1.5 + v * 2.36 + q * 2.6, 0, r, r * 1.15, r * 0.66, -0.4 + 0.9 * u);
+    }
+    chain([[1.3, 2.58, 0, 0.17], [1.42, 2.3, 0, 0.14], [1.52, 2.06, 0, 0.11]]);
+    ell(1.38, 2.36, 0, 0.13, 0.26, 0.16, -0.35);                                // cheek and jaw
+    for (const sz of [-1, 1]) { const e = new THREE.ConeGeometry(0.05, 0.2, 6); e.rotateZ(-0.35); e.translate(1.3, TOP + 2.76, sz * 0.08); rb.add(au, e); }   // the ears, pricked
+    for (let i = 0; i < 9; i++) {                                               // the mane, falling to the right
+      const u = i / 8, mx_ = 0.74 + u * 0.5, my = 1.68 + u * 0.92 - u * u * 0.1;
+      const m = new THREE.SphereGeometry(1, 10, 8); m.scale(0.13, 0.2, 0.06); m.rotateZ(0.6 - u * 0.5); m.rotateX(0.35 + 0.15 * Math.sin(i * 1.7)); m.translate(mx_ - 0.16, TOP + my + 0.06, -0.17); rb.add(au, m);
+    }
+    // the forelegs, folded high: the left one higher, its knee level with the chest
+    chain([[0.9, 1.2, 0.2, 0.15], [1.36, 1.42, 0.22, 0.1], [1.22, 1.0, 0.22, 0.07], [1.32, 0.93, 0.22, 0.085]]);
+    chain([[0.88, 1.1, -0.2, 0.15], [1.32, 1.24, -0.22, 0.1], [1.16, 0.9, -0.22, 0.07], [1.27, 0.84, -0.22, 0.085]]);
+    // the hind legs, bent deep under the body, the hooves on the slab
+    for (const sz of [-1, 1]) chain([[-0.72, 0.95, sz * 0.24, 0.24], [-0.34, 0.62, sz * 0.26, 0.15], [-0.72, 0.34, sz * 0.26, 0.09], [-0.46, 0.1, sz * 0.26, 0.07], [-0.32, 0.05, sz * 0.26, 0.09]]);
+    // the tail, long and wavy, resting on the slab behind
+    curve([-1.12, 1.05, 0], [-1.75, 0.8, 0.05], [-1.78, 0.06, 0], 0.12, 0.2, 0.15, 12, 0.06);
+    ell(-0.45, 0.62, 0.25, 0.2, 0.26, 0.12, 0.6); ell(-0.45, 0.62, -0.25, 0.2, 0.26, 0.12, 0.6);   // the gaskins
+    // the lion skin over the back, its paws hanging down the flanks
+    ell(0.12, 1.5, 0, 0.5, 0.08, 0.42, T);
+    for (const sz of [-1, 1]) for (const dx of [-0.25, 0.3]) chain([[0.12 + dx, 1.45, sz * 0.4, 0.06], [0.1 + dx, 1.12, sz * 0.43, 0.05]]);
+    // the rider: upright, leaning back a little, chin raised
+    ell(0.16, 1.82, 0, 0.26, 0.24, 0.3);                                         // hips
+    ell(0.12, 2.25, 0, 0.21, 0.45, 0.27, 0.08);                                  // the cuirass
+    { const sk = new THREE.CylinderGeometry(0.28, 0.4, 0.34, 16, 1, true); sk.translate(0.17, TOP + 1.78, 0); rb.add(au, sk); }   // the pteruges
+    for (const sz of [-1, 1]) { const sp = new THREE.CylinderGeometry(0.1, 0.17, 0.2, 10, 1, true); sp.rotateX(sz * 0.4); sp.translate(0.1, TOP + 2.55, sz * 0.31); rb.add(au, sp); }
+    chain([[0.11, 2.62, 0, 0.09], [0.12, 2.78, 0, 0.075]]);                     // the neck
+    ell(0.14, 2.9, 0, 0.12, 0.14, 0.11);                                         // the head
+    ell(0.26, 2.89, 0, 0.03, 0.05, 0.025);                                       // the nose
+    ell(0.08, 2.86, 0, 0.14, 0.2, 0.15);                                         // the curls down to the shoulders
+    for (const sz of [-1, 1]) chain([[0.18, 1.74, sz * 0.2, 0.13], [0.5, 1.48, sz * 0.4, 0.1], [0.34, 1.0, sz * 0.42, 0.07], [0.44, 0.94, sz * 0.42, 0.06]]);   // the legs, astride
+    // the right arm, low and forward, with the baton; the left at the withers with the reins
+    chain([[0.1, 2.58, -0.32, 0.085], [0.2, 2.2, -0.38, 0.07], [0.5, 2.06, -0.3, 0.06]]);
+    strut(rb, au, P3(0.3, 2.02, -0.3), P3(0.95, 2.16, -0.3), 0.045, 0.045, 10);
+    chain([[0.1, 2.58, 0.32, 0.085], [0.24, 2.2, 0.38, 0.07], [0.62, 2.02, 0.18, 0.06]]);
+    for (const sz of [-1, 1]) strut(rb, au, P3(0.62, 2.02, 0.18), P3(1.48, 2.12, sz * 0.12), 0.012, 0.012, 4);
+    chain([[0.12, 1.72, 0.32, 0.035], [-0.02, 1.85, 0.34, 0.04]]);              // the sword's hilt (its scabbard is being repaired)
+    rb.done(g);
+    SIGHTS.reiter = { at: [x, z], h: 8, ay: 8.6, pts: null };
   }
   b.done(CITY);
 }
 // the old town's buildings outlined in the HUD and seen by the camera, straight from the map
-// the Hofkirche's tower is mapped as open stages: rings of thin columns round nothing. Its stages stand on a core of
-// stone (the stair and bell chamber), so the map's columns get that core back: from the first open stage to the helm
-{ const tb = new Build(); tb.cyl(sandOld, 2.2, 2.2, 31.5, -259, 31, -199, 12); tb.cyl(sandOld, 1.6, 1.6, 6, -259, 62, -199, 10); tb.done(CITY); }
+// the Hofkirche's tower (Chiaveri, 1739–1755; 86 m). Measured off the section and plans of the 1904 restoration report
+// (Zentralblatt der Bauverwaltung, 11 June 1904): an oval that turns round and then into a square of columns as it
+// rises, its stages ever smaller and more open. Over the closed front (to 33 m, a balustrade with statues) an open
+// oval bell storey of paired columns (33–48 m), a closed drum with the gilt D.O.M. inscription in a ring of eight
+// saints (48–55.5 m), an open stage of slender columns round the spiral stair (55.5–62.5 m), entablature and attic with
+// copper urns (to 68.5 m), a bell-shaped base, the copper onion, the needle, the gilt ball and cross. The stone is
+// almost black with patina, with light replacement stones; the copper is green.
+{
+  const tb = new Build(), cx = -259, cz = -199, ang = Math.atan2(-(-180 + 199), -297 + 259);   // long axis along the church
+  const g = new THREE.Group(); g.position.set(cx, 0, cz); g.rotation.y = ang; CITY.add(g);
+  const dark = sandMat(0.82), win = lit(mix(P.yellow, P.peach, 0.35), 0.6);
+  const oval = (mat, rx, rz, y0, h, seg = 32) => { const c = new THREE.CylinderGeometry(rz, rz, h, seg); c.scale(rx / rz, 1, 1); c.translate(0, y0 + h / 2, 0); tb.add(mat, c); };
+  const ringOf = (n, rx, rz, fn, off = 0) => { for (let i = 0; i < n; i++) { const a = off + i * Math.PI * 2 / n; fn(Math.cos(a) * rx, Math.sin(a) * rz, a); } };
+  // A: the front's top storey and its platform with the balustrade and statues
+  oval(dark, 9, 7.2, 14, 18.3); oval(dark, 9.5, 7.7, 32.3, 1.0);
+  ringOf(40, 9.2, 7.4, (x, z) => tb.box(dark, 0.3, 1.1, 0.3, x, 33.3, z)); oval(dark, 9.3, 7.5, 34.4, 0.25);
+  ringOf(8, 8.6, 6.9, (x, z) => figure(tb, dark, x, 34.4, z, 3.3, 0.3), Math.PI / 8);
+  for (const s of [-1, 1]) { const w = new THREE.PlaneGeometry(3.2, 7); w.translate(0, 0, 0); w.rotateY(s > 0 ? Math.PI / 2 : -Math.PI / 2); w.translate(s * 9.05, 25, 0); tb.add(win, w); }
+  // B: the open bell storey: a core of piers, paired columns round it, the entablature
+  oval(dark, 3.8, 3.0, 33.3, 14.7, 16);
+  ringOf(8, 6.3, 5.0, (x, z, a) => {
+    for (const d of [-0.07, 0.07]) { const xx = Math.cos(a + d) * 6.3, zz = Math.sin(a + d) * 5.0; tb.box(dark, 1.2, 3.2, 1.2, xx, 33.3, zz); tb.cyl(dark, 0.5, 0.42, 9, xx, 36.5, zz, 10); tb.box(dark, 1.1, 0.6, 1.1, xx, 45.5, zz); }
+    tb.box(dark, 0.9, 12, 2.2, Math.cos(a) * 5.2, 33.3, Math.sin(a) * 4.1, -a);   // the pier behind them
+  }, Math.PI / 8);
+  oval(dark, 7.3, 6.0, 46.1, 1.9); oval(dark, 7.6, 6.3, 47.6, 0.6);
+  // C: the closed drum with its inscription, on a platform with a balustrade and the eight saints
+  ringOf(32, 6.5, 5.3, (x, z) => tb.box(dark, 0.28, 1.0, 0.28, x, 48.2, z)); oval(dark, 6.6, 5.4, 49.2, 0.2);
+  tb.cyl(dark, 4.6, 4.5, 7.3, 0, 48.2, 0, 32);
+  { const band = new THREE.CylinderGeometry(4.56, 4.56, 0.7, 32, 1, true, -0.9, 1.8); band.translate(0, 53.2, 0); tb.add(gold, band); }
+  ringOf(8, 5.6, 5.0, (x, z) => figure(tb, dark, x, 49.4, z, 2.8, 0.25), Math.PI / 8);
+  tb.cyl(dark, 4.9, 4.9, 0.6, 0, 55.2, 0, 32);
+  // D: the open stage: the spiral stair in its square core, slender columns round it
+  tb.cyl(dark, 1.7, 1.7, 6.8, 0, 55.8, 0, 4);
+  ringOf(8, 3.0, 3.0, (x, z) => { tb.cyl(dark, 0.26, 0.22, 5.8, x, 55.9, z, 8); tb.box(dark, 0.6, 0.8, 0.6, x, 61.7, z); }, Math.PI / 8);
+  // E: the entablature (a square with concave sides), the attic with its oculi and the copper urns
+  tb.cyl(dark, 3.6, 4.05, 2.0, 0, 62.5, 0, 8); tb.cyl(dark, 3.2, 3.2, 4.0, 0, 64.5, 0, 8);
+  ringOf(4, 2.9, 2.9, (x, z, a) => { const o = new THREE.CircleGeometry(0.5, 12); o.rotateY(Math.PI / 2 - a); o.translate(x * 1.12, 66.6, z * 1.12); tb.add(win, o); }, Math.PI / 8);
+  ringOf(4, 3.5, 3.5, (x, z) => tb.lathe(copper, [[0.35, 0], [0.55, 0.6], [0.4, 1.4], [0.5, 1.9], [0.1, 3.0]], x, 67.5, z, 10), Math.PI / 4);
+  // the top: the bell-shaped base, the onion with its ribs, the needle, the ball and the cross
+  tb.lathe(dark, [[2.75, 0], [2.6, 0.8], [2.35, 2.0], [2.3, 3.5]], 0, 68.5, 0, 24);
+  tb.cyl(copper, 2.45, 2.45, 0.35, 0, 71.9, 0, 24);
+  tb.lathe(copper, [[2.1, 0], [2.35, 1.0], [2.3, 1.8], [1.8, 3.0], [1.0, 4.2], [0.55, 5.2], [0.5, 5.7]], 0, 72.2, 0, 24);
+  // its ribs: a second, eight-sided skin a touch proud of the round one
+  tb.lathe(copper, [[2.15, 0], [2.42, 1.0], [2.37, 1.8], [1.86, 3.0], [1.04, 4.2], [0.5, 5.3]], 0, 72.2, 0, 8);
+  tb.lathe(copper, [[1.25, 0], [0.7, 0.8], [0.55, 2.4], [0.75, 3.4], [0.5, 4.2], [0.3, 4.7]], 0, 77.7, 0, 16);
+  const ball = new THREE.SphereGeometry(0.66, 16, 10); ball.translate(0, 83.1, 0); tb.add(gold, ball);
+  tb.box(gold, 0.22, 2.2, 0.22, 0, 83.8, 0); tb.box(gold, 1.0, 0.2, 0.2, 0, 85.1, 0);
+  tb.done(g);
+}
 mark('hofkirche', 'Hofkirche', 75); mark('schloss', 'Hausmannsturm', 85); mark('zwinger', 'Zwinger', 30); mark('kreuzkirche', 'Kreuzkirche', 80);
 mark('albertinum', 'Albertinum', 35); mark('japanisch', 'Japanisches Palais', 30); mark('lingner', 'Lingnerschloss', 35); mark('manufaktur', 'Gläserne Manufaktur', 30);
 if (LM['Residenzschloss']) SIGHTS.schloss = { ...(SIGHTS.schloss || {}), pts: LM['Residenzschloss'].pts, at: SIGHTS.schloss ? SIGHTS.schloss.at : [LM['Residenzschloss'].x, LM['Residenzschloss'].z], ay: 85 };
@@ -639,7 +810,7 @@ export function marketSeason(ms) {
 }
 {
   const g = new THREE.Group(); g.position.set(ALTMARKT[0], 0, ALTMARKT[1]); CITY.add(g);
-  const b = new Build(), wood = boxMat({ color: mix(P.peach, P.s1, 0.55), rough: 0.9, bump: 0 }), roofM = boxMat({ color: mix(P.maroon, P.s1, 0.45), rough: 0.8, bump: 0 });
+  const b = new Build(), wood = boxMat({ color: mix(P.peach, P.s1, 0.55), rough: 0.9, bump: 0, tile: [1, 1], pat: 'wood' }), roofM = boxMat({ color: mix(P.maroon, P.s1, 0.45), rough: 0.8, bump: 0 });
   const glow = lit(mix(P.yellow, P.peach, 0.35), 1.4), rng = makeRng(77);
   // no stall on a street or a track: the square's edges are roads, and trams cross its north side
   const segs = [];

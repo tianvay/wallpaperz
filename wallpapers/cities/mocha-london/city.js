@@ -189,7 +189,7 @@ PLACES.bridge = new THREE.Vector3(WB.x + Math.cos(WB.ang) * WB.len / 2, 2, WB.z 
 const bridgeGreen = mix(P.green, P.teal, 0.25).lerp(P.s1, 0.45);
 {
   const L = BRIDGE.L, W2 = BRIDGE.w / 2, b = new Build();
-  const green = boxMat({ color: bridgeGreen, rough: 0.5, metal: 0.4, bump: 0 });
+  const green = boxMat({ color: bridgeGreen, rough: 0.5, metal: 0.4, bump: 0, tile: [1, 1], pat: 'paint', col2: mix(P.maroon, P.peach, 0.35).lerp(P.s0, 0.4) });
   const granite = boxMat({ map: tex('ashlar'), tile: [3.2, 3.2], color: mix(P.o2, P.text, 0.35).lerp(P.lav, 0.08), bump: 0.02 });
   const WATER = META.water, SPRING = WATER + 0.4, CROWN = -0.35, DECK = 0.28;   // the arches' crown: high enough for a river boat at high water
   const FT = 0.3048, spansFt = [94.5, 104.5, 115, 120, 115, 104.5, 94.5], PIER = 5.2, ABUT = 3;
@@ -292,11 +292,11 @@ const bridgeGreen = mix(P.green, P.teal, 0.25).lerp(P.s1, 0.45);
 // from Battersea to Tower Bridge, each on its line in the map: Lambeth's five red steel arches, the Hungerford railway
 // bridge between the white masts of the Golden Jubilee footbridges, Waterloo's concrete spans, and the rest simply
 {
-  const b = new Build(), stone = boxMat({ color: mix(P.o1, P.text, 0.3), rough: 0.9, bump: 0 });
-  const red = boxMat({ color: mix(P.red, P.maroon, 0.4).lerp(P.s1, 0.35), rough: 0.5, metal: 0.3, bump: 0 });
-  const white = new THREE.MeshStandardMaterial({ color: mix(P.text, P.o2, 0.2), roughness: 0.4, metalness: 0.3 });
-  const steel = new THREE.MeshStandardMaterial({ color: mix(P.s1, P.o0, 0.5), roughness: 0.6, metalness: 0.5 });
-  const concrete = boxMat({ color: mix(P.o0, P.o2, 0.5), rough: 0.95, bump: 0 });
+  const b = new Build(), stone = boxMat({ map: tex('ashlar'), tile: [3.2, 3.2], color: mix(P.o1, P.text, 0.3), rough: 0.9, bump: 0.02 });
+  const red = boxMat({ color: mix(P.red, P.maroon, 0.4).lerp(P.s1, 0.35), rough: 0.5, metal: 0.3, bump: 0, tile: [1, 1], pat: 'paint', col2: mix(P.maroon, P.peach, 0.35).lerp(P.s0, 0.4) });
+  const white = boxMat({ color: mix(P.text, P.o2, 0.2), rough: 0.4, metal: 0.3, bump: 0, tile: [1, 1], pat: 'paint', col2: mix(P.o1, P.peach, 0.3) });
+  const steel = boxMat({ color: mix(P.s1, P.o0, 0.5), rough: 0.6, metal: 0.5, bump: 0, tile: [1, 1], pat: 'paint', col2: mix(P.maroon, P.peach, 0.35).lerp(P.s0, 0.4) });
+  const concrete = boxMat({ color: mix(P.o0, P.o2, 0.5), rough: 0.95, bump: 0, tile: [1, 1], pat: 'concrete' });
   const WATER = META.water, done = new Set();
   for (const br of META.bridges) {
     if (br.k === 'westminster' || br.k === 'towerbridge' || br.len < 100 || /Pier/.test(br.name)) continue;
@@ -618,8 +618,8 @@ export const TB = { lift: 0 };
   if (br) {
     const g = new THREE.Group(); g.position.set(br.x, 0, br.z); g.rotation.y = br.ang; WEST.add(g);
     const L = br.len, mid = L / 2, HW = META.water + 1.2, DECK = HW + 7.6, RW = 18, b = new Build();
-    const blue = boxMat({ color: mix(P.sapph, P.blue, 0.45).lerp(P.s1, 0.2), rough: 0.45, metal: 0.4, bump: 0 });
-    const white = boxMat({ color: mix(P.text, P.o2, 0.12), rough: 0.6, metal: 0.2, bump: 0 });
+    const blue = boxMat({ color: mix(P.sapph, P.blue, 0.45).lerp(P.s1, 0.2), rough: 0.45, metal: 0.4, bump: 0, tile: [1, 1], pat: 'paint', col2: mix(P.maroon, P.peach, 0.35).lerp(P.s0, 0.4) });
+    const white = boxMat({ color: mix(P.text, P.o2, 0.12), rough: 0.6, metal: 0.2, bump: 0, tile: [1, 1], pat: 'paint', col2: mix(P.o1, P.peach, 0.3) });
     const granite = boxMat({ map: tex('ashlar'), tile: [3.2, 3.2], color: mix(P.o2, P.text, 0.35), bump: 0.02 });
     const TW = 19, TD = 28, T = [mid - 30.5 - TW / 2, mid + 30.5 + TW / 2], TOP = HW + 50, A = [7, L - 7];
     PLACES.towerbridge = new THREE.Vector3(br.x + Math.cos(br.ang) * mid, 30, br.z - Math.sin(br.ang) * mid);
@@ -828,9 +828,9 @@ export const LEADENHALL = {};
     const H = Lh.h || 224.5, D = Lh.l, Wd = Lh.w, Y0 = 30, CORE = 8, tn = Math.tan(10.62 * rad), b = new Build();
     const zN = -D / 2 + CORE, zs = (y) => D / 2 - y * tn;
     const glass = towerGlass(mix(P.blue, P.s1, 0.55).lerp(P.text, 0.12));
-    const frame = boxMat({ color: mix(P.text, P.o1, 0.35), rough: 0.5, metal: 0.5, bump: 0 });
-    const yellow = boxMat({ color: mix(P.yellow, P.peach, 0.2), rough: 0.6, metal: 0.2, bump: 0 });
-    const orange = boxMat({ color: mix(P.peach, P.red, 0.25), rough: 0.6, metal: 0.2, bump: 0 });
+    const frame = boxMat({ color: mix(P.text, P.o1, 0.35), rough: 0.5, metal: 0.5, bump: 0, tile: [1, 1], pat: 'paint', col2: mix(P.o1, P.s1, 0.4) });
+    const yellow = boxMat({ color: mix(P.yellow, P.peach, 0.2), rough: 0.6, metal: 0.2, bump: 0, tile: [1, 1], pat: 'paint', col2: mix(P.peach, P.s1, 0.4) });
+    const orange = boxMat({ color: mix(P.peach, P.red, 0.25), rough: 0.6, metal: 0.2, bump: 0, tile: [1, 1], pat: 'paint', col2: mix(P.maroon, P.s1, 0.4) });
     // the glass wedge
     const sh = new THREE.Shape(); sh.moveTo(-zN, Y0); sh.lineTo(-zs(Y0), Y0); sh.lineTo(-zs(H - 4), H - 4); sh.lineTo(-zN, H - 4); sh.closePath();
     const wg = new THREE.ExtrudeGeometry(sh, { depth: Wd - 1, bevelEnabled: false }); wg.rotateY(Math.PI / 2); wg.translate(-(Wd - 1) / 2, 0, 0); b.add(glass, wg);
@@ -883,7 +883,7 @@ function siteGroup(L, eastWest = false) {
 const quad = (a, b, c, d) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3)); g.computeVertexNormals(); return g; };
 const portland = boxMat({ map: tex('ashlar'), tile: [3.5, 3.5], color: mix(P.text, P.yellow, 0.18).lerp(P.o2, 0.15), bump: 0.02 });
 const brick = boxMat({ map: tex('ashlar'), tile: [1.6, 1.2], color: mix(P.maroon, P.peach, 0.35).lerp(P.s1, 0.45), rough: 0.95, bump: 0.03 });
-const leadM = boxMat({ color: mix(P.o0, P.blue, 0.18), rough: 0.5, metal: 0.5, bump: 0 });
+const leadM = boxMat({ color: mix(P.o0, P.blue, 0.18), rough: 0.5, metal: 0.5, bump: 0, tile: [1, 1], pat: 'lead', col2: mix(P.text, P.o2, 0.4) });
 function lit(col, k = 1) { const m = new THREE.MeshStandardMaterial({ color: P.crust, roughness: 0.4, emissive: col, emissiveIntensity: 0 }); m.userData.k = k; live.windowMats.push(m); return m; }
 
 // St Paul's Cathedral: Christopher Wren, 1675–1710. Laid out in real metres (west front at u = 0, the dome over the
@@ -950,7 +950,7 @@ function lit(col, k = 1) { const m = new THREE.MeshStandardMaterial({ color: P.c
     const { g } = siteGroup(L), b = new Build(), H = L.h || 306, S = Math.min(L.l, L.w) * 0.9, A = H + 22, HS = H - 62;
     const glass = towerGlass(mix(P.s1, P.sky, 0.25).lerp(P.text, 0.22)); glass.side = THREE.DoubleSide;
     const spire = new THREE.MeshStandardMaterial({ color: mix(P.sky, P.text, 0.45).lerp(P.s1, 0.25), roughness: 0.15, metalness: 0.6, transparent: true, opacity: 0.78, side: THREE.DoubleSide });
-    const steel = new THREE.MeshStandardMaterial({ color: mix(P.s1, P.o1, 0.4), roughness: 0.5, metalness: 0.7 });
+    const steel = boxMat({ color: mix(P.s1, P.o1, 0.4), rough: 0.5, metal: 0.7, bump: 0, pat: 'metal' });
     const R0 = S * Math.SQRT1_2, r = (y) => 1 - y / A;
     const core = new THREE.CylinderGeometry(R0 * r(HS), R0, HS, 4, 1); core.rotateY(Math.PI / 4); core.translate(0, HS / 2, 0);
     b.add(glass, core);
@@ -1103,8 +1103,8 @@ function lit(col, k = 1) { const m = new THREE.MeshStandardMaterial({ color: P.c
   const L = LM["Shakespeare's Globe"];
   if (L) {
     const b = new Build(), R = Math.min(L.l, L.w) / 2 * 0.97, n = 20, H = 10;
-    const plaster = boxMat({ color: mix(P.text, P.yellow, 0.25), rough: 0.95, bump: 0 }), oak = boxMat({ color: mix(P.maroon, P.s0, 0.55), rough: 0.9, bump: 0 });
-    const thatch = boxMat({ color: mix(P.yellow, P.o0, 0.55).lerp(P.peach, 0.1), rough: 1, bump: 0.08 });
+    const plaster = boxMat({ color: mix(P.text, P.yellow, 0.25), rough: 0.95, bump: 0, pat: 'plaster' }), oak = boxMat({ color: mix(P.maroon, P.s0, 0.55), rough: 0.9, bump: 0, tile: [1, 1], pat: 'wood' });
+    const thatch = boxMat({ color: mix(P.yellow, P.o0, 0.55).lerp(P.peach, 0.1), rough: 1, bump: 0.08, pat: 'thatch' });
     const wall = new THREE.CylinderGeometry(R, R, H, n, 1, true); wall.translate(0, H / 2, 0); b.add(plaster, wall, L.x, 0, L.z);
     const yard = new THREE.CylinderGeometry(R - 3.6, R - 3.6, H, n, 1, true); yard.scale(-1, 1, 1); yard.translate(0, H / 2, 0); b.add(plaster, yard, L.x, 0, L.z);
     for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2; b.box(oak, 0.35, H, 0.35, L.x + Math.cos(a) * R, 0, L.z + Math.sin(a) * R); }
@@ -1119,12 +1119,100 @@ function lit(col, k = 1) { const m = new THREE.MeshStandardMaterial({ color: P.c
   }
 }
 
-// the SIS Building at Vauxhall Cross (MI6): Terry Farrell, 1994. Drawn from the map's 27 parts (cream precast concrete,
-// green glazing, the two glazed roofs sloping to the flanks), stepping down in terraces towards the river; the HUD
-// outlines its ground plan.
+// the SIS Building at Vauxhall Cross (MI6): Terry Farrell, 1994. Built from the map's 27 parts (their outlines, storeys and
+// colours; 3.75 m a storey), terraced down to the river in a ziggurat: river front 1–3 storeys, wings and pavilions 4–5,
+// the long bar 6, the green glass blocks 8 and 11, the rear block 9, the twin towers 12. Farrell's precast panels in
+// cream with deep square windows; dark green curtain walls with mullions and fins; the two glazed roofs falling away
+// from the towers at 45° over the atria. By hand, from photos: the towers' grooves, stepped tops and splayed masts, the
+// drum between them crowned by a fan of fins and carried at the front by a single red column, the corner drums of the
+// river front, the cream pylons at the ends of the glass blocks and the crenellated parapets of the terraces.
 {
   const L = LM['SIS Building'];
-  if (L) { SIGHTS.mi6 = { at: [L.x, L.z], y: 25, pts: L.pts, h: 58 }; PLACES.mi6 = new THREE.Vector3(L.x, 30, L.z); }
+  if (L && L.parts) {
+    const warm = mix(P.yellow, P.peach, 0.4);
+    const cream = boxMat({ color: mix(mix(P.text, P.yellow, 0.5), P.peach, 0.22).lerp(P.o2, 0.12), rough: 0.85, bump: 0, tile: [1, 1], pat: 'precast', col2: mix(P.crust, P.teal, 0.18), emissive: warm });
+    const glass = boxMat({ color: mix(P.teal, P.green, 0.35).lerp(P.crust, 0.55), metal: 0.6, rough: 0.15, bump: 0, tile: [1, 1], pat: 'curtain', col2: mix(P.crust, P.green, 0.25), emissive: warm });
+    cream.userData.k = 0.8; glass.userData.k = 0.6; live.windowMats.push(cream, glass);
+    const red = boxMat({ color: mix(P.red, P.maroon, 0.5).lerp(P.s1, 0.2), rough: 0.5, metal: 0.2, bump: 0 });
+    const dark = boxMat({ color: mix(P.crust, P.teal, 0.2), rough: 0.6, bump: 0 });
+    const SH = 3.75, bw = new Build();
+    // a part: walls from the ground to each corner's height, and its top (flat, or a glazed slope)
+    const part = (pts, hAt, wallMat, topMat) => {
+      const n = pts.length, cx = pts.reduce((a, p) => a + p[0], 0) / n, cz = pts.reduce((a, p) => a + p[1], 0) / n;
+      const pos = [], push = (x, y, z) => pos.push(x, y, z);
+      for (let i = 0; i < n; i++) {
+        const a = pts[i], c = pts[(i + 1) % n], ha = hAt(a), hc = hAt(c);
+        const nx = c[1] - a[1], nz = -(c[0] - a[0]), out = nx * ((a[0] + c[0]) / 2 - cx) + nz * ((a[1] + c[1]) / 2 - cz) > 0;
+        const q = out ? [[a, 0], [c, 0], [c, hc], [a, 0], [c, hc], [a, ha]] : [[c, 0], [a, 0], [a, ha], [c, 0], [a, ha], [c, hc]];
+        for (const [p, y] of q) push(p[0], y === 0 ? 0 : y, p[1]);
+      }
+      const walls = new THREE.BufferGeometry(); walls.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      const tp = [], tri = THREE.ShapeUtils.triangulateShape(pts.map((p) => new THREE.Vector2(p[0], p[1])), []);
+      for (const t of tri) {
+        let [i, j, k] = t; const A = pts[i], Bp = pts[j], C = pts[k];
+        if ((Bp[0] - A[0]) * (C[1] - A[1]) - (Bp[1] - A[1]) * (C[0] - A[0]) > 0) [j, k] = [k, j];   // facing up
+        for (const v of [i, j, k]) tp.push(pts[v][0], hAt(pts[v]), pts[v][1]);
+      }
+      const top = new THREE.BufferGeometry(); top.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3));
+      for (const [g, m] of [[walls, wallMat], [top, topMat]]) {
+        g.computeVertexNormals(); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+        g.setIndex([...Array(g.attributes.position.count).keys()]); bw.add(m, g);
+      }
+    };
+    const towers = [];
+    for (const p of L.parts) {
+      const yw = p.lv * SH;
+      if (p.roof === 'skillion' && p.dir !== null) {
+        const b = p.dir * rad, dx = Math.sin(b), dz = -Math.cos(b), s = p.pts.map((q) => q[0] * dx + q[1] * dz), s0 = Math.min(...s), s1 = Math.max(...s);
+        part(p.pts, (q) => yw + (p.rl || 4) * SH * (1 - (q[0] * dx + q[1] * dz - s0) / (s1 - s0)), cream, glass);
+      } else part(p.pts, () => yw, p.green ? glass : cream, cream);
+      if (p.lv === 12) towers.push(p);
+      // the terraces' parapets: small square merlons along the cream edges
+      if (!p.green && p.lv <= 9 && p.roof !== 'skillion') for (let i = 0; i < p.pts.length; i++) {
+        const a = p.pts[i], c = p.pts[(i + 1) % p.pts.length], len = Math.hypot(c[0] - a[0], c[1] - a[1]), ry = Math.atan2(-(c[1] - a[1]), c[0] - a[0]);
+        for (let s = 1; s < len - 0.5; s += 2.2) { const u = s / len; bw.box(cream, 0.6, 0.9, 0.45, a[0] + (c[0] - a[0]) * u, yw, a[1] + (c[1] - a[1]) * u, ry); }
+      }
+    }
+    bw.done(WEST);
+    // the frame of the details: origin between the twin towers, u along the river (downstream), v towards the land
+    if (towers.length === 2) {
+      const cen = (p) => [p.pts.reduce((a, q) => a + q[0], 0) / p.pts.length, p.pts.reduce((a, q) => a + q[1], 0) / p.pts.length];
+      let [t0, t1] = towers.map(cen); let ux = t1[0] - t0[0], uz = t1[1] - t0[1]; const ul = Math.hypot(ux, uz); ux /= ul; uz /= ul;
+      if (ux < 0) { ux = -ux; uz = -uz; [t0, t1] = [t1, t0]; }
+      const o = [(t0[0] + t1[0]) / 2, (t0[1] + t1[1]) / 2], vx = -uz, vz = ux;
+      const G = new THREE.Group(); G.position.set(o[0], 0, o[1]); G.rotation.y = Math.atan2(-uz, ux); WEST.add(G);
+      const toL = (q) => [(q[0] - o[0]) * ux + (q[1] - o[1]) * uz, (q[0] - o[0]) * vx + (q[1] - o[1]) * vz];
+      const bb = (p) => { const l = p.pts.map(toL); return [Math.min(...l.map((q) => q[0])), Math.max(...l.map((q) => q[0])), Math.min(...l.map((q) => q[1])), Math.max(...l.map((q) => q[1]))]; };
+      const b = new Build(), HT = 12 * SH;
+      for (const t of towers) {
+        const [u0, u1, v0, v1] = bb(t), cu = (u0 + u1) / 2, cv = (v0 + v1) / 2, W = u1 - u0, D = v1 - v0;
+        b.box(cream, W - 1.4, 2.0, D - 1.4, cu, HT, cv); b.box(cream, W - 3.0, 1.6, D - 3.0, cu, HT + 2.0, cv);   // the stepped top
+        for (const s of [-1, 1]) {
+          for (let k = -2; k <= 2; k++) b.box(dark, 0.45, 32, 0.12, cu + k * W / 6, 12, cv + s * (D / 2 + 0.03));     // grooves
+          for (let k = -2; k <= 2; k++) b.box(dark, 0.12, 32, 0.45, cu + s * (W / 2 + 0.03), 12, cv + k * D / 6);
+          for (let k = -2.5; k <= 2.5; k++) b.box(dark, 0.6, 0.6, 0.1, cu + k * W / 6.5, HT - 1.2, cv + s * (D / 2 + 0.05));   // the parapet's slots
+        }
+        for (const s of [-1, 1]) for (const sv of [-1, 1]) strut(b, M.steel, V3(cu + s * 0.9, HT + 3.6, cv + sv * 3), V3(cu + s * 2.4, HT + 13, cv + sv * 3.6), 0.12, 0.06, 5);   // the splayed masts
+      }
+      { const d = new THREE.SphereGeometry(1.2, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2); const [u0, u1, v0] = bb(towers[0]); d.translate((u0 + u1) / 2 - 1.5, HT + 3.6, v0 + 3); b.add(M.steel, d); }
+      // the drum between and below the towers, green glass under a crown of radiating cream fins, on one red column
+      const DV = -19.5, DR = 5, y0 = 6 * SH, y1 = 9 * SH;
+      { const g = new THREE.CylinderGeometry(DR, DR, y1 - y0, 28, 1, false, Math.PI / 2, Math.PI); g.translate(0, (y0 + y1) / 2, DV); b.add(glass, g);
+        const cap = new THREE.CylinderGeometry(DR + 0.5, DR + 0.5, 0.7, 28, 1, false, Math.PI / 2, Math.PI); cap.translate(0, y1 + 0.35, DV); b.add(cream, cap);
+        const sill = new THREE.CylinderGeometry(DR + 0.3, DR + 0.3, 0.8, 28, 1, false, Math.PI / 2, Math.PI); sill.translate(0, y0 + 0.4, DV); b.add(cream, sill); }
+      for (let a = -80; a <= 80; a += 16) { const r = a * rad, dx = Math.sin(r), dv = -Math.cos(r); b.box(cream, 7, 2.6 - Math.abs(a) / 80, 0.5, dx * 3.5, y1 + 0.7, DV + dv * 3.5, Math.PI / 2 - r); }
+      { const c = new THREE.CylinderGeometry(0.9, 0.45, SH, 14); c.translate(0, 5 * SH + SH / 2, DV - DR + 1.2); b.add(red, c); }
+      // the river front's corner drums
+      for (const [cu, cv] of [[-24, -51], [26, -51]]) b.cyl(cream, 3.1, 3.1, 4 * SH, cu, 0, cv, 20);
+      // the cream pylons at the ends of the glass blocks
+      for (const p of L.parts) if (p.green && p.lv >= 8) {
+        const [u0, u1, v0, v1] = bb(p), uo = Math.abs(u0) > Math.abs(u1) ? u0 : u1;
+        for (const v of [v0, v1]) b.box(cream, 1.8, p.lv * SH + 3, 1.8, uo, 0, v);
+      }
+      b.done(G);
+    }
+    SIGHTS.mi6 = { at: [L.x, L.z], y: 25, pts: L.pts, h: 58 }; PLACES.mi6 = new THREE.Vector3(L.x, 30, L.z);
+  } else if (L) { SIGHTS.mi6 = { at: [L.x, L.z], y: 25, pts: L.pts, h: 58 }; PLACES.mi6 = new THREE.Vector3(L.x, 30, L.z); }
 }
 // the two restaurants by Piccadilly Circus: their buildings stay as the map has them; the HUD outlines them
 for (const [id, name] of [['fallow', 'Fallow'], ['kawan', 'Kawan']]) {
@@ -1142,7 +1230,7 @@ export const EYE = { R: 60, hub: 70, capR: 63.6 };
   const E = META.eye, eye = new THREE.Group(); eye.position.set(E.x, EYE.hub, E.z); eye.rotation.y = E.ang; WEST.add(eye);
   const land = Math.sign(Math.sin(E.ang)) || 1;   // the side of the axle towards the land, in the eye's own z
   PLACES.eye = new THREE.Vector3(E.x, EYE.hub, E.z);
-  const white = new THREE.MeshStandardMaterial({ color: mix(P.text, P.o2, 0.25), metalness: 0.55, roughness: 0.35 });
+  const white = boxMat({ color: mix(P.text, P.o2, 0.25), metal: 0.55, rough: 0.35, bump: 0, tile: [1, 1], pat: 'paint', col2: mix(P.o1, P.peach, 0.3) });
   const wheel = new THREE.Group(); eye.add(wheel);
   const wb = new Build(), R = EYE.R, NS = 96;
   const ledMat = new THREE.MeshBasicMaterial({ color: mix(P.mauve, P.pink, 0.4), transparent: true, opacity: 0, fog: true, depthWrite: false });
@@ -1328,7 +1416,8 @@ function tideNow(ms) {
   const level = tideAt(ms) + off, rising = tideAt(ms + 6e5) > tideAt(ms);
   let next = null;
   for (let s = 6e5; s < 8 * 36e5; s += 6e5) { const a = tideAt(ms + s - 6e5), b = tideAt(ms + s), c = tideAt(ms + s + 6e5); if ((b > a && b >= c) || (b < a && b <= c)) { next = { t: ms + s, high: b > a, v: b }; break; } }
-  return { level, rising, next, measured: lt };
+  const curve = (t) => tideAt(t) + (lv - tideAt(lt)) * Math.exp(-Math.max(0, t - lt) / 3 / 36e5);   // the same, for any time
+  return { level, rising, next, measured: lt, curve, pts: TIDE.pts };
 }
 if (!Q.has('notide')) { loadTide(); setInterval(loadTide, 15 * 60e3); }
 

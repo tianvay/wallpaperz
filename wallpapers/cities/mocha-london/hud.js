@@ -504,9 +504,55 @@ export function startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, 
     });
   }
 
+  // the corner panel: the Thames's tide at Westminster, and while Big Ben chimes (from shortly before the first note until
+  // the last stroke has died away) the Westminster Quarters, cross-faded
+  let qk = 0, qT = null;
+  function drawCorner(t) {
+    const ms = state.ms, evs = chimeEvents(ms), near = evs.some((ev) => ev.t > ms - 5000 && ev.t < ms + 6000);
+    const dt = qT === null ? 1 : Math.min(1, Math.max(0, t - qT)); qT = t;
+    qk = Math.max(0, Math.min(1, qk + (near ? 1 : -1) * dt / 0.8));
+    const a = ease(qk);
+    if (a < 1) drawTide(1 - a);
+    if (a > 0) drawQuarters(a);
+  }
+  const hm = (ms) => { const d = new Date(ms + state.offset); return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
+  const metres = (v) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2).replace('.', ',')} m`;
+  function drawTide(a) {
+    const w = 560, h = 380, x = W - 70 - w, y = 1440 - 52 - h, ms = state.ms, T = state.tide;
+    panel(x, y, w, h, 'THEMSE · PEGEL WESTMINSTER', a);
+    if (!T) { txt('Pegel wird geladen …', x + 22, y + 90, 'overlay1', 16, 400, 'left', a); return; }
+    // the level now, big, and the next turn of the tide
+    txt(metres(T.level), x + 22, y + 104, 'teal', 44, 700, 'left', a);
+    txt(`über Ordnance Datum · ${T.rising ? 'Flut, steigend ▲' : 'Ebbe, fallend ▼'}`, x + 24, y + 130, 'subtext0', 14, 400, 'left', a);
+    if (T.next) {
+      const m = Math.max(0, Math.round((T.next.t - ms) / 6e4));
+      txt(T.next.high ? 'HOCHWASSER' : 'NIEDRIGWASSER', x + w - 22, y + 78, 'overlay1', 12, 600, 'right', a);
+      txt(`${hm(T.next.t)} · ${metres(T.next.v)}`, x + w - 22, y + 104, 'text', 20, 700, 'right', a);
+      txt(`in ${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`, x + w - 22, y + 130, 'subtext0', 14, 400, 'right', a);
+    }
+    // the curve: the last 12 hours as measured (dots), the fitted tide from 12 h back to 12 h ahead (line), now marked
+    const cx = x + 48, cw = w - 76, cy = y + 160, ch = 150, lo = -4, hi = 5, t0 = ms - 12 * 36e5, span = 24 * 36e5;
+    const X = (tt) => cx + (tt - t0) / span * cw, Y = (v) => cy + ch - (v - lo) / (hi - lo) * ch;
+    for (const v of [-2, 0, 2, 4]) {
+      ctx.fillStyle = rgba('overlay0', (v === 0 ? 0.45 : 0.2) * a); ctx.fillRect(cx, Y(v), cw, 1);
+      txt(`${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}`, cx - 8, Y(v) + 4, 'overlay0', 11, 600, 'right', a);
+    }
+    for (let k = -12; k <= 12; k += 6) { const tt = ms + k * 36e5; ctx.fillStyle = rgba('overlay0', 0.25 * a); ctx.fillRect(X(tt), cy, 1, ch); txt(k ? hm(tt) : 'JETZT', X(tt), cy + ch + 18, k ? 'overlay0' : 'teal', 11, 600, 'center', a); }
+    ctx.beginPath(); for (let i = 0; i <= 96; i++) { const tt = t0 + span * i / 96, px = X(tt), py = Y(T.curve(tt)); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+    ctx.strokeStyle = rgba('blue', 0.85 * a); ctx.lineWidth = 2; ctx.setLineDash([]); ctx.stroke();
+    ctx.lineTo(X(t0 + span), cy + ch); ctx.lineTo(X(t0), cy + ch); ctx.closePath(); ctx.fillStyle = rgba('blue', 0.12 * a); ctx.fill();
+    ctx.fillStyle = rgba('lavender', 0.8 * a);
+    for (const [tt, v] of T.pts || []) if (tt >= t0 && tt <= ms) { ctx.beginPath(); ctx.arc(X(tt), Y(v), 1.8, 0, 7); ctx.fill(); }
+    ctx.fillStyle = rgba('teal', a); ctx.beginPath(); ctx.arc(X(ms), Y(T.level), 5, 0, 7); ctx.fill();
+    ctx.strokeStyle = rgba('teal', 0.4 * a); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(X(ms), Y(T.level), 9 + (ms % 2000) / 200, 0, 7); ctx.stroke();
+    // the next chime, as a hint that the panel will turn into the Quarters then
+    const nx = state.nextEv; if (nx) { const s = Math.max(0, Math.round((nx.t - ms) / 1000)); txt(`Punkte: gemessen (Environment Agency) · nächster Glockenschlag in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, x + 22, y + h - 18, 'overlay0', 12, 600, 'left', a); }
+  }
+
   // the Westminster Quarters: five changes on a little staff; the notes light up as they are struck
-  function drawQuarters(t) {
+  function drawQuarters(a = 1) {
     const w = 560, h = 380, x = W - 70 - w, y = 1440 - 52 - h, ms = state.ms;
+    ctx.save(); ctx.globalAlpha = a;
     panel(x, y, w, h, 'WESTMINSTER QUARTERS');
     const evs = chimeEvents(ms), lt = new Date(ms + state.offset);
     let cur = null; for (const ev of evs) { if (ev.t <= ms && ms - ev.t < 1600) cur = ev; }
@@ -526,6 +572,7 @@ export function startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, 
     }
     const le = state.lastEv, ringing = state.chime && state.chime.strike && le && le.bell === 0;
     txt(ringing ? `BIG BEN: ${'●'.repeat(le.strike)}${'○'.repeat(le.of - le.strike)}` : '¼ = 1 · ½ = 2 3 · ¾ = 4 5 1 · voll = 2 3 4 5', x + 26, y + h - 22, ringing ? 'peach' : 'overlay0', ringing ? 16 : 13, 600);
+    ctx.restore();
   }
 
   function drawBanner(t) {
@@ -554,7 +601,7 @@ export function startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, 
     const sec = state.section;
     if (state.hourMoment < 0.5) drawFocus(sec, state.ft);
     drawTags(sec);
-    drawFacts(); drawLive(t); drawChronicle(t); drawQuarters(t);
+    drawFacts(); drawLive(t); drawChronicle(t); drawCorner(t);
     if (state.hourMoment < 0.5) drawCard(sec, state.ft, state.index);
     drawBanner(t); drawFrame(t);
   };

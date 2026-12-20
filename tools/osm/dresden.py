@@ -453,6 +453,7 @@ city = Mesh()
 n_drawn = n_skip = 0
 OLD_TOWN = Polygon([loc(13.7300, 51.0565), loc(13.7480, 51.0565), loc(13.7480, 51.0470), loc(13.7300, 51.0470)])   # sandstone country
 HIST = ('church', 'cathedral', 'palace', 'castle', 'historic', 'museum', 'public', 'government', 'civic', 'chapel', 'theatre')
+HOF_TOWER = Point(-259.0, -199.0).buffer(9)   # the Hofkirche tower's axis, from the mapped parts
 items = []
 for b in B:
     t, g = b['t'], b['g']
@@ -468,6 +469,13 @@ for b in B:
             g = unary_union([p for p in polys(g) if p.area > 8])
             if g.is_empty: continue
     mh, yw, yt, shape = heights(t, g)
+    # a round stair tower of the old town mapped without its cap (the Schloss's Wendelsteine are cylinders with a flat
+    # top in the map): it gets the welsche Haube it wears, set on top of its walls
+    if b['part'] and OLD_TOWN.contains(b['rp']) and g.area < 120 and (t.get('roof:shape') or '3dr') in ('3dr', 'flat') \
+            and 4 * math.pi * g.area / g.length ** 2 > 0.85:
+        r_ = math.sqrt(g.area / math.pi); shape = 'onion'; yw = yt; yt = yt + 1.9 * r_
+    # the Hofkirche's tower above 15 m is built by hand in city.js (the map has its open stages as rings of columns)
+    if b['part'] and mh >= 14 and HOF_TOWER.contains(b['rp']): continue
     items.append({'b': b, 'g': g, 'mh': mh, 'yw': yw, 'yt': yt, 'shape': shape})
 # Two volumes in the same place at the same height would z-fight (OSM often has a building twice, as two overlapping
 # outlines, or parts that overlap): the taller one keeps the shared ground, the lower one is cut back to the rest.

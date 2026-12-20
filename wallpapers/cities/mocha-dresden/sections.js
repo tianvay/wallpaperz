@@ -57,10 +57,10 @@ one('zwinger', { name: 'ZWINGER', short: 'ZWINGER', ay: 30, prismH: 18, dur: 18,
     rows: [['BAUZEIT', '1710 – 1728'], ['ARCHITEKT', 'Matthäus Daniel Pöppelmann'], ['FIGUREN', 'Balthasar Permoser'], ['KRONENTOR', 'mit der polnischen Krone'], ['GALERIE', 'Alte Meister · Sixtinische Madonna']] },
   text: 'Ein Festplatz für August den Starken, gebaut im Graben der alten Festung – daher der Name. Pavillons und Galerien umrahmen den Hof; auf dem Kronentor sitzt die polnische Königskrone auf vier Adlern. Die Nordseite schließt Sempers Galeriebau mit Raffaels Sixtinischer Madonna.',
   data: [['GLOCKENSPIEL', '40 Glocken aus Meissener Porzellan'], ['NYMPHENBAD', 'Brunnengrotte im Westen']] });
-one('reiter', { name: 'GOLDENER REITER', short: 'GOLDENER REITER', ay: 12, dur: 14, cam: { a: Math.PI / 2 + 0.4, arc: 0.4, r: 60, h: 14, y: 8 },
+one('reiter', { name: 'GOLDENER REITER', short: 'GOLDENER REITER', ay: 9, dur: 14, cam: { a: -0.25, arc: 0.45, r: 32, h: 9, y: 6 },
   facts: { title: 'GOLDENER REITER', sub: 'AUGUST DER STARKE // NEUSTÄDTER MARKT', where: 'INNERE NEUSTADT', strip: 'day',
-    rows: [['GUSS', '1736 · Ludwig Wiedemann'], ['ENTWURF', 'Jean Joseph Vinache'], ['FIGUR', 'feuervergoldetes Kupfer'], ['BLICK', 'nach Osten, Richtung Polen'], ['NEU VERGOLDET', '2003']] },
-  text: 'August der Starke, Kurfürst von Sachsen und König von Polen, als römischer Cäsar zu Pferd. Er reitet nach Osten, zu seinem polnischen Königreich. Hinter ihm beginnt die Hauptstraße der Inneren Neustadt.',
+    rows: [['GETRIEBEN', '1732–34 · Ludwig Wiedemann'], ['ENTWURF', 'Jean Joseph Vinache'], ['FIGUR', 'Kupferblech, vergoldet'], ['BLICK', 'nach Nordosten, Richtung Polen'], ['NEU VERGOLDET', '2003 · 2020']] },
+  text: 'August der Starke, Kurfürst von Sachsen und König von Polen, als römischer Cäsar auf einem Löwenfell. Das Pferd steigt, der Schweif stützt es; der Reiter blickt nach Nordosten, nach Polen. Die Figur ist kein Guss: Ludwig Wiedemann trieb sie aus Kupferblech über ein Eisengerüst. Die Schwerthülle ist seit November zur Reparatur abgenommen.',
   data: [] });
 one('bruehl', { name: 'BRÜHLSCHE TERRASSE', short: 'BRÜHLSCHE TERRASSE', ay: 34, dur: 16, cam: { a: -Math.PI / 2 - 0.2, arc: 0.35, r: 260, h: 55, y: 15 },
   facts: { title: 'BRÜHLSCHE TERRASSE', sub: '„BALKON EUROPAS“ // KUNSTAKADEMIE', where: 'AM TERRASSENUFER', strip: 'day',
