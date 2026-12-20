@@ -146,27 +146,38 @@ export function startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, 
   const PANELS = () => [[50, 40, 640, 740], [W - 650, 40, 600, 700], [50, 1110, 640, 300], [W - 650, 1000, 600, 410]];
   const tagSide = new Map();
   function drawTags(cur) {
-    const tags = [], open = state.explode > 0.25;
+    // Only the places near the one shown get a label (far ones would shine through the buildings in front), up to eight,
+    // the nearest first; a label that still overlaps another after they have been spread out is left out.
+    const tags = [], open = state.explode > 0.25, curD = anchorOf(cur).distanceTo(camera.position), reach = Math.max(curD * 1.7, 350);
     for (const sec of SECTIONS) {
       if (open && !sec.explode && sec !== cur) continue;
       if (!open && sec.explode && sec !== cur && sec.id !== 'glocke') continue;
       if (sec.id === 'inschrift' && sec !== cur) continue;
       if (sec.group && sec !== cur && sec.group !== cur.group && cur.id !== 'ramsay') continue;   // the venues' labels only while the camera is up there
-      const p = project(anchorOf(sec)); if (!p.ok || p.x < -50 || p.x > W + 50 || p.y < -50 || p.y > 1490) continue;
+      if ((cur.group || cur.id === 'ramsay') && sec !== cur && sec.group !== 'bishopsgate' && sec.id !== 'ramsay') continue;   // up there: only the building's own
+      const wp = anchorOf(sec), dist = wp.distanceTo(camera.position);
+      if (sec !== cur && dist > reach) continue;
+      const p = project(wp); if (!p.ok || p.x < -50 || p.x > W + 50 || p.y < -50 || p.y > 1490) continue;
       // which side the label sits on: decided once, and only changed when the point has clearly crossed the middle
       // (an anchor on the tower's axis would otherwise flip from frame to frame as the camera circles)
       const prevSide = tagSide.get(sec.id), side = prevSide && Math.abs(p.x - W / 2) < 220 ? prevSide : (p.x < W / 2 ? -1 : 1);
       tagSide.set(sec.id, side);
       const focus = sec === cur, idx = pad(SECTIONS.indexOf(sec) + 1);
       font(16, 600); const w = ctx.measureText(idx + '  ' + sec.short).width + 20, lx = p.x + side * 46;
-      tags.push({ sec, p, focus, side, idx, w, lx, ly: p.y - 52, bx: side < 0 ? lx - w : lx });
+      tags.push({ sec, p, focus, side, idx, w, lx, ly: p.y - 52, bx: side < 0 ? lx - w : lx, rank: focus ? -1 : dist });
     }
+    tags.sort((a, b) => a.rank - b.rank); tags.length = Math.min(tags.length, 8);
     tags.sort((a, b) => a.ly - b.ly);
     for (let it = 0; it < 6; it++) for (let i = 0; i < tags.length; i++) for (let j = i + 1; j < tags.length; j++) {
       const a = tags[i], b = tags[j];
       if (a.bx < b.bx + b.w + 8 && b.bx < a.bx + a.w + 8 && Math.abs(a.ly - b.ly) < 34) { const push = (34 - Math.abs(a.ly - b.ly)) / 2; if (a.ly <= b.ly) { a.ly -= push; b.ly += push; } else { a.ly += push; b.ly -= push; } }
     }
-    for (const { sec, p, focus, side, idx, w, lx, ly, bx } of tags) {
+    const shown = [];
+    for (const t of [...tags].sort((a, b) => a.rank - b.rank)) {
+      if (!t.focus && shown.some((o) => t.bx < o.bx + o.w + 4 && o.bx < t.bx + t.w + 4 && Math.abs(t.ly - o.ly) < 30)) continue;
+      shown.push(t);
+    }
+    for (const { sec, p, focus, side, idx, w, lx, ly, bx } of shown) {
       if (PANELS().some(([x, y, pw, ph]) => bx < x + pw && bx + w > x && ly + 14 > y && ly - 14 < y + ph)) continue;
       const c = focus ? 'mauve' : 'teal', a = focus ? 1 : 0.75;
       ctx.strokeStyle = rgba(c, 0.5 * a); ctx.lineWidth = 1.3; ctx.setLineDash([4, 5]);
