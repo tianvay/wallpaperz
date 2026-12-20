@@ -1,10 +1,10 @@
 // city.js: Dresden along the Elbe, from the Yenidze to the Blaues Wunder, built from OpenStreetMap (data © OpenStreetMap
 // contributors, ODbL; converted by tools/osm/dresden.py into data/dresden.bin + .json). The frame CITY: origin at the
-// Frauenkirche, x east, z south, metres. The old town is mapped in 3D: the Hofkirche, the Schloss with the Hausmannsturm,
-// the Zwinger, the Kreuzkirche and the Rathaus come from the map with their parts and roof shapes. Built here by hand:
-// the Frauenkirche and its stone dome, the Yenidze, the bridges (Augustusbrücke, Blaues Wunder, Waldschlößchenbrücke and
-// the plainer ones), the Rathausmann, the crown of the Kronentor, the Kunstakademie's glass dome with its Fama, the
-// Semperoper's panther quadriga, the Fürstenzug, the Goldener Reiter and, in Advent, the Striezelmarkt.
+// Frauenkirche, x east, z south, metres. The city around comes from the map; every sight the tour shows is built here
+// by hand from research and photos: the Frauenkirche and its stone dome, the Hofkirche, the Schloss with the
+// Hausmannsturm, the Zwinger with the Kronentor, the Semperoper with its panther quadriga, the Kreuzkirche, the Neues
+// Rathaus with the Rathausmann, the Yenidze, the Kunstakademie's glass dome with its Fama, the Goldener Reiter, the
+// bridges (Augustusbrücke, Blaues Wunder, Waldschlößchenbrücke and the plainer ones) and, in Advent, the Striezelmarkt.
 import { THREE, mergeGeometries, P, mix, makeRng, GLSL_NOISE, scene, Q } from './base.js';
 import { Reflector } from './lib/Reflector.js';
 import { M, boxMat, tex } from './mats.js';
@@ -1048,7 +1048,7 @@ const mark = (id, name, ay, extra = {}) => { const L = LM[name]; if (L) SIGHTS[i
   const along = (p, q, n, a, d, back = true) => { for (let i = 0; i < n; i++) { const f = (i + 0.5) / n; bay(p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f, a, Math.hypot(q[0] - p[0], q[1] - p[1]) / n, d, back); } };
   // ---- the Langgalerie (x −68.3 … −58.6), its arches toward the court, the Kronentor in its middle
   for (const s of [-1, 1]) { along([-58.6, s * 5.0], [-58.6, s * 56.0], 15, Math.PI / 2, 9.7, false); }
-  b.box(st, 1.0, H + 0.7, 133, -68.0, 0, 0);                                // the back wall over the moat, and its windows
+  for (const s of [-1, 1]) b.box(st, 1.0, H + 0.7, 61.2, -68.0, 0, s * 35.9);   // the back wall over the moat (open for the Kronentor), and its windows
   for (let i = 0; i < 36; i++) { const z = -63 + i * 3.6; if (Math.abs(z) < 5) continue; const g = new THREE.ShapeGeometry(archS(1.5, 3.4), 6); g.rotateY(-Math.PI / 2); g.translate(-68.52, 2.4, z); b.add(glass, g); }
   for (const s of [-1, 1]) b.box(st, 16.0, H + 0.7, 7.0, -60.3, 0, s * 63.0);  // the ends where it meets the pavilions
   // ---- the four Bogengalerien: straight from the corner pavilions, then a quarter circle round to the middle pavilions
@@ -1105,29 +1105,124 @@ const mark = (id, name, ay, extra = {}) => { const L = LM[name]; if (L) SIGHTS[i
     }
   };
   centre(-106.9, -92.1, 1, false); centre(93.7, 112.9, -1, true);
-  // ---- the Kronentor over the moat: gate, open belvedere, attic with figures, the onion and the crown on its eagles
+  // ---- the Kronentor (1713/14) over the moat, built from the photos (research_kronentor; heights are photo estimates):
+  // the gate storey with free columns on tall pedestals, broken segmental pediments, shell niches and the keystone
+  // heads; the open upper hall on a chamfered square of 7 × 6.9 m with bundled pilasters at the corners, an arch on
+  // each side, the oculus in its floor, the royal cartouches; the attic with twelve figures; the nearly black copper
+  // onion with eight gilt acanthus ribs, the neck, four gilt eagles carrying the gilt Polish crown (24 m to the cross).
   {
-    const X = -62.7, R = 4.9;
-    b.box(st, 9.8, 11.0, 10.4, X, 0, 0); b.box(stD, 10.6, 0.8, 11.2, X, 10.6, 0);
-    for (const s of [-1, 1]) { const gw = new THREE.ShapeGeometry(archS(3.4, 6.2), 8); gw.rotateY(s > 0 ? Math.PI / 2 : -Math.PI / 2); gw.translate(X + s * 4.93, 0, 0); b.add(M.dark, gw);
-      for (const dz of [-3.0, -2.2, 2.2, 3.0]) b.cyl(stD, 0.3, 0.26, 8.0, X + s * 5.2, 0.5, dz, 10);
-      for (const dz of [-3.6, 3.6]) { const p = new THREE.BoxGeometry(0.8, 0.5, 2.0); p.rotateX(s * dz > 0 ? 0.5 : -0.5); p.translate(X + s * 5.3, 9.0, dz); b.add(st, p); }   // the broken pediments
-      figure(b, st, X + s * 5.3, 8.6, 0, 2.2, 0.5); }
-    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; b.box(st, 1.6, 6.4, 1.6, X + Math.sin(a) * 3.6, 11.4, Math.cos(a) * 3.6, a);
-      for (const d of [-0.7, 0.7]) b.cyl(stD, 0.24, 0.2, 5.6, X + Math.sin(a) * 4.3 + Math.cos(a) * d, 11.6, Math.cos(a) * 4.3 - Math.sin(a) * d, 8); }
-    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2, ar = new THREE.TorusGeometry(2.1, 0.4, 6, 14, Math.PI); ar.rotateY(a); ar.translate(X + Math.sin(a) * 3.9, 15.4, Math.cos(a) * 3.9); b.add(st, ar); }
-    b.box(st, 9.6, 1.0, 9.6, X, 17.8, 0); b.box(stD, 8.6, 1.6, 8.6, X, 18.8, 0);
-    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; figure(b, st, X + Math.sin(a) * 4.5, 18.8, Math.cos(a) * 4.5, 1.7, 0.4 * (i % 3)); }
-    b.lathe(copper, [[R, 0], [R * 1.08, 1.2], [R * 0.9, 2.8], [R * 0.5, 4.2], [R * 0.25, 5.0], [0.6, 5.6]], X, 20.4, 0, 8);
-    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8; strut(b, gold, V3(X + Math.sin(a) * R * 1.02, 20.5, Math.cos(a) * R * 1.02), V3(X + Math.sin(a) * R * 1.1, 21.6, Math.cos(a) * R * 1.1), 0.08); }
-    // four gilt eagles with spread wings carrying the crown
-    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4, ex = X + Math.sin(a) * 0.9, ez = Math.cos(a) * 0.9;
-      const bd = new THREE.SphereGeometry(0.35, 8, 6); bd.scale(1, 1.4, 1); bd.translate(ex, 26.6, ez); b.add(gold, bd);
-      const wg = new THREE.PlaneGeometry(1.6, 0.9); wg.rotateY(a + Math.PI / 2); wg.rotateZ(0.2); wg.translate(ex + Math.sin(a) * 0.3, 27.0, ez + Math.cos(a) * 0.3); b.add(gold, wg); }
-    b.cyl(gold, 1.0, 1.2, 0.7, X, 27.3, 0, 16);
-    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, ar = new THREE.TorusGeometry(0.95, 0.07, 4, 10, Math.PI / 2); ar.rotateY(a); ar.translate(X, 28.0, 0); b.add(gold, ar); }
-    const orb = new THREE.SphereGeometry(0.28, 10, 8); orb.translate(X, 29.1, 0); b.add(gold, orb); b.box(gold, 0.1, 0.7, 0.1, X, 29.3, 0); b.box(gold, 0.4, 0.1, 0.1, X, 29.75, 0);
-    b.box(boxMat({ color: mix(P.peach, P.s1, 0.55), rough: 0.9, bump: 0, tile: [1, 1], pat: 'wood' }), 28, 0.4, 3.6, X - 19.5, 1.6, 0);   // the wooden bridge over the moat
+    const X = -63.45, xm = -68.9, xc = -58.0;   // the gate's centre, its moat face and its court face (passage along x)
+    const kSt = boxMat({ map: tex('kt_sandstone'), tile: [5.5, 5.5], color: mix(P.text, P.yellow, 0.25).lerp(P.o1, 0.12), bump: 0.03 });
+    const kCu = boxMat({ map: tex('kt_copper'), tile: [1.4, 1.4], color: mix(P.s1, P.green, 0.3).lerp(P.text, 0.1), rough: 0.45, metal: 0.35, bump: 0.02 });
+    const hall = lit(mix(P.yellow, P.peach, 0.4), 0.7), velvet = new THREE.MeshStandardMaterial({ color: mix(P.red, P.maroon, 0.4), roughness: 0.7 });
+    STONES.push(kSt);
+    const gold = M.gold.clone(); gold.emissive = mix(P.yellow, P.peach, 0.3); gold.emissiveIntensity = 0; gold.userData.k = 0.22; live.windowMats.push(gold);   // the gilding glints in the floodlight
+    const xShape = (pts, holes = []) => { const s = new THREE.Shape(); pts.forEach(([u, v], i) => (i ? s.lineTo(u, v) : s.moveTo(u, v))); s.closePath(); for (const h of holes) s.holes.push(h); return s; };
+    // a wall W wide and H high with an arch w wide springing at 'spring' cut up from its foot (a U outline: three.js drops holes that touch the edge)
+    const archWallS = (W, H, w, spring) => { const s = new THREE.Shape(); s.moveTo(-W / 2, 0); s.lineTo(-w / 2, 0); s.lineTo(-w / 2, spring); s.absarc(0, spring, w / 2, Math.PI, 0, true);
+      s.lineTo(w / 2, 0); s.lineTo(W / 2, 0); s.lineTo(W / 2, H); s.lineTo(-W / 2, H); s.closePath(); return s; };
+    const archHole = (w, spring, y0 = 0) => { const h = new THREE.Path(); h.moveTo(-w / 2, y0); h.lineTo(w / 2, y0); h.lineTo(w / 2, spring); h.absarc(0, spring, w / 2, 0, Math.PI, false); h.closePath(); return h; };
+    // the chamfered square, extruded upward from y0 to y1
+    const oct = (mat, a, c, y0, y1) => { const s = xShape([[-a + c, -a], [a - c, -a], [a, -a + c], [a, a - c], [a - c, a], [-a + c, a], [-a, a - c], [-a, -a + c]]);
+      const e = new THREE.ExtrudeGeometry(s, { depth: y1 - y0, bevelEnabled: false }); e.rotateX(-Math.PI / 2); e.translate(X, y0, 0); b.add(mat, e); };
+    // ---- the gate storey: the passage (2.8 m wide, arch to 6.35 m) through a block 11 m long and 10.6 m wide
+    { const s = archWallS(10.6, 7.0, 2.8, 4.95);
+      const e = new THREE.ExtrudeGeometry(s, { depth: xc - xm, bevelEnabled: false, curveSegments: 10 }); e.rotateY(Math.PI / 2); e.translate(xm, 0, 0); b.add(kSt, e);
+      const ceil = new THREE.PlaneGeometry(xc - xm - 0.4, 2.6); ceil.rotateX(Math.PI / 2); ceil.translate(X, 6.3, 0); b.add(hall, ceil); }   // the lit passage
+    for (const s of [-1, 1]) {
+      const fx = s > 0 ? xc : xm, ry = s > 0 ? Math.PI / 2 : -Math.PI / 2, o = (d) => fx + s * d;
+      for (const sz of [-1, 1]) {
+        b.box(kSt, 1.0, 2.6, 1.6, o(0.5), 0, sz * 2.275); b.box(kSt, 1.0, 2.6, 0.95, o(0.5), 0, sz * 3.5);                  // the pedestals
+        b.box(kSt, 1.15, 0.3, 1.75, o(0.55), 2.3, sz * 2.275); b.box(kSt, 1.15, 0.3, 1.1, o(0.55), 2.3, sz * 3.5);
+        for (const z of [1.95, 2.6, 3.5]) { b.cyl(kSt, 0.3, 0.26, 3.4, o(0.5), 2.6, sz * z, 14); b.box(kSt, 0.75, 0.45, 0.75, o(0.5), 6.0, sz * z); }   // columns and capitals
+        b.box(kSt, 1.4, 0.9, 1.95, o(0.6), 6.45, sz * 2.275); b.box(kSt, 1.4, 0.9, 1.15, o(0.6), 6.45, sz * 3.5);           // the broken entablature
+        // the broken segmental pediment over the coupled columns, a reclining figure on it
+        const seg = new THREE.TorusGeometry(2.2, 0.24, 6, 10, 0.7); seg.rotateZ(sz > 0 ? Math.PI / 2 - 0.85 : Math.PI / 2 + 0.15); seg.rotateY(ry); seg.translate(o(0.75), 5.75, sz * 1.15); b.add(kSt, seg);
+        const lf = new THREE.CapsuleGeometry(0.22, 1.0, 3, 8); lf.rotateX(Math.PI / 2); lf.rotateX(sz * -0.35); lf.translate(o(0.8), 7.75, sz * 2.4); b.add(st, lf);
+        b.add(st, new THREE.SphereGeometry(0.16, 8, 6), o(0.8), 8.05, sz * 1.85);
+        // a royal sceptre over the single column
+        b.cyl(gold, 0.05, 0.05, 1.3, o(0.6), 7.35, sz * 3.5, 6); b.add(gold, new THREE.SphereGeometry(0.13, 8, 6), o(0.6), 8.7, sz * 3.5);
+        // the shell niche with its god (moat: Vulcan and Bacchus; court: Ceres and Pomona)
+        const nz = sz * 4.6, n = new THREE.ShapeGeometry(archS(1.15, 3.0), 8); n.rotateY(ry); n.translate(o(0.02), 1.3, nz); b.add(M.dark, n);
+        const sh = new THREE.SphereGeometry(0.58, 10, 6, 0, Math.PI, 0, Math.PI / 2); sh.rotateX(-Math.PI / 2); sh.rotateY(ry - Math.PI / 2); sh.translate(o(0.0), 3.73, nz); b.add(kSt, sh);
+        b.box(kSt, 0.5, 0.3, 1.0, o(0.25), 1.0, nz); figure(b, st, o(0.25), 1.3, nz, 2.1, s * sz * 0.4);
+      }
+      b.box(kSt, 0.4, 0.55, 10.6, o(0.2), 6.45, 0); b.box(kSt, 0.7, 0.25, 10.8, o(0.35), 7.0, 0);                          // the cornice over the wall
+      b.box(kSt, 0.9, 1.0, 0.8, o(0.3), 5.9, 0); b.add(st, new THREE.SphereGeometry(0.33, 10, 8), o(0.75), 6.45, 0);      // keystone with Hercules' head (moat) / a woman's head (court)
+      b.box(kSt, 0.3, 1.6, 1.5, o(0.3), 7.0, 0); b.box(gold, 0.12, 0.4, 0.9, o(0.47), 8.15, 0);                           // the small cartouche over it, crowned
+    }
+    // ---- the open upper hall
+    const A = 3.5, C = 1.25, Y0 = 7.6, YE = 12.0;
+    oct(kSt, A + 0.2, C + 0.1, 7.0, Y0);                                                    // its floor
+    b.cyl(M.dark, 1.5, 1.5, 0.02, X, Y0, 0, 24);                                            // the oculus looking down into the passage
+    for (let i = 0; i < 20; i++) { const t = i / 20 * Math.PI * 2; b.cyl(kSt, 0.06, 0.08, 0.75, X + Math.cos(t) * 1.6, Y0, Math.sin(t) * 1.6, 5); }
+    { const r = new THREE.TorusGeometry(1.6, 0.07, 4, 28); r.rotateX(Math.PI / 2); r.translate(X, Y0 + 0.8, 0); b.add(kSt, r); }
+    for (const [rx, rz, ry] of [[1, 0, Math.PI / 2], [-1, 0, -Math.PI / 2], [0, 1, 0], [0, -1, Math.PI]]) {
+      const w = 2 * (A - C), s = archWallS(w, YE - Y0, 3.0, 2.6);
+      const e = new THREE.ExtrudeGeometry(s, { depth: 0.6, bevelEnabled: false, curveSegments: 10 }); e.translate(0, 0, -0.6); e.rotateY(ry); e.translate(X + rx * A, Y0, rz * A); b.add(kSt, e);
+      const tx = Math.cos(ry), tz = -Math.sin(ry);                                          // along the face
+      for (const u of [-1.85, 1.85]) b.box(kSt, 0.4, YE - Y0 - 0.6, 0.5, X + rx * (A + 0.12) + tx * u, Y0, rz * (A + 0.12) + tz * u, ry);   // pilasters beside the arch
+      for (let k = -6; k <= 6; k++) b.cyl(kSt, 0.06, 0.08, 0.8, X + rx * (A - 0.3) + tx * k * 0.22, Y0, rz * (A - 0.3) + tz * k * 0.21, 5);   // the balustrade in the arch
+      b.box(kSt, 3.0, 0.12, 0.3, X + rx * (A - 0.3), Y0 + 0.8, rz * (A - 0.3), ry);
+      const ks = new THREE.BoxGeometry(0.5, 0.7, 0.3); ks.rotateY(ry); ks.translate(X + rx * (A + 0.1), YE - 0.8, rz * (A + 0.1)); b.add(kSt, ks);
+    }
+    for (const [cx, cz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {                          // the corner piers with their bundled pilasters
+      const d = A - C / 2, ry = Math.atan2(cx, cz);
+      b.box(kSt, C * Math.SQRT2 + 0.3, YE - Y0, 0.9, X + cx * d, Y0, cz * d, ry);
+      for (const u of [-0.55, 0, 0.55]) { const ox = Math.sin(ry), oz = Math.cos(ry), tx = Math.cos(ry), tz = -Math.sin(ry);
+        b.box(kSt, 0.55, 1.0, 0.55, X + cx * d + ox * 0.5 + tx * u, Y0, cz * d + oz * 0.5 + tz * u, ry);
+        b.cyl(kSt, 0.19, 0.17, 2.4, X + cx * d + ox * 0.55 + tx * u, Y0 + 1.0, cz * d + oz * 0.55 + tz * u, 10);
+        b.box(kSt, 0.5, 0.45, 0.5, X + cx * d + ox * 0.55 + tx * u, Y0 + 3.4, cz * d + oz * 0.55 + tz * u, ry); }
+    }
+    { const cg = new THREE.PlaneGeometry(2 * A, 2 * A); cg.rotateX(Math.PI / 2); cg.translate(X, YE - 0.02, 0); b.add(hall, cg); }   // the hall's lit ceiling
+    oct(kSt, A + 0.35, C + 0.15, YE, YE + 0.8);                                             // the entablature
+    oct(kSt, A + 0.05, C, YE + 0.8, 13.4); oct(kSt, A + 0.3, C + 0.12, 13.4, 13.7);          // the attic and its cornice
+    // the royal cartouches with the AR monogram and the crown over the arches toward moat and court; smaller ones at the sides
+    for (const s of [-1, 1]) {
+      const x = X + s * (A + 0.45); b.box(kSt, 0.5, 2.9, 1.9, x, 12.1, 0); b.box(kSt, 0.4, 0.5, 2.4, x, 12.0, 0);
+      b.box(gold, 0.08, 1.0, 1.0, x + s * 0.27, 13.0, 0); const cr = new THREE.CylinderGeometry(0.45, 0.35, 0.45, 10); cr.translate(x, 15.2, 0); b.add(gold, cr);
+      b.add(gold, new THREE.SphereGeometry(0.12, 8, 6), x, 15.55, 0);
+      b.box(kSt, 1.5, 2.1, 0.5, X, 12.1, s * (A + 0.45)); b.box(gold, 0.8, 0.8, 0.08, X, 12.8, s * (A + 0.72));
+    }
+    // twelve figures on the attic (seasons, Hercules), vases between them
+    const figs = [];
+    for (const [cx, cz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) for (const t of [-0.45, 0.45]) { const d = A - C / 2 + 0.1, a = Math.atan2(cx, cz); figs.push([X + cx * d + Math.cos(a) * t, cz * d - Math.sin(a) * t]); }
+    for (const s of [-1, 1]) for (const u of [-1.6, 1.6]) figs.push([X + u, s * (A - 0.1)]);
+    figs.forEach(([x, z], i) => figure(b, st, x, 13.7, z, 1.55, 0.3 + 0.35 * (i % 3)));
+    for (const s of [-1, 1]) for (const u of [-1.5, 1.5]) vase(X + s * (A - 0.15), 13.7, u);
+    // ---- the drum, the nearly black copper onion with its gilt ribs and shells, the neck, the eagles and the crown
+    b.cyl(kSt, 2.55, 2.7, 1.3, X, 13.7, 0, 24); b.cyl(kSt, 2.75, 2.75, 0.25, X, 15.0, 0, 24); b.cyl(gold, 2.62, 2.62, 0.35, X, 15.25, 0, 32);
+    const on = [[2.6, 0], [2.78, 0.5], [2.82, 1.1], [2.75, 1.6], [2.45, 2.1], [1.85, 2.55], [1.15, 2.88], [0.7, 3.05], [0.55, 3.15]];
+    b.lathe(kCu, on, X, 15.6, 0, 40);
+    for (let k = 0; k < 8; k++) { const t = k * Math.PI / 4, ct = Math.cos(t), sn = Math.sin(t);
+      for (let i = 1; i < on.length; i++) strut(b, gold, V3(X + ct * (on[i - 1][0] + 0.06), 15.6 + on[i - 1][1], sn * (on[i - 1][0] + 0.06)), V3(X + ct * (on[i][0] + 0.06), 15.6 + on[i][1], sn * (on[i][0] + 0.06)), 0.11 - i * 0.008, 0.11 - i * 0.008, 5);
+      const lf = new THREE.ConeGeometry(0.32, 0.9, 5); lf.translate(X + ct * 2.85, 16.15, sn * 2.85); b.add(gold, lf);                 // the acanthus leaf at the rib's foot
+      const t2 = t + Math.PI / 8, sh = new THREE.SphereGeometry(0.34, 8, 6, 0, Math.PI); sh.scale(1, 1.2, 0.5); sh.rotateY(Math.PI / 2 - t2); sh.translate(X + Math.cos(t2) * 2.82, 16.85, Math.sin(t2) * 2.82); b.add(gold, sh);   // the gilt shells
+    }
+    b.cyl(kCu, 0.62, 0.45, 0.8, X, 18.7, 0, 8); b.add(gold, new THREE.SphereGeometry(0.55, 14, 10), X, 19.85, 0); b.cyl(kCu, 0.35, 0.45, 0.6, X, 20.25, 0, 8);
+    b.cyl(gold, 1.0, 0.85, 0.2, X, 20.75, 0, 16);
+    // four eagles, wings spread and raised, the crown on their wing tips
+    const wing = xShape([[0.12, 0], [0.55, 0.15], [0.95, 0.5], [1.0, 0.85], [0.8, 0.72], [0.72, 0.9], [0.55, 0.7], [0.45, 0.82], [0.3, 0.55], [0.1, 0.38]]);
+    for (let k = 0; k < 4; k++) { const t = k * Math.PI / 2 + Math.PI / 4, ox = Math.cos(t), oz = Math.sin(t), r = 0.55;
+      const bd = new THREE.SphereGeometry(0.2, 8, 6); bd.scale(1, 1.7, 0.9); bd.translate(X + ox * r, 21.25, oz * r); b.add(gold, bd);
+      b.add(gold, new THREE.SphereGeometry(0.12, 8, 6), X + ox * (r + 0.08), 21.72, oz * (r + 0.08));
+      const bk = new THREE.ConeGeometry(0.05, 0.16, 5); bk.rotateZ(-Math.PI / 2); bk.rotateY(-t); bk.translate(X + ox * (r + 0.24), 21.7, oz * (r + 0.24)); b.add(gold, bk);
+      const tl = new THREE.ConeGeometry(0.16, 0.4, 5); tl.rotateX(Math.PI); tl.translate(X + ox * r, 20.95, oz * r); b.add(gold, tl);
+      for (const sd of [-1, 1]) { const wg = new THREE.ExtrudeGeometry(wing, { depth: 0.05, bevelEnabled: false }); wg.scale(sd, 1, 1); wg.translate(0, 21.1 - 20.95, -0.025);
+        wg.rotateY(Math.PI / 2 - t + sd * 0.25); wg.translate(X + ox * r, 20.95, oz * r); b.add(gold, wg); } }
+    b.cyl(gold, 0.72, 0.75, 0.42, X, 21.95, 0, 20);                                         // the crown's band, its jewels, fleurons and arches
+    for (let k = 0; k < 8; k++) { const t = k * Math.PI / 4; b.add(k % 2 ? velvet : M.dark, new THREE.SphereGeometry(0.08, 6, 4), X + Math.cos(t) * 0.76, 22.15, Math.sin(t) * 0.76);
+      const fl = new THREE.ConeGeometry(0.1, 0.32, 4); fl.translate(X + Math.cos(t + 0.39) * 0.72, 22.53, Math.sin(t + 0.39) * 0.72); b.add(gold, fl); }
+    const cap = new THREE.SphereGeometry(0.66, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2); cap.scale(1, 1.25, 1); cap.translate(X, 22.37, 0); b.add(gold, cap);
+    for (let k = 0; k < 8; k++) { const t = k * Math.PI / 4; let p = V3(X + Math.cos(t) * 0.72, 22.37, Math.sin(t) * 0.72);
+      for (let i = 1; i <= 6; i++) { const f = i / 6 * Math.PI / 2, q = V3(X + Math.cos(t) * 0.72 * Math.cos(f), 22.37 + 0.92 * Math.sin(f), Math.sin(t) * 0.72 * Math.cos(f)); strut(b, gold, p, q, 0.05, 0.05, 4); p = q; } }
+    b.add(gold, new THREE.SphereGeometry(0.17, 10, 8), X, 23.45, 0); b.box(gold, 0.08, 0.5, 0.08, X, 23.55, 0); b.box(gold, 0.08, 0.08, 0.32, X, 23.85, 0);
+    // the Wallgrabenbrücke: a flat timber deck on two braced trestles, a thin dark railing
+    const wood = boxMat({ color: mix(P.peach, P.s1, 0.55), rough: 0.9, bump: 0, tile: [1, 1], pat: 'wood' }), x0 = xm - 31;
+    b.box(wood, 31, 0.4, 4.4, (xm + x0) / 2, 1.6, 0); b.box(wood, 31, 0.7, 0.4, (xm + x0) / 2, 0.9, -2.0); b.box(wood, 31, 0.7, 0.4, (xm + x0) / 2, 0.9, 2.0);
+    for (const sz of [-1, 1]) { b.box(iron, 31, 0.06, 0.06, (xm + x0) / 2, 3.05, sz * 2.1); b.box(iron, 31, 0.04, 0.04, (xm + x0) / 2, 2.5, sz * 2.1);
+      for (let x = x0 + 0.5; x < xm; x += 1.55) b.box(iron, 0.05, 1.05, 0.05, x, 2.0, sz * 2.1); }
+    for (const x of [x0 + 10.3, x0 + 20.6]) { for (const z of [-1.7, 1.7]) b.box(wood, 0.45, 7.4, 0.45, x, -6.2, z); strut(b, wood, V3(x, -5.5, -1.7), V3(x, 0.8, 1.7), 0.1); strut(b, wood, V3(x, -5.5, 1.7), V3(x, 0.8, -1.7), 0.1); }
   }
   // ---- the Sempergalerie: rusticated arcade below, round-arched windows between half-columns above, an attic; the
   // triumphal arch in its middle, the drum and the low octagonal copper dome with its lantern
@@ -2048,59 +2143,6 @@ function figure(b, mat, x, y, z, h, arm = 0) {   // a standing figure, h tall, o
 }
 mark('japanisch', 'Japanisches Palais', 30); mark('lingner', 'Lingnerschloss', 35); mark('manufaktur', 'Gläserne Manufaktur', 30);
 if (LM['Residenzschloss']) SIGHTS.schloss = { ...(SIGHTS.schloss || {}), pts: LM['Residenzschloss'].pts, at: SIGHTS.schloss ? SIGHTS.schloss.at : [LM['Residenzschloss'].x, LM['Residenzschloss'].z], ay: 85 };
-
-// ---------------------------------------------------------------------------------------------- the Fürstenzug
-// 102 m of Meissen porcelain on the outer wall of the Langer Gang (Augustusstraße): about 23,000 tiles after Wilhelm
-// Walther's sgraffito of 1876, the procession of the house of Wettin on horseback. Painted here on a canvas: tile joints,
-// the frieze of riders, a frame and the inscription band.
-{
-  const LG = LM['Langer Gang'];
-  if (LG) {
-    // the wall: the longest edge of the outline that faces north
-    const pts = LG.pts, n = pts.length; let best = null;
-    for (let i = 0; i < n; i++) {
-      const [ax, az] = pts[i], [bx, bz] = pts[(i + 1) % n], L = Math.hypot(bx - ax, bz - az); if (L < 40) continue;
-      let nx = (bz - az) / L, nz = -(bx - ax) / L; const [cx, cz] = cen(pts); if (nx * ((ax + bx) / 2 - cx) + nz * ((az + bz) / 2 - cz) < 0) { nx = -nx; nz = -nz; }
-      if (nz < -0.5 && (!best || L > best.L)) best = { ax, az, bx, bz, L, nx, nz };
-    }
-    if (best) {
-      const cv = document.createElement('canvas'); cv.width = 4096; cv.height = 512; const c = cv.getContext('2d'), rnd = makeRng(1123);
-      c.fillStyle = '#e9e3d6'; c.fillRect(0, 0, 4096, 512);
-      c.strokeStyle = '#5a4a3c'; c.lineWidth = 10; c.strokeRect(14, 30, 4068, 400);
-      c.fillStyle = '#5a4a3c'; c.fillRect(14, 440, 4068, 50);
-      c.fillStyle = '#e9e3d6'; c.font = '600 34px Georgia, serif'; c.textAlign = 'center'; c.fillText('KONRAD · OTTO · ALBRECHT · FRIEDRICH · ERNST · MORITZ · AUGUST · JOHANN GEORG · FRIEDRICH AUGUST · ANTON · JOHANN · ALBERT · GEORG', 2048, 478);
-      for (let i = 0; i < 34; i++) {
-        const x = 90 + i * 118 + rnd() * 20, y = 400, foot = rnd() < 0.15;
-        c.fillStyle = `rgba(70,55,42,${0.8 + rnd() * 0.2})`; c.strokeStyle = c.fillStyle; c.lineWidth = 7;
-        if (!foot) {
-          c.beginPath(); c.ellipse(x, y - 140, 52, 34, 0, 0, 7); c.fill();                       // the horse's body
-          c.beginPath(); c.moveTo(x + 40, y - 160); c.quadraticCurveTo(x + 70, y - 220, x + 84, y - 230); c.lineTo(x + 96, y - 210); c.quadraticCurveTo(x + 70, y - 180, x + 52, y - 140); c.fill();   // neck and head
-          for (const dx of [-38, -22, 26, 42]) { c.beginPath(); c.moveTo(x + dx, y - 120); c.lineTo(x + dx + (rnd() - 0.5) * 18, y - 20); c.stroke(); }
-          c.beginPath(); c.moveTo(x - 50, y - 150); c.quadraticCurveTo(x - 80, y - 120, x - 70, y - 70); c.stroke();   // the tail
-          c.beginPath(); c.ellipse(x - 4, y - 210, 15, 38, 0, 0, 7); c.fill();                   // the rider
-          c.beginPath(); c.arc(x - 2, y - 262, 14, 0, 7); c.fill();
-          if (rnd() < 0.5) { c.beginPath(); c.moveTo(x + 6, y - 250); c.lineTo(x + 20, y - 330); c.stroke(); }   // a banner or a sword
-        } else {
-          c.beginPath(); c.ellipse(x, y - 110, 18, 70, 0, 0, 7); c.fill(); c.beginPath(); c.arc(x, y - 196, 16, 0, 7); c.fill();
-          c.beginPath(); c.moveTo(x - 10, y - 40); c.lineTo(x - 14, y); c.moveTo(x + 10, y - 40); c.lineTo(x + 14, y); c.stroke();
-        }
-      }
-      c.strokeStyle = 'rgba(90,80,70,0.35)'; c.lineWidth = 1;                                   // the tile joints, 20.5 cm
-      for (let x = 0; x < 4096; x += 8.2) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 512); c.stroke(); }
-      for (let y = 0; y < 512; y += 8.2) { c.beginPath(); c.moveTo(0, y); c.lineTo(4096, y); c.stroke(); }
-      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-      const mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.35, metalness: 0.05, emissive: new THREE.Color(1, 0.92, 0.8), emissiveMap: t, emissiveIntensity: 0 });
-      mat.userData.k = 0.25; live.windowMats.push(mat);
-      const Lm = Math.min(102, best.L - 2), ux = (best.bx - best.ax) / best.L, uz = (best.bz - best.az) / best.L, mx_ = (best.ax + best.bx) / 2, mz = (best.az + best.bz) / 2;
-      const pl = new THREE.Mesh(new THREE.PlaneGeometry(Lm, 10.2), mat);
-      pl.position.set(mx_ + best.nx * 0.25, 1.2 + 5.1, mz + best.nz * 0.25); pl.rotation.y = Math.atan2(best.nx, best.nz);
-      // read from west to east along the wall (the procession rides towards the Schloss)
-      if (ux < 0) pl.scale.x = -1;
-      CITY.add(pl);
-      SIGHTS.fuerstenzug = { at: [mx_ + best.nx * 2, mz + best.nz * 2], h: 12, ay: 8, wall: { mx: mx_, mz, nx: best.nx, nz: best.nz, len: Lm, ux, uz } };
-    }
-  }
-}
 
 // ---------------------------------------------------------------------------------------------- the Striezelmarkt
 // Germany's oldest documented Christmas market (since 1434) on the Altmarkt, from the Wednesday before the first Sunday

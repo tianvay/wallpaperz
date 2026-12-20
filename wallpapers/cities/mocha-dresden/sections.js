@@ -29,12 +29,6 @@ one('frauenkirche', { name: 'FRAUENKIRCHE', short: 'FRAUENKIRCHE', ay: 70, prism
     rows: [['BAUZEIT', '1726 – 1743'], ['EINSTURZ', '15. Februar 1945'], ['WIEDERAUFBAU', '1994 – 2005 · Weihe 30. Okt.'], ['HÖHE', '91,24 m bis zum Kreuz'], ['KUPPEL', 'Sandstein · ≈ 12.200 t']] },
   text: 'George Bährs Kirche trägt eine Kuppel aus Stein, ohne Holz- oder Eisengerüst: die „Steinerne Glocke“. Nach dem Luftangriff stürzte sie am Morgen des 15. Februar 1945 ein; der Trümmerberg blieb fast 50 Jahre liegen. Beim Wiederaufbau wurden die alten Steine an ihre alten Plätze gesetzt – das sind die dunklen in der hellen Fassade.',
   data: [['ALTE STEINE', '≈ 45 % der Außenwände'], ['TURMKREUZ', 'Geschenk aus Großbritannien'], ['SPENDEN', '≈ 115 Mio. € von 180 Mio. €']] });
-const FZ = SIGHTS.fuerstenzug && SIGHTS.fuerstenzug.wall, fzA = FZ ? Math.atan2(FZ.uz * (FZ.ux > 0 ? 1 : -1) + FZ.nz * 0.35, FZ.ux * (FZ.ux > 0 ? 1 : -1) + FZ.nx * 0.35) : -Math.PI / 2;
-one('fuerstenzug', { name: 'FÜRSTENZUG', short: 'FÜRSTENZUG', ay: 8, dur: 16, cam: { a: fzA, arc: 0.08, r: 62, h: 9, y: 6 },
-  facts: { title: 'FÜRSTENZUG', sub: 'MEISSNER PORZELLAN // AUGUSTUSSTRASSE', where: 'LANGER GANG', strip: 'day',
-    rows: [['LÄNGE', '102 m'], ['FLIESEN', '≈ 23.000 · Meissen, 1904–1907'], ['ENTWURF', 'Wilhelm Walther, 1872–1876'], ['HERRSCHER', '35 Wettiner · 1127 bis 1904'], ['1945', 'nahezu unbeschadet']] },
-  text: 'Das größte Porzellanbild der Welt: 35 Markgrafen, Herzöge, Kurfürsten und Könige aus dem Haus Wettin reiten über die Wand des Langen Gangs, dazu Gelehrte, Künstler, Handwerker und Kinder. Walthers Sgraffito verwitterte schnell und wurde deshalb auf Porzellanfliesen übertragen.',
-  data: [] });
 one('schloss', { name: 'RESIDENZSCHLOSS', short: 'SCHLOSS', ay: 95, prismH: 28, dur: 18, cam: { a: 0.7, arc: 0.45, r: 230, h: 105, y: 35 },
   facts: { title: 'RESIDENZSCHLOSS', sub: 'HAUSMANNSTURM // GRÜNES GEWÖLBE', where: 'TASCHENBERG', strip: 'hours',
     hours: { label: 'MUSEEN', days: [[10, 18], null, [10, 18], [10, 18], [10, 18], [10, 18], [10, 18]], closed: ['12-24'], src: 'skd.museum · dienstags Ruhetag' },
@@ -51,7 +45,7 @@ one('semperoper', { name: 'SEMPEROPER', short: 'SEMPEROPER', ay: 45, prismH: 30,
     rows: [['ERSTER BAU', '1841 · abgebrannt 1869'], ['ZWEITER BAU', '1871 – 1878'], ['WIEDERERÖFFNET', '13. Februar 1985'], ['PLÄTZE', '≈ 1.300'], ['ORCHESTER', 'Sächsische Staatskapelle']] },
   text: 'Gottfried Semper baute das Opernhaus zweimal; den zweiten Bau führte sein Sohn Manfred aus. Über dem Portal lenkt Dionysos mit Ariadne ein Pantherviergespann. Hier wurden Wagners „Holländer“ und „Tannhäuser“ und neun Opern von Richard Strauss uraufgeführt.',
   data: [] });
-one('zwinger', { name: 'ZWINGER', short: 'ZWINGER', ay: 30, prismH: 18, dur: 18, cam: { a: Math.PI / 2 + 0.6, arc: 0.3, r: 250, h: 120, y: 8 },
+one('zwinger', { name: 'ZWINGER', short: 'ZWINGER', ay: 30, prismH: 18, dur: 18, cam: { c: [-572, -109], a: Math.PI / 2 + 0.6, arc: 0.3, r: 165, h: 62, y: 10 },   // the Kronentor in front, the court behind it
   facts: { title: 'ZWINGER', sub: 'PÖPPELMANN · PERMOSER // BAROCK', where: 'OSTRA-ALLEE', strip: 'hours',
     hours: { label: 'MUSEEN', days: [[10, 18], null, [10, 18], [10, 18], [10, 18], [10, 18], [10, 18]], closed: ['12-24'], src: 'skd.museum · dienstags Ruhetag' },
     rows: [['BAUZEIT', '1710 – 1728'], ['ARCHITEKT', 'Matthäus Daniel Pöppelmann'], ['FIGUREN', 'Balthasar Permoser'], ['KRONENTOR', 'mit der polnischen Krone'], ['GALERIE', 'Alte Meister · Sixtinische Madonna']] },

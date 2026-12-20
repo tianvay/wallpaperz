@@ -466,9 +466,21 @@ n_drawn = n_skip = 0
 OLD_TOWN = Polygon([loc(13.7300, 51.0565), loc(13.7480, 51.0565), loc(13.7480, 51.0470), loc(13.7300, 51.0470)])   # sandstone country
 HIST = ('church', 'cathedral', 'palace', 'castle', 'historic', 'museum', 'public', 'government', 'civic', 'chapel', 'theatre')
 HOF_TOWER = Point(-259.0, -199.0).buffer(9)   # the Hofkirche tower's axis, from the mapped parts
+# Thinning at the edge (keeps data/dresden.bin under GitHub's 50 MB): beyond THIN_R from the Frauenkirche, and more than
+# KEEP_R from any sight of the tour, outlines are simplified, sheds and garages are left out and the undersides of raised
+# parts are not drawn. Seen from the tour's cameras these buildings are far away and small.
+THIN_R, KEEP_R, THIN_TOL, THIN_MIN = 800.0, 250.0, 1.2, 25.0
+_keep_pts = [Point(loc(lon, lat)) for lat, lon in HAND_LL.values()] + [b['rp'] for b in B if b['id'] in set(SITE_ID.values())]
+KEEP = unary_union([q.buffer(KEEP_R) for q in _keep_pts] + [Point(0, 0).buffer(THIN_R)])
 items = []
+n_thin = n_shed = 0
 for b in B:
     t, g = b['t'], b['g']
+    b['thin'] = not KEEP.contains(b['rp'])
+    if b['thin']:
+        if not b['part'] and g.area < THIN_MIN and t.get('building') not in HIST: n_shed += 1; continue
+        g2 = g.simplify(THIN_TOL, preserve_topology=True)
+        if not g2.is_empty and g2.is_valid and g2.area > 0.6 * g.area: g = g2; n_thin += 1
     if river.buffer(-2).contains(b['rp']) or BRIDGE_ZONE.contains(b['rp']): n_skip += 1; continue
     if b['id'] in HAND or HAND_ZONE.contains(b['rp']): continue
     if not b['part']:
@@ -507,6 +519,7 @@ for k, it in enumerate(items):
             it['g'] = it['g'].difference(o['g'].buffer(0.02)); n_cut += 1
             if it['g'].is_empty: break
     it['g'] = unary_union([p for p in polys(it['g']) if p.area > 0.5]) if not it['g'].is_empty else it['g']
+STAT = {}; VSTAT = {}
 for it in items:
     b, g, mh, yw, yt, shape = it['b'], it['g'], it['mh'], it['yw'], it['yt'], it['shape']
     if g.is_empty: continue
@@ -524,9 +537,12 @@ for it in items:
     elif shape != 'flat': rcol = mx(mx('maroon', 's1', 0.55), 'peach', rnd.random() * 0.15)    # Dresden's red tile roofs
     else: rcol = mx(wcol, 'crust', 0.35)
     wkind = 18 if (hist or (old and wc is None and yt > 14)) else 15 if (yt >= 50 and wc is None) else (17 if t.get('window') == 'no' or (b['part'] and g.area < 25) else 10)
+    n0 = city.count()
     roof(city, g, yw, yt, shape, t, rcol, 11, wcol, wkind, mh)
-    if mh > 0.5: flat(city, g, mh, wcol, 17, up=-1)
-print('overlaps cut', n_cut)
+    if mh > 0.5 and not b['thin']: flat(city, g, mh, wcol, 17, up=-1)
+    _d = b['rp'].distance(Point(0, 0)); _k = min(int(_d // 500), 8); VSTAT[_k] = VSTAT.get(_k, 0) + city.count() - n0
+print('overlaps cut', n_cut, 'thinned', n_thin, 'sheds dropped', n_shed)
+print('city verts by 500 m ring', sorted(VSTAT.items()))
 # the check: no building from the map may still stand inside what city.js builds by hand
 REITER = Point(loc(13.741308, 51.058112)).buffer(4.5)
 AUDIT = [(HAND[b['id']], b['g']) for b in B if b['id'] in HAND and not b['part']] + [('reiter', REITER)]

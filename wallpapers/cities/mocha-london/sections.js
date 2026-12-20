@@ -76,7 +76,7 @@ const ALL = [
     text: "Die Südseite kippt um 10,62° nach hinten, damit der Turm von der Fleet Street aus nicht hinter der Kuppel von St Paul's steht. Ein Stahl-Megaframe trägt ihn, seine Diagonalen treffen sich alle sieben Etagen; Aufzüge und Technik sitzen im gelben Kern auf der Nordseite.",
     data: [['SPITZNAME', 'vom Stadtplaner Peter Rees'], ['UNTEN', 'sieben Etagen hoher offener Platz'], ['NACHBAR', '22 Bishopsgate · ≈ 90 m']] }] : []),
   ...(PLACES.towerbridge ? [{ id: 'towerbridge', name: 'TOWER BRIDGE', short: 'TOWER BRIDGE', anchor: [TB.at[0], 62, TB.at[1]], dur: 18,
-    cam: { c: TB.at, a: TB.view, arc: 0.4, r: 280, h: 40, y: 26 }, live: 'towerbridge', prism: TB.box && { ...TB.box, col: 'blue' },
+    cam: { c: TB.at, a: TB.view + 0.75, arc: 0.22, r: 215, h: 46, y: 36 }, live: 'towerbridge', prism: TB.box && { ...TB.box, col: 'blue' },
     facts: { title: 'TOWER BRIDGE', sub: 'KLAPP- UND HÄNGEBRÜCKE // JONES · WOLFE BARRY', at: TB.at, where: 'ÜBER DIE THEMSE', strip: 'hours',
       hours: { label: 'AUSSTELLUNG · GLASBODEN', days: [[9.5, 18], [9.5, 18], [9.5, 18], [9.5, 18], [9.5, 18], [9.5, 18], [9.5, 18]], closed: ['12-24', '12-25', '12-26'], src: 'towerbridge.org.uk' },
       rows: [['ERÖFFNET', '30. Juni 1894'], ['TÜRME', '65 m · dazwischen 61 m'], ['STEGE', '≈ 42 m über Hochwasser'], ['KLAPPEN', 'je ≈ 1.070 t · in ≈ 5 min oben'], ['ÖFFNUNGEN', 'über 500 im Jahr']] },

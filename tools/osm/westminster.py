@@ -11,7 +11,7 @@ THETA so that the tower's faces lie along the axes (local -z points 7 degrees ea
 
 usage: python westminster.py <cache dir> <wallpaper dir>
 """
-import json, math, struct, sys, os, random
+import json, re, math, struct, sys, os, random
 import numpy as np
 import shapely
 from shapely.geometry import Polygon, MultiPolygon, LineString, MultiLineString, Point, box, mapping
@@ -399,7 +399,9 @@ def collect(elems, outside_detail=False):
 B = collect(DET) + collect(TALL, outside_detail=True)
 seen = set(); B = [b for b in B if not (b['id'] in seen or seen.add(b['id']))]
 # built by hand in city.js: Westminster Abbey with its Chapter House, and the Leadenhall Building (the Cheesegrater)
-HAND = {364313092: 'Westminster Abbey', 363961396: 'Chapter House', 309413981: 'The Leadenhall Building'}
+HAND = {364313092: 'Westminster Abbey', 363961396: 'Chapter House', 309413981: 'The Leadenhall Building',
+        # the White Tower's oak stair (2016) and the Wardrobe Tower's stump, built with the keep
+        369135775: 'White Tower stair', 369136189: 'Wardrobe Tower'}
 # and the landmarks of the City and the South Bank, found by a point inside each (lat, lon)
 HAND_LL = {"St Paul's Cathedral": (51.51385, -0.09835), 'The Shard': (51.50450, -0.08650), '30 St Mary Axe': (51.51448, -0.08033),
            '20 Fenchurch Street': (51.51130, -0.08350), 'White Tower': (51.50812, -0.07595), 'Tate Modern': (51.50775, -0.09935),
@@ -435,6 +437,13 @@ ZONES = [Polygon([_sq(-53, -14), _sq(53, -14), _sq(73, 112), _sq(-73, 112)])]
 HAND_ZONE = unary_union([b['g'].buffer(1) for b in B if b['id'] in HAND] + ZONES)
 # the Abbey's precinct south of the nave (the cloisters' ranges, the Little Cloister, Ashburnham House, the School, Dean's Yard's
 # east side): old stone and brick ranges under pitched lead and slate roofs, drawn like the Palace, never as office blocks
+# the Tower of London: its curtain walls, mural towers, gates and ruins are drawn as ragstone (no office windows), the
+# Waterloo Block with its Gothic windows; their outlines go to city.js, which sets merlons on every wall top
+CASTLE_BOX = Polygon([loc(-0.07895, 51.50672), loc(-0.07418, 51.50672), loc(-0.07418, 51.50936), loc(-0.07895, 51.50936)])
+CASTLE_FP = unary_union([b['g'].buffer(0.5) for b in B if not b['part'] and CASTLE_BOX.contains(b['rp']) and
+                         (b['t'].get('building') in ('castle', 'ruins', 'barracks') or re.search(r'(Tower|Mount|Bastion)$', b['t'].get('name', '')))])
+RAG = mx(mx('o2', 'text', 0.5), 'yellow', 0.06)   # Kentish ragstone, grey-buff
+CASTLE_TOPS = []
 PRECINCT = Polygon([loc(-0.12955, 51.49938), loc(-0.12655, 51.49938), loc(-0.12655, 51.49845), loc(-0.12955, 51.49845)])
 # restaurants shown in the HUD: their building's outline and height (the building stays in the map)
 VENUE_LL = {'Fallow': (51.50915, -0.13320), 'Kawan': (51.51202, -0.13118)}
@@ -553,7 +562,8 @@ for b in B:
     in_precinct = PRECINCT.contains(b['rp']) and yt < 30
     if in_precinct and shape == 'flat':
         t = dict(t); t['roof:shape'] = 'hipped'; mh, yw, yt, shape = heights(t, g)
-    in_palace = in_precinct or (PALACE_ZONE.contains(b['rp']) or (PAL_OUT is not None and PAL_OUT.buffer(1).contains(b['rp']))) and 'Jewel' not in t.get('name', '')
+    in_castle = CASTLE_FP.contains(b['rp'])
+    in_palace = in_castle or in_precinct or (PALACE_ZONE.contains(b['rp']) or (PAL_OUT is not None and PAL_OUT.buffer(1).contains(b['rp']))) and 'Jewel' not in t.get('name', '')
     # Victoria Tower and the Central Tower's upper stages are built by hand in city.js
     if VT is not None and VT.buffer(1.5).contains(b['rp']): continue
     if CT is not None and CT.buffer(4).contains(b['rp']) and (mh >= 24 or b['id'] == 123557145) and b['id'] != 123557145: continue
@@ -563,9 +573,13 @@ for b in B:
         if t.get('building:part') == 'yes' and t.get('roof:colour') == '#ddbb55': rc = mx('yellow', 'peach', 0.35)
         wcol = STONE; rcol = PAL_ROOF if rc is None or (rc.mean() < 200) else STONE
         wkind = 14 if t.get('window') == 'no' or g.area < 30 else 12
+        if in_castle:
+            wcol = RAG; wkind = 12 if 'Waterloo' in t.get('name', '') or t.get('building') == 'barracks' else 14
+            if shape == 'flat' and yw > 2.5:
+                for q in polys(g): CASTLE_TOPS.append([round(yw, 2)] + [[round(x, 2), round(z, 2)] for x, z in orient(q, 1.0).exterior.coords][:-1])
         roof(palace, g, mh, yw, yt, shape, t, rcol, 13 if rcol is PAL_ROOF else 14, wcol, wkind, mh) if False else roof(palace, g, yw, yt, shape, t, rcol, 13 if rcol is PAL_ROOF else 14, wcol, wkind, mh)
         if mh > 0.5: flat(palace, g, mh, wcol, wkind, up=-1)
-        if not in_precinct: palace_parts.append({'g': g, 'yw': yw, 'mh': mh, 'shape': shape, 'area': g.area})   # the Palace's buttresses, not the precinct's
+        if not in_precinct and not in_castle: palace_parts.append({'g': g, 'yw': yw, 'mh': mh, 'shape': shape, 'area': g.area})   # the Palace's buttresses, not the precinct's
         continue
     items.append({'b': b, 'g': g, 'mh': mh, 'yw': yw, 'yt': yt, 'shape': shape, 'wc': wc, 'rc': rc})
 # Two volumes in the same place at the same height z-fight (flickering windows): OSM often has a building twice, as two
@@ -809,7 +823,7 @@ meta = {
     'buildings': n_drawn, 'theta': round(math.degrees(THETA), 3), 'water': WATER_Y, 'layers': layers,
     'bridges': [rb(b) for b in bridge_out], 'westminsterBridge': rb(wb) if wb else None,
     'eye': {'x': round(ecen[0], 2), 'z': round(ecen[1], 2), 'ang': round(math.atan2(-eax[1], eax[0]), 5), 'len': round(2 * ehl, 1)},
-    'victoriaTower': VT_INFO, 'centralTower': CT_INFO, 'landmarks': LANDMARKS, 'whs': WHS, 'detail': [[[round(x, 1), round(z, 1)] for x, z in p.exterior.coords][:-1] for p in polys(DETAIL)],
+    'castle': CASTLE_TOPS, 'victoriaTower': VT_INFO, 'centralTower': CT_INFO, 'landmarks': LANDMARKS, 'whs': WHS, 'detail': [[[round(x, 1), round(z, 1)] for x, z in p.exterior.coords][:-1] for p in polys(DETAIL)],
     'lamps': lamps, 'trees': TREES, 'filler': FILL, 'routes': routes,
 }
 json.dump(meta, open(os.path.join(OUT, 'data', 'westminster.json'), 'w'), separators=(',', ':'))
