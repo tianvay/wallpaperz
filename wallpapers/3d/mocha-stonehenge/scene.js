@@ -168,7 +168,7 @@ function stoneMaterial(kind) {
           vec2 dHdxy = vec2(dFdx(hh), dFdy(hh)) * 0.045;
           vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition), R1 = cross(sY, normal), R2 = cross(normal, sX);
           float det = dot(sX, R1); vec3 grad = sign(det) * (dHdxy.x * R1 + dHdxy.y * R2);
-          normal = normalize(abs(det) * normal - grad); }`)
+          vec3 nb = abs(det) * normal - grad; if (abs(det) > 1e-10 && dot(nb, nb) > 1e-20) normal = normalize(nb); }`)   // degenerate derivatives would give NaN
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += focusCol * focus * (0.2 + 0.1 * sin(time * 2.5)) * (0.4 + 0.6 * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0));`);
   };
@@ -409,7 +409,7 @@ const grassU = { time: { value: 0 }, wet: { value: 0 }, snow: { value: 0 } };
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { float hh = bh(vW); vec2 dH = vec2(dFdx(hh), dFdy(hh)) * 0.05 * (1.0 - smoothstep(30.0, 120.0, length(vViewPosition)));
           vec3 sX = dFdx(-vViewPosition), sY = dFdy(-vViewPosition), R1 = cross(sY, normal), R2 = cross(normal, sX);
-          float det = dot(sX, R1); normal = normalize(abs(det) * normal - sign(det) * (dH.x * R1 + dH.y * R2)); }`);
+          float det = dot(sX, R1); vec3 nb = abs(det) * normal - sign(det) * (dH.x * R1 + dH.y * R2); if (abs(det) > 1e-10 && dot(nb, nb) > 1e-20) normal = normalize(nb); }`);
     sh.uniforms.gA = { value: mix(P.green, P.s1, 0.62) }; sh.uniforms.gB = { value: mix(P.green, P.teal, 0.3).lerp(P.s1, 0.55) };
     sh.uniforms.gC = { value: mix(P.yellow, P.green, 0.5).lerp(P.s1, 0.5) }; sh.uniforms.gD = { value: mix(P.yellow, P.o1, 0.55) };
     sh.uniforms.chalk = { value: P.text };
@@ -602,7 +602,8 @@ class SceneAOPass extends Pass {   // screen-space AO for the opaque things, bef
           vec3 p = viewPos(vUv); vec2 px = 1.0 / res;
           vec3 r = viewPos(vUv + vec2(px.x, 0.0)), l = viewPos(vUv - vec2(px.x, 0.0)), u = viewPos(vUv + vec2(0.0, px.y)), d = viewPos(vUv - vec2(0.0, px.y));
           vec3 dx = abs(r.z - p.z) < abs(p.z - l.z) ? r - p : p - l, dy = abs(u.z - p.z) < abs(p.z - d.z) ? u - p : p - d;
-          vec3 n = normalize(cross(dx, dy));
+          vec3 cr = cross(dx, dy); if (dot(cr, cr) < 1e-24) { gl_FragColor = vec4(1.0, p.z, 0.0, 1.0); return; }   // degenerate: no NaN
+          vec3 n = normalize(cr);
           vec2 ip = mod(floor(gl_FragCoord.xy), 4.0);
           float a0 = mod(ip.x * 4.0 + ip.y * 11.0 + ip.x * ip.y * 2.0, 16.0) / 16.0 * 6.2832;
           vec3 t = normalize(abs(n.y) < 0.99 ? cross(n, vec3(0.0, 1.0, 0.0)) : cross(n, vec3(1.0, 0.0, 0.0))), b = cross(n, t);
@@ -651,6 +652,16 @@ const rt = new THREE.WebGLRenderTarget(innerWidth * pr, innerHeight * pr, { type
 rt.depthTexture = new THREE.DepthTexture(innerWidth * pr, innerHeight * pr);
 const composer = new EffectComposer(renderer, rt); composer.setPixelRatio(pr); composer.setSize(innerWidth, innerHeight);
 const aoPass = new SceneAOPass(scene, camera); composer.addPass(aoPass);
+// one NaN pixel is enough for the bloom's blur chain to spread it over most of the screen, and the frame comes out
+// black: a flash. Clean the scene image before anything blurs it.
+composer.addPass(new ShaderPass({
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+    void main(){ vec4 c = texture2D(tDiffuse, vUv);
+      if (any(isnan(c)) || any(isinf(c))) c = vec4(0.0, 0.0, 0.0, 1.0);
+      gl_FragColor = vec4(min(c.rgb, vec3(60.0)), c.a); }`,
+}));
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.45, 0.6, 0.9); if (FX) composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const finalPass = new ShaderPass({
