@@ -312,7 +312,8 @@ export function startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, 
       ctx.strokeStyle = rgba(col, 0.95 * fade); ctx.lineWidth = 2; ctx.setLineDash([14, 8]); ctx.lineDashOffset = -ft * 30; ctx.stroke();
       ctx.setLineDash([]); ctx.lineDashOffset = 0;
     }
-    // a fill on each face towards the camera, like the building's own graphic of its floors
+    // a fill on each face towards the camera, like the building's own graphic of its floors (edge: the outline alone)
+    if (pr.edge) return;
     ctx.fillStyle = rgba(col, (weak ? 0.3 : 0.42) * fade * grow);
     for (let i = 0; i < n; i++) if (front[i]) {
       const a = lo[i], b = lo[(i + 1) % n], c = hi[(i + 1) % n], d = hi[i];

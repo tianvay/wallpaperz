@@ -1189,14 +1189,16 @@ export const TB = { lift: 0 };
     for (const cx of T) {
       b.box(granite, PIER, R - 1 - (HW - 6), PL - PIER, cx, HW - 6, 0);
       for (const sz of [-1, 1]) b.cyl(granite, PIER / 2, PIER / 2, R - 1 - (HW - 6), cx, HW - 6, sz * (PL - PIER) / 2, 24);
-      b.box(portland, PIER + 0.6, 0.6, PL - PIER, cx, R - 1.6, 0); for (const sz of [-1, 1]) b.cyl(portland, PIER / 2 + 0.3, PIER / 2 + 0.3, 0.6, cx, R - 1.6, sz * (PL - PIER) / 2, 24);
-      b.box(granite, PIER - 0.6, 1.2, PL - PIER - 2, cx, R - 1.0, 0);   // the deck of the pier round the tower (footways)
+      // the coping: one stadium-shaped slab standing just proud of the pier's top (a box and two discs at one height flickered)
+      const cr = PIER / 2 + 0.3, ch = (PL - PIER) / 2, cs = new THREE.Shape(); cs.moveTo(cr, -ch); cs.lineTo(cr, ch); cs.absarc(0, ch, cr, 0, Math.PI, false); cs.lineTo(-cr, -ch); cs.absarc(0, -ch, cr, Math.PI, Math.PI * 2, false);
+      const ce = new THREE.ExtrudeGeometry(cs, { depth: 0.62, bevelEnabled: false, curveSegments: 12 }); ce.rotateX(-Math.PI / 2); ce.translate(cx, R - 1.58, 0); b.add(portland, ce);
+      b.box(granite, PIER - 0.6, 1.15, PL - PIER - 2, cx, R - 1.0, 0);   // the deck of the pier round the tower (footways), its top just under the bascules' footways
     }
     // ---- the main towers
     for (const cx of T) {
       archWall(granite, cx, TX, TZ, R - 1, R + 13.5, 15, 12.5);
       b.box(granite, TX, 44 - 13.5, TZ, cx, R + 13.5, 0);
-      for (const y of [5.5, 13.5, 21.5, 30.5, 41]) b.box(portland, TX + 0.5, 0.6, TZ + 0.5, cx, R + y, 0);   // the string courses
+      for (const y of [5.5, 13.5, 21.5, 30.5, 41]) b.box(portland, TX + 0.5, 0.6, TZ + 0.5, cx, R + y - 0.3, 0);   // the string courses (centred on their line, clear of the turrets' steps)
       b.box(portland, TX + 0.7, 1.0, TZ + 0.7, cx, R + 44, 0);                                                   // the cornice
       for (let k = -3; k <= 3; k++) for (const sz of [-1, 1]) b.box(portland, 0.9, 1.4, 0.5, cx + k * 1.9, R + 45, sz * (TZ / 2 + 0.1));   // the openwork parapet
       for (let k = -5; k <= 5; k++) for (const sx of [-1, 1]) b.box(portland, 0.5, 1.4, 0.9, cx + sx * (TX / 2 + 0.1), R + 45, k * 1.9);
@@ -1237,7 +1239,7 @@ export const TB = { lift: 0 };
       b.box(granite, AX, 12 - 10.5, AZ, cx, R + 10.5, 0); b.box(portland, AX + 0.6, 0.6, AZ + 0.6, cx, R + 12, 0);
       const hr = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4); hr.rotateY(Math.PI / 4); hr.scale(AX - 2, 6, AZ - 2); hr.translate(cx, R + 12.6 + 3, 0); b.add(slate, hr);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const x = cx + sx * (AX / 2 - 1.4), z = sz * (AZ / 2 - 1.4);
-        b.box(granite, 3.4, R + 14 - (R - 6), 3.4, x, R - 6, z); b.box(portland, 3.8, 0.5, 3.8, x, R + 14, z);
+        b.box(granite, 3.5, R + 14 - (R - 6), 3.5, x, R - 6, z); b.box(portland, 3.9, 0.5, 3.9, x, R + 14, z);   // a little proud of the tower's cap
         for (const [mx, mz] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3], [0, -1.3], [0, 1.3], [-1.3, 0], [1.3, 0]]) b.box(portland, 0.7, 0.9, 0.7, x + mx, R + 14.5, z + mz); }
       for (const sx of [-1, 1]) { const gs = new THREE.Shape(); gs.moveTo(-4, 0); gs.lineTo(4, 0); gs.lineTo(0, 4.5); gs.closePath(); const ge = new THREE.ExtrudeGeometry(gs, { depth: 0.8, bevelEnabled: false });
         ge.rotateY(Math.PI / 2); ge.translate(cx + sx * (AX / 2 - 0.4) - 0.4, R + 12.6, 0); b.add(portland, ge);
@@ -1291,15 +1293,13 @@ export const TB = { lift: 0 };
         for (let x = x0; x < x1 - 0.1; x += 3.0) {
           const xe = Math.min(x1, x + 3.0); strut(b, cream, V3(x, WY + 1.2, z), V3(xe, WY + WD - 0.6, z), 0.13, 0.13, 4); strut(b, cream, V3(x, WY + WD - 0.6, z), V3(xe, WY + 1.2, z), 0.13, 0.13, 4);
         }
-        for (let x = x0; x <= x1 + 0.01; x += 6.0) b.box(sky, 0.4, WD - 1.35, 0.3, x, WY + 0.75, z);
+        for (let x = x0; x <= x1 + 0.01; x += 6.0) b.box(sky, 0.4, WD - 1.35, 0.36, x, WY + 0.75, z);   // a little thicker than the rail they cross
         b.box(sky, len, 0.25, 0.3, xm, WY + 1.1, z);
       }
       const gl = new THREE.BoxGeometry(len, WD - 2.4, 2.9); gl.translate(xm, WY + 0.8 + (WD - 2.4) / 2, zc); b.add(M.window, gl);
       for (let x = x0 + 3; x < x1 - 1; x += 6) b.add(M.gold, new THREE.SphereGeometry(0.22, 8, 6), x, WY - 0.95, zc + sz * 1.7);   // gilded bosses under the girder
       b.box(M.gold, 0.25, 1.8, 1.4, xm, WY + 1.4, zc + sz * 1.9); b.box(M.gold, 0.25, 0.6, 1.7, xm, WY + 3.3, zc + sz * 1.9);   // the City's arms with the crown at mid-span
     }
-    // the ties between the walkways' top beams (they carry the chains' pull across the opening)
-    for (const sz of [-1, 1]) for (const fz of [-1, 1]) b.box(sky, x1 - x0, 0.3, 0.3, (x0 + x1) / 2, WY + WD - 0.3, sz * WZ + fz * 1.2);
     b.done(g, true);
     // ---- the bascules: 30.5 m leaves on four girders, hinged at the piers; they rise up to 86°
     const leafLen = (x1 - x0) / 2, leaves = [];
