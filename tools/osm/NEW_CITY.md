@@ -13,6 +13,27 @@ the Dresden Kreuzkirche; the rules are in CLAUDE.md ("City wallpapers"). This fi
 - **Fetch the map** (`tools/osm/fetch*.py` as the pattern): a detail box round the centre, a wider ring thinned at
   the edges. Keep the `.bin` at 50 MB or less (thin the edge buildings, as `dresden.py` does).
 
+## 0b. Code layout: one file per sight (decided 2026-12-21, for every city after London and Dresden)
+
+London and Dresden keep everything in one `city.js` (3200–3700 lines), so two builders could never work on sights at
+the same time. A new city is laid out from its first commit so that every sight lives in its own file and several
+builder agents can build sights in parallel:
+
+- **`kit.js`**: the shared building blocks (Build, boxMat, win, lancet, strut, archWallS, pyramidRoof, figure,
+  towerGlass, tex, palette mixes). Copied from London/Dresden into this module, never left inside `city.js`.
+- **`sights/<id>.js`**: one file per sight, exporting `{ id, build(ctx), update(t, ms, night), section, handLL }`:
+  its geometry, its own live parts (clocks, bells, lifts, lights), its tour entry (camera, facts, hours) and its
+  map exclusion (the outlines the converter must leave out).
+- **`sights/index.js`**: the registry, the list of ids. `sections.js` holds only the tour order; `city.js` builds the
+  map, river, bridges and traffic and only calls each sight's `build` and `update`.
+- **The converter** collects HAND_LL from the sights' `handLL`. The lead runs it once when the sights are in (it is
+  the single writer of the data file); builder agents never run it.
+- **`?only=<id>`** loads one sight with its surroundings, so each builder checks its own sight quickly in its own
+  browser tab without rendering the whole city.
+- **Ownership**: each builder agent edits only its `sights/<id>.js` (and its textures under `tex/`). The lead owns
+  `kit.js`, the registry, the tour order and the converter run; a builder that needs a new helper asks for it or
+  keeps it local in its sight file.
+
 ## 1. The research brief (copy, fill in the sight)
 
 > Research <sight>, <city> (<architect>, <years>) for a hand-built three.js model in 1 m units. Write markdown
@@ -37,12 +58,13 @@ the brief said "shingled glass", research found flush panels).
 ## 2. Build each sight by hand
 
 1. Take it out of the map: `HAND_LL` / `HAND_ID` in the converter, rerun it in the background (about 4 minutes).
-2. Build it in `city.js` from the research numbers and the photos (look at them):
+2. Build it in its own `sights/<id>.js` (see 0b) from the research numbers and the photos (look at them):
    - extrusions of the real outline;
    - lathes for domes and spires;
    - boxes and cylinders for orders, cornices, balustrades;
    - canvas for inscriptions, dials, signs.
-   The helpers in London/Dresden `city.js` (Build, lancet, win, archWallS, pyramidRoof, figure, towerGlass...) carry over.
+   The helpers from London/Dresden `city.js` (Build, lancet, win, archWallS, pyramidRoof, figure, towerGlass...) carry
+   over into the city's `kit.js`.
 3. **Textures for every sight, generated**: `python tools/osm/gentex.py <scratchpad>/tex <name> "<prompt>"`, look at the
    seeds, `--pick` one into `<city>/tex/`. Typical set per city: the local stone (sandstone, limestone, brick),
    roof copper/lead/slate/tiles, the glass of each tower. Soften noisy ones (contrast, tile size 4–6 m).
@@ -62,6 +84,8 @@ the brief said "shingled glass", research found flush panels).
 ## Work split that worked (Dec 2026)
 
 - **Research:** all sights at once in background subagents.
-- **Building:** one builder per city file (two builders never edit the same `city.js`), each in its own browser tab.
-  Builders run in sequence through their sights and pick up research files as they arrive.
+- **Building (London/Dresden):** one builder per city file (two builders never edit the same `city.js`), each in its
+  own browser tab. Builders ran in sequence through their sights and picked up research files as they arrived.
+- **Building (from the next city on):** one builder agent per sight or group of sights, in parallel, each on its own
+  `sights/<id>.js` and its own browser tab with `?only=<id>` (see 0b).
 - **Image generation:** only one script at a time across all builders.

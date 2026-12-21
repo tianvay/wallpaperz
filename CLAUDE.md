@@ -25,6 +25,31 @@ for making new animated wallpapers.
 5. Check every mask in `tools\_out\dbg_<scene>.jpg` and look at the result up close in the browser
    (`#view=x,y,w,h` zooms into a region) before showing it to the user. Commit only after the user approved it.
 
+## Ideas, decisions and favourites (the user's, keep them)
+
+- **Variety across the collection** (`ideas.md`): an inside and an outside view of one place is fine, not a duplicate
+  (clock-tower interior + clock-tower square, Santa's hut + North Pole Workshop). Avoid piling up one kind of scene
+  (a 7th mountain landscape): check new ideas against the existing scene types, merge true lookalikes.
+- **Rejected: the futuristic rooftop garden in a megacity at night.** Tried as a 2D wallpaper and as the three.js scene
+  `3d/mocha-rooftops` (Lego-Space style, seven rounds), both deleted 2026-12-05 ("okay, wird nix"). Never propose or
+  rebuild it unasked; if the user brings it back, ask what should be different.
+- **Smartwatch dial drafts** (`wallpapers\_entwuerfe\zifferblaetter\index.html`, palettes from the PDF "A Dictionary of
+  Color Combinations" or Catppuccin; published as artifact slug 80ae20aa-9126-4cc3-83f0-deb3a2124c97, republish after
+  page changes). Round format, platform not decided. Favourites: N° 04, 21, 46, 53, 54, 55, 58, 62, 64, 67, 71, 73, 76,
+  80, 94, 97, 99, 100, 103, 104, 106, 107, 122, 123, 126, 127, 139, 145, 159, 161, 197. Dropped: 74, 75, 133, 150
+  (Advent, maybe later with seasonal skins), 153, 181 and the rest of rounds 5–6. Dial texts follow the OS language.
+  The page has four collapsible sections in this order: Favoriten, Ausgeblendet, Offen, Bearbeitet (no round headers).
+  Keep the favourites and their palettes when pruning; offer them first for real watch faces.
+- **Desktop clocks** (drafts in `_entwuerfe\desktop\keep.js`, built into `wallpapers\uhren` by `tools\desk\build.py`):
+  Abfahrt, Kreidetafel, Terminal, Zeithimmel, Diorama, Bücherregal are built. Never add a coffee mug (rejected twice)
+  and no cat or floor lamp in the Diorama. Dropped: Lunarium, Frappé entirely, and Liniennetz, Tageswanderung,
+  Kerzenuhr, Zugfahrt, Partitur, Tagesbeet, Leuchtturm, Der Tagesbote, Stickbild, Mobile, Seilbahn, Zen-Garten,
+  Setzkasten, Tageszeit, Bullet Journal, Aquarell, Neonschrift, Skelettuhr, Schneekugel, Skyline, Plakat, Scherenschnitt,
+  Lampions, Schlüsselbrett, Meridiana, Kassenbon, abstract rings/diagrams, plain "object with a list". The user wants
+  calm, informative, legible clocks with a fresh idea and physical detail (wood, perspective), not flat shapes.
+- **"N° xx"** always means the card number on the drafts page, which changes when its groups change: look at the page
+  before acting on a number.
+
 ## Live time and data
 
 Every wallpaper that shows the time, the date or anything derived from them (sun and moon positions, planets,
@@ -59,7 +84,9 @@ seasons, Advent candles...) must read it **from the system clock every time it d
 The three.js cities (London, Dresden) are built from OpenStreetMap by `tools\osm\<city>.py` and dressed in `city.js`.
 **A new city** (the user just names one, e.g. "Berlin"): follow `tools\osm\NEW_CITY.md` at once (sights, research
 briefs in parallel subagents, map, hand builds, `tools\osm\gentex.py` textures, checks). The first result must already
-be passable.
+be passable. **Every new city is laid out one file per sight from its first commit** (`kit.js`, `sights\<id>.js`, a
+registry, `?only=<id>`; section 0b of `NEW_CITY.md`), so builder agents can work on sights in parallel. London and
+Dresden stay single-file.
 
 The Dresden Kreuzkirche is the reference the user called "absolut wunderschön": every new city and every new sight
 starts at that level, never with generic map blocks.
