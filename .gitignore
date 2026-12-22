@@ -23,3 +23,6 @@ installer/staging/
 wallpapers/_todos/*
 !wallpapers/_todos/.gitkeep
 tools/osm/_research/
+
+# private wallpapers: never committed (LEGO Ninjago City and similar, see CLAUDE.md)
+wallpapers/privat/

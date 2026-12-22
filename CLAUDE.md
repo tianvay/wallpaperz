@@ -33,6 +33,15 @@ for making new animated wallpapers.
 - **Rejected: the futuristic rooftop garden in a megacity at night.** Tried as a 2D wallpaper and as the three.js scene
   `3d/mocha-rooftops` (Lego-Space style, seven rounds), both deleted 2026-12-05 ("okay, wird nix"). Never propose or
   rebuild it unasked; if the user brings it back, ask what should be different.
+- **Rejected: Mocha Tokyo (Ginza, 2.5 km around the Wako, 14 hand-built sights, Sumida with JMA tides).** Built in full
+  and deleted 2026-12-21 ("löschen. gefällt mir nicht"), research and converter included. Never propose or rebuild a
+  Tokyo city unasked; if the user brings it back, ask what should be different. (Untermeitingen was dropped before it
+  started.)
+- **Rejected: Ninjago City (LEGO sets 70620 + Docks 70657) as a private three.js model without studs.** Built from the
+  instruction PDFs, then reworked from set photos over many rounds; it never matched the photos (proportions and
+  layout off). Given up and deleted 2026-12-21 ("okay, wird nix"), PDFs and test pages included. Never propose or
+  rebuild it unasked; if the user brings it back, ask what should be different. Such a model would stay private
+  (LEGO's design: a git-ignored folder, never committed or published).
 - **Smartwatch dial drafts** (`wallpapers\_entwuerfe\zifferblaetter\index.html`, palettes from the PDF "A Dictionary of
   Color Combinations" or Catppuccin; published as artifact slug 80ae20aa-9126-4cc3-83f0-deb3a2124c97, republish after
   page changes). Round format, platform not decided. Favourites: N° 04, 21, 46, 53, 54, 55, 58, 62, 64, 67, 71, 73, 76,
