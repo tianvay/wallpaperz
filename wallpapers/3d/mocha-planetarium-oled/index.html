@@ -1,0 +1,359 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Mocha Planétarium 3D (OLED 4K)</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}</style>
+<script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
+</head><body>
+<script type="module">
+// Mocha Planétarium 3D: the solar system as a clock, for 4K OLED screens. The 3D sister of uhren/mocha-planetarium:
+// all eight planets where they really are today (J2000 mean elements), turning at their true rates, the earth with its
+// real day side; two comets leave the sun as clock hands, a spark runs round the bezel for the seconds.
+//
+// For OLED:
+// - The background is exactly #000000 (those pixels are off). There is no post-processing: every glow is its own small
+//   sprite that ends in true zero, so nothing lifts the black.
+// - Nothing rests: camera, picture and caption wander slowly (periods of 12 to 47 minutes), against burn-in.
+// - No large bright areas: about 94 % of the pixels are off.
+// For 4K: drawn at the screen's own pixels and never with fewer than 2160 lines.
+//
+// URL options: ?t=2026-12-31T23:59  ?speed=86400 (test clock)  ?lang=fr  ?fps=30  ?dim=1 (overall brightness, 0..1)
+//              ?res=native (no supersampling on screens below 4K)
+//              for checking: ?focus=0..8 (Mercury..Neptune, moon; 9 = sun)  ?az=deg (seen from)  ?grab (window.__frame(ms))
+import * as THREE from 'three';
+
+const qs = new URLSearchParams(location.search), TAU = Math.PI * 2, RAD = Math.PI / 180;
+const num = (k, d) => { const v = parseFloat(qs.get(k)); return Number.isFinite(v) ? v : d; };
+const SPEED = num('speed', 1), T0 = qs.get('t') ? new Date(qs.get('t')).getTime() : Date.now(), R0 = performance.now();
+// the system clock, so the time stays right after sleep; ?t / ?speed run a test clock from performance.now()
+const TEST = qs.has('t') || SPEED != 1, nowMs = () => TEST ? T0 + (performance.now() - R0) * SPEED : Date.now();
+const FPS = num('fps', 30), DIM = Math.min(1, Math.max(.1, num('dim', 1))), FOCUS = num('focus', -1), GRAB = qs.has('grab');
+
+const C = { rosewater: '#f5e0dc', flamingo: '#f2cdcd', mauve: '#cba6f7', red: '#f38ba8', maroon: '#eba0ac', peach: '#fab387', yellow: '#f9e2af',
+  green: '#a6e3a1', teal: '#94e2d5', sky: '#89dceb', sapphire: '#74c7ec', blue: '#89b4fa', lavender: '#b4befe', text: '#cdd6f4', sub1: '#bac2de',
+  sub0: '#a6adc8', ov2: '#9399b2', ov1: '#7f849c' };
+const v3 = h => new THREE.Vector3(...[1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255));   // display values, no colour management
+const mixc = (a, b, t) => v3(a).lerp(v3(b), t);
+const css = (v, a = 1) => `rgba(${[v.x, v.y, v.z].map(q => Math.round(q * 255)).join()},${a})`;
+let seed = 21; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+
+// ---------- language ----------
+const LOCALE = qs.get('lang') || navigator.language || 'en', lang = LOCALE.slice(0, 2).toLowerCase();
+const NAMES = { de: ['Merkur', 'Venus', 'Erde', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptun'], en: ['Mercury', 'Venus', 'Earth', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune'],
+  fr: ['Mercure', 'Vénus', 'Terre', 'Mars', 'Jupiter', 'Saturne', 'Uranus', 'Neptune'], es: ['Mercurio', 'Venus', 'Tierra', 'Marte', 'Júpiter', 'Saturno', 'Urano', 'Neptuno'],
+  it: ['Mercurio', 'Venere', 'Terra', 'Marte', 'Giove', 'Saturno', 'Urano', 'Nettuno'] };
+const NM = NAMES[lang] || NAMES.en, UP = s => s.toLocaleUpperCase(LOCALE);
+const fmtT = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const fmtD = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
+const fmtWD = new Intl.DateTimeFormat(LOCALE, { weekday: 'long' });
+const FS = '"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif', FG = 'Georgia,serif';
+
+// ---------- astronomy ----------
+// Scene frame: the ecliptic is the xz plane, north is up; longitude l lies at (cos l, 0, -sin l), 90 degrees = far side.
+const jd = ms => (ms - Date.UTC(2000, 0, 1, 12)) / 864e5;
+// [L0, deg/day, e, longitude of perihelion] (J2000 mean elements)
+const EL = [[252.2503, 4.0923344, .2056, 77.4577], [181.9791, 1.6021302, .0068, 131.6025], [100.4645, .9856091, .0167, 102.9377], [355.4466, .5240329, .0934, 336.0564],
+  [34.3964, .0830853, .0484, 14.7285], [49.9542, .0334442, .0539, 92.5989], [313.2381, .0117309, .0473, 170.9543], [304.8797, .0059810, .0086, 44.9648]];
+const mod = (a, n) => ((a % n) + n) % n;
+function helioLon(i, d) { const [L0, n, e, w] = EL[i], M = mod(L0 + n * d - w, 360) * RAD;
+  return mod((M + (2 * e - e ** 3 / 4) * Math.sin(M) + 1.25 * e * e * Math.sin(2 * M) + 13 / 12 * e ** 3 * Math.sin(3 * M)) / RAD + w, 360); }
+function moonLon(d) { const L = 218.316 + 13.176396 * d, M = (134.963 + 13.064993 * d) * RAD, D = (297.85 + 12.190749 * d) * RAD;
+  return mod(L + 6.289 * Math.sin(M) + 1.274 * Math.sin(2 * D - M) + .658 * Math.sin(2 * D), 360); }
+const clockLon = f => 90 - f * 360;                                   // 12 o'clock on the far side, clockwise from above
+const at = (r, lon, y = 0) => [Math.cos(lon * RAD) * r, y, -Math.sin(lon * RAD) * r];
+
+// orbits are spaced for the eye; radius, axial tilt (deg), true rotation period in days (negative: retrograde)
+const RX = [165, 238, 322, 412, 600, 768, 930, 1080], RING = 1150, SUNR = 60;
+const PL = [
+  { r: 14, tilt: 0, day: 58.646, c: mixc(C.ov2, C.rosewater, .35) }, { r: 21, tilt: 2.6, day: -243.02, c: mixc(C.yellow, C.peach, .3) },
+  { r: 23, tilt: 23.44, day: .99727, c: v3(C.blue) }, { r: 17, tilt: 25.2, day: 1.02596, c: mixc(C.red, C.peach, .55) },
+  { r: 50, tilt: 3.1, day: .41354, c: mixc(C.peach, C.rosewater, .45) }, { r: 38, tilt: 26.7, day: .44401, c: mixc(C.yellow, C.rosewater, .4) },
+  { r: 28, tilt: 97.8, day: .71833, c: mixc(C.teal, C.sky, .5) }, { r: 27, tilt: 28.3, day: .67125, c: mixc(C.sapphire, C.blue, .4) }];
+
+// ---------- renderer ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: GRAB });
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;               // the shaders write display values themselves
+renderer.setClearColor(0x000000, 1); renderer.autoClear = false;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 16 / 9, 5, 20000);
+const hud = new THREE.Scene(), hudCam = new THREE.OrthographicCamera(0, 1, 1, 0, -1, 1);
+const U = { uT: { value: 0 }, uTw: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uPx: { value: 1 }, uDim: { value: DIM } };
+
+// ---------- shared GLSL ----------
+const NOISE = `
+float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+vec3 h33(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yxx)*p.zyx);}
+float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);
+ return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),
+            mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z);}
+float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*vn(p);p=p.yzx*2.03+17.1;a*=.5;}return s/.97;}
+`;
+// Glows fade in 8 bits: a dither hides the steps, but only where there is light, and the last trace is cut to true zero.
+const OUT = `
+uniform float uDim;
+float ign(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
+vec3 glowOut(vec3 c){c*=uDim;float m=max(c.r,max(c.g,c.b));c*=smoothstep(.004,.02,m);return m<.004?vec3(0.):max(c+(ign(gl_FragCoord.xy)-.5)/255.,0.);}
+`;
+const ADD = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor };
+
+// ---------- lines: quads widened in screen pixels, so they stay fine and smooth at any resolution ----------
+// seg: { a, b, ca, cb (colours incl. strength), w (px at 1440 lines), u0, u1 (place on the ring, 0..1) }
+function lines(segs, { lead = null, base = 1, trail = 0, fall = 1 } = {}) {
+  const n = segs.length, A = new Float32Array(n * 12), B = new Float32Array(n * 12), K = new Float32Array(n * 12), S = new Float32Array(n * 16), ix = [];
+  segs.forEach((s, i) => { for (let k = 0; k < 4; k++) { const o = i * 4 + k, e = k >> 1;
+    A.set(e ? s.b : s.a, o * 3); B.set(e ? s.a : s.b, o * 3); K.set(e ? s.cb : s.ca, o * 3); S.set([(k & 1 ? 1 : -1) * (e ? -1 : 1), s.w, e ? s.u1 ?? 0 : s.u0 ?? 0, k & 1 ? 1 : -1], o * 4); }
+    const o = i * 4; ix.push(o, o + 1, o + 2, o + 2, o + 1, o + 3); });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(A, 3)); g.setAttribute('aB', new THREE.BufferAttribute(B, 3));
+  g.setAttribute('aC', new THREE.BufferAttribute(K, 3)); g.setAttribute('aS', new THREE.BufferAttribute(S, 4)); g.setIndex(ix);
+  const m = new THREE.ShaderMaterial({ ...ADD, side: THREE.DoubleSide, defines: lead !== null ? { LEAD: 1 } : {},
+    uniforms: { ...U, uLead: { value: 0 }, uGap: { value: 0 }, uDir: { value: lead ?? 1 }, uK: { value: new THREE.Vector3(base, trail, fall) } },
+    vertexShader: `attribute vec3 aB,aC;attribute vec4 aS;uniform vec2 uRes;uniform float uPx;varying vec3 vC;varying float vD,vW,vU;
+void main(){vec4 a=projectionMatrix*modelViewMatrix*vec4(position,1.),b=projectionMatrix*modelViewMatrix*vec4(aB,1.);
+ vec2 d=(b.xy/b.w-a.xy/a.w)*uRes;d=length(d)>1e-5?normalize(d):vec2(1,0);vW=aS.y*uPx*.5;float h=vW+1.;vD=aS.w*h;
+ a.xy+=vec2(-d.y,d.x)*aS.x*h*2./uRes*a.w;vC=aC;vU=aS.z;gl_Position=a;}`,
+    fragmentShader: OUT + `uniform float uLead,uDir,uGap;uniform vec3 uK;varying vec3 vC;varying float vD,vW,vU;
+void main(){float k=clamp(vW+.5-abs(vD),0.,1.)*min(1.,vW*2.);
+#ifdef LEAD
+ float f=fract((uLead-vU)*uDir);k*=uK.x+uK.y*exp(-f*uK.z);
+ if(uGap>0.)k*=smoothstep(1.,1.5,min(f,1.-f)/uGap);                                     // the line ends at the planet, not in it
+#endif
+ gl_FragColor=vec4(glowOut(vC*k),1.);}` });
+  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; return mesh;
+}
+const col = (c, k) => { const v = typeof c == 'string' ? v3(c) : c; return [v.x * k, v.y * k, v.z * k]; };
+function ring(r, c, w, opt, n = 720) { const s = [];
+  for (let i = 0; i < n; i++) { const z = f => .72 - .28 * Math.sin(f * TAU), u0 = i / n, u1 = (i + 1) / n;   // the near side is a little brighter
+    s.push({ a: at(r, u0 * 360), b: at(r, u1 * 360), ca: col(c, z(u0)), cb: col(c, z(u1)), w, u0, u1 }); }
+  return lines(s, opt); }
+
+// each orbit glows behind its planet and fades almost to nothing ahead of it
+const orbits = RX.map((r, i) => { const m = ring(r, i < 4 ? mixc(C.lavender, C.text, .2).lerp(PL[i].c, .5) : PL[i].c, i > 3 ? 1.7 : 1.4, { lead: 1, base: .13, trail: .55, fall: 5 });
+  m.material.uniforms.uGap.value = PL[i].r * (i == 5 ? 2.7 : 1.9) / r / TAU; scene.add(m); return m; });
+const bezel = ring(RING, C.lavender, 1.5, { lead: -1, base: .16, trail: 0, fall: 1 }); scene.add(bezel);
+const spark = ring(RING, C.yellow, 3, { lead: -1, base: 0, trail: 1, fall: 26 }); scene.add(spark);
+{ const s = []; for (let m = 0; m < 60; m++) { const l = clockLon(m / 60), c = col(m % 5 ? C.ov1 : C.sub1, m % 5 ? .38 : .75);
+  s.push({ a: at(RING + 6, l), b: at(RING + (m % 5 ? 18 : 34), l), ca: c, cb: c, w: m % 5 ? 1.6 : 3 }); } scene.add(lines(s)); }
+
+// ---------- stars: single pixels on pure black, a denser band for the milky way ----------
+{ const P = [], S = [], K = [], tint = [C.text, C.lavender, C.rosewater, C.peach, C.sky].map(v3);
+  const add = (lon, lat, b, s) => { const a = lon * RAD, e = lat * RAD; P.push(9000 * Math.sin(a) * Math.cos(e), 9000 * Math.sin(e), -9000 * Math.cos(a) * Math.cos(e));
+    S.push(s, rnd() * TAU, Math.ceil(rnd() * 160), rnd() < .3 ? .7 : .15); const c = tint[Math.floor(rnd() ** 2 * 5)]; K.push(c.x * b, c.y * b, c.z * b); };
+  for (let i = 0; i < 5200; i++) { const q = rnd() ** 7; add((rnd() - .5) * 130, -52 + rnd() * 66, .16 + .74 * q, 1 + 1.5 * q); }
+  for (let i = 0; i < 9000; i++) { const x = (rnd() - .5) * 130, y = (rnd() + rnd() + rnd() + rnd() - 2) * 9; add(x, -20 + x * .42 + y, .07 + .2 * rnd() ** 2, .85); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aS', new THREE.Float32BufferAttribute(S, 4)); g.setAttribute('aC', new THREE.Float32BufferAttribute(K, 3));
+  const m = new THREE.Points(g, new THREE.ShaderMaterial({ ...ADD, uniforms: U,
+    vertexShader: `attribute vec4 aS;attribute vec3 aC;uniform float uTw,uPx;varying vec3 vC;varying float vR;
+void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);vR=aS.x*uPx;gl_PointSize=vR*2.+1.;vC=aC*(1.-aS.w*(.5+.5*sin(uTw*aS.z+aS.y)));}`,
+    fragmentShader: OUT + `varying vec3 vC;varying float vR;void main(){float d=length(gl_PointCoord-.5)*(vR*2.+1.);float k=clamp(vR+.5-d,0.,1.);gl_FragColor=vec4(vC*k*uDim,1.);}` }));
+  m.frustumCulled = false; m.renderOrder = -5; scene.add(m); }
+
+// ---------- glow sprites ----------
+function glow(size, frag, uni = {}) { const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...ADD, uniforms: { ...U, uS: { value: size }, ...uni },
+    vertexShader: `uniform float uS;varying vec2 q;void main(){q=position.xy;vec4 p=modelViewMatrix*vec4(0,0,0,1);p.xy+=q*uS;gl_Position=projectionMatrix*p;}`,
+    fragmentShader: NOISE + OUT + `uniform float uT;varying vec2 q;` + frag })); m.frustumCulled = false; return m; }
+
+// ---------- sun ----------
+const sun = new THREE.Mesh(new THREE.SphereGeometry(SUNR, 96, 64), new THREE.ShaderMaterial({ uniforms: U,
+  vertexShader: `varying vec3 p,n,v;void main(){p=normalize(position);vec4 w=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;v=-w.xyz;gl_Position=projectionMatrix*w;}`,
+  fragmentShader: NOISE + `uniform float uT,uDim;varying vec3 p,n,v;void main(){float mu=max(dot(normalize(n),normalize(v)),0.);
+ vec3 w=vec3(vn(p*3.+uT*.02),vn(p*3.+7.-uT*.017),vn(p*3.+13.))-.5;
+ float big=fbm(p*3.2+w*1.6+uT*.012),fine=fbm(p*15.+w*3.+uT*.05),fil=1.-abs(2.*fbm(p*6.+w*2.-uT*.02)-1.);
+ float k=.30+.42*big+.34*(fine-.5)+.30*pow(fil,7.);k-=.55*smoothstep(.335,.245,fbm(p*2.3+41.+uT*.004));
+ k=clamp(k*(.55+.62*mu),0.,1.);
+ vec3 c=mix(vec3(.36,.12,.10),vec3(.93,.50,.32),smoothstep(.05,.42,k));c=mix(c,vec3(.98,.74,.48),smoothstep(.36,.60,k));c=mix(c,vec3(.98,.91,.74),smoothstep(.58,.88,k));
+ c+=vec3(.42,.17,.09)*pow(1.-mu,3.);gl_FragColor=vec4(min(c,.96)*.86*uDim,1.);}` })); scene.add(sun);
+scene.add(glow(330, `void main(){float d=length(q)*330./60.;if(d<.9||d>5.5)discard;float a=atan(q.y,q.x);vec2 u=normalize(q);
+ float ray=fbm(vec3(u*2.6,uT*.03+d*.12))*.75+.5*fbm(vec3(u*8.,uT*.05-d*.1));ray=smoothstep(.35,1.05,ray);
+ float h=max(d-1.,0.),edge=smoothstep(5.5,2.2,d);
+ vec3 c=vec3(.98,.80,.52)*exp(-h*7.)*.62+vec3(.96,.58,.36)*exp(-h*1.9)*(.10+.62*ray)+vec3(.70,.34,.28)*exp(-h*.75)*.16*ray;
+ gl_FragColor=vec4(glowOut(c*edge),1.);}`));
+
+// ---------- planets ----------
+const land = new THREE.TextureLoader().load('land.png'); land.wrapS = THREE.RepeatWrapping; land.generateMipmaps = false; land.minFilter = THREE.LinearFilter;
+const CRATER = `float crater(vec3 p){vec3 i=floor(p),f=fract(p);float s=0.;for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){vec3 g=vec3(x,y,z),h=h33(i+g);
+ float r=.18+.30*h.x*h.y,d=length(g+h-f)/r;s+=-.55*smoothstep(1.,.55,d)+.8*exp(-pow((d-1.05)*5.,2.));}return s;}`;
+// each returns the surface colour for the unit position p; `e` may add light of its own
+const SURF = [
+  `float n=fbm(p*3.),k=crater(p*4.)*.5+crater(p*9.+3.)*.35+crater(p*19.)*.2;a=mix(vec3(.42,.39,.42),vec3(.74,.68,.66),n)*(1.+.42*k);`,
+  `vec3 q=p*vec3(1.6,4.2,1.6);vec3 w=vec3(fbm(q+uT*.004),fbm(q+5.2),fbm(q+9.1-uT*.003));float n=fbm(q*1.3+w*2.4);a=mix(vec3(.70,.46,.32),vec3(.98,.88,.69),smoothstep(.25,.72,n));`,
+  `vec3 w=(vec3(fbm(p*9.),fbm(p*9.+4.),fbm(p*9.+8.))-.5)*.035;vec3 g=normalize(p+w);float la=asin(clamp(g.y,-1.,1.));
+ vec2 uv=vec2(atan(-g.z,g.x)/6.2831853+.5,la/3.14159265+.5);float L=smoothstep(.42,.58,texture2D(land,uv).r),al=abs(la);
+ float dry=smoothstep(.16,.32,al)*smoothstep(.72,.42,al)*smoothstep(.40,.60,fbm(p*3.6+2.));
+ vec3 lc=mix(vec3(.30,.52,.32),vec3(.80,.66,.45),dry);lc=mix(lc,vec3(.50,.55,.46),smoothstep(.8,1.05,al));lc*=.72+.56*fbm(p*16.);
+ vec3 oc=mix(vec3(.10,.22,.50),vec3(.17,.38,.66),fbm(p*4.));a=mix(oc,lc,L);
+ float ice=smoothstep(1.13,1.20,al+.12*(fbm(p*8.)-.5))+L*smoothstep(-1.05,-1.12,la);a=mix(a,vec3(.88,.91,.96),clamp(ice,0.,1.));
+ vec3 cw=vec3(fbm(p*3.+uT*.002),fbm(p*3.+3.),fbm(p*3.+6.));float cl=smoothstep(.50,.74,fbm(p*vec3(4.,6.5,4.)+cw*2.2+uT*.003));
+ gl=(1.-L)*(1.-cl);a=mix(a,vec3(.90,.92,.97),cl*.88);
+ e=vec3(1.,.74,.42)*L*(1.-cl*.8)*(1.-clamp(ice,0.,1.))*smoothstep(.60,.86,vn(p*46.))*smoothstep(.42,.62,fbm(p*6.+20.))*1.1;`,
+  `float n=fbm(p*2.4+3.),m=fbm(p*7.);a=mix(vec3(.88,.50,.36),vec3(.52,.26,.25),smoothstep(.44,.66,n));a=mix(a,vec3(.97,.70,.50),smoothstep(.5,.8,m)*.6);a*=.82+.36*fbm(p*18.)+.06*crater(p*8.);
+ float la=abs(p.y)+.05*(m-.5);a=mix(a,vec3(.95,.92,.92),smoothstep(.925,.95,la));`,
+  `float la=p.y;vec3 q=p*vec3(3.,14.,3.);float w=fbm(q+vec3(uT*.006,0.,0.))-.5,w2=fbm(p*vec3(9.,34.,9.)+w*3.)-.5;float y=la+w*.075+w2*.028;
+ vec2 s=vec2((atan(-p.z,p.x)+1.1)/.30,(asin(la)+.38)/.135);float rs=length(s);y+=.05*exp(-rs*rs*.6)*sign(s.y);
+ float b=.5+.28*sin(y*19.+.6)+.22*sin(y*41.+1.3)+.12*sin(y*83.);
+ a=mix(vec3(.63,.38,.31),vec3(.97,.87,.77),smoothstep(.18,.82,b));a=mix(a,vec3(.88,.60,.43),smoothstep(.55,.9,.5+.5*sin(y*11.+2.))*.55);a*=.90+.40*w2+.1;
+ a=mix(a,vec3(.62,.56,.58),smoothstep(.78,.98,abs(la))*.6);
+ float sw=.5+.5*sin(rs*9.-atan(s.y,s.x)*2.+uT*.05);a=mix(a,vec3(.97,.88,.80),smoothstep(1.5,1.1,rs)*.55);a=mix(a,mix(vec3(.80,.36,.30),vec3(.92,.54,.42),sw),smoothstep(1.08,.86,rs));`,
+  `float w=fbm(p*vec3(2.,9.,2.)+vec3(uT*.004,0.,0.))-.5,y=p.y+w*.03;float b=.5+.3*sin(y*15.)+.2*sin(y*37.+1.);a=mix(vec3(.80,.64,.46),vec3(.98,.90,.75),b);a*=.94+.22*w;a=mix(a,vec3(.66,.66,.62),smoothstep(.86,.99,abs(p.y))*.6);`,
+  `float b=.5+.5*sin(p.y*7.);a=mix(vec3(.50,.80,.82),vec3(.70,.92,.92),b*.6+.3*fbm(p*3.));a=mix(a,vec3(.86,.96,.95),smoothstep(.55,.95,p.y)*.5);`,
+  `float w=fbm(p*vec3(2.5,8.,2.5)+uT*.004);float b=.5+.5*sin(p.y*12.+w*3.);a=mix(vec3(.22,.42,.80),vec3(.45,.68,.96),b*.7+.3*w);a=mix(a,vec3(.88,.94,1.),smoothstep(.66,.80,fbm(p*vec3(3.,17.,3.)+w))*.75);
+ vec2 s=vec2((atan(-p.z,p.x)-.4)/.26,(asin(p.y)+.33)/.12);a*=1.-.45*smoothstep(1.2,.5,length(s));`,
+  `float n=fbm(p*2.2+8.),k=crater(p*5.)*.5+crater(p*12.)*.35;a=mix(vec3(.80,.77,.77),vec3(.46,.44,.49),smoothstep(.45,.62,n))*(1.+.35*k);`,
+];
+const ATM = [[0, 0, 0], [.9, .72, .45], [.35, .62, 1], [.55, .28, .18], [.35, .24, .18], [.36, .29, .18], [.35, .62, .62], [.25, .45, .85], [0, 0, 0]].map(a => new THREE.Vector3(...a));
+const RINGF = `float ringA(float r){if(r<1.24||r>2.27)return 0.;float n=vn(vec3(r*38.,0.,0.))*.5+vn(vec3(r*95.,3.,0.))*.35+vn(vec3(r*210.,7.,0.))*.15;
+ float c=smoothstep(1.24,1.30,r)*.16;c=mix(c,.88,smoothstep(1.51,1.56,r));c*=1.-.93*smoothstep(1.945,1.955,r)*(1.-smoothstep(2.02,2.03,r));c=mix(c,c*.72,smoothstep(2.02,2.03,r));
+ c*=1.-.8*smoothstep(2.205,2.21,r)*(1.-smoothstep(2.222,2.227,r));c*=1.-smoothstep(2.255,2.27,r);return c*(.55+.75*n);}`;
+function planetMat(i, r) { return new THREE.ShaderMaterial({ defines: i == 5 ? { SATURN: 1 } : {}, uniforms: { ...U, land: { value: land }, uAtm: { value: ATM[i] }, uPole: { value: new THREE.Vector3(0, 1, 0) }, uC: { value: new THREE.Vector3() }, uR: { value: r } },
+  vertexShader: `varying vec3 vp,wn,wp;void main(){vp=position;wn=mat3(modelMatrix)*normal;vec4 w=modelMatrix*vec4(position,1.);wp=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
+  fragmentShader: NOISE + CRATER + RINGF + `uniform sampler2D land;uniform float uT,uDim,uR;uniform vec3 uAtm,uPole,uC;varying vec3 vp,wn,wp;
+void main(){vec3 p=normalize(vp),N=normalize(wn),V=normalize(cameraPosition-wp),S=normalize(-wp),a=vec3(.5),e=vec3(0.);float gl=0.;
+${SURF[i]}
+ float l=dot(N,S),nv=max(dot(N,V),0.),day=pow(smoothstep(-.06,1.,l),.62);
+#ifdef SATURN
+ float den=dot(S,uPole),t=-dot(wp-uC,uPole)/den;if(t>0.)day*=1.-.75*ringA(length(wp-uC+S*t)/uR);
+#endif
+ vec3 c=a*day*1.02;
+ c+=a*(.035+.10*nv)*vec3(.80,.86,1.);                                                   // a little starlight, so the near planets keep their shape
+ c+=e*smoothstep(.10,-.12,l);
+ c+=vec3(1.,.90,.72)*gl*pow(max(dot(reflect(-S,N),V),0.),38.)*.65*step(0.,l);
+ c+=uAtm*pow(1.-nv,2.6)*smoothstep(-.35,.55,l)*.75;
+ gl_FragColor=vec4(min(c,.95)*uDim,1.);}` }); }
+const planets = PL.map((p, i) => { const g = new THREE.Group(), tilt = new THREE.Group(), body = new THREE.Mesh(new THREE.SphereGeometry(p.r, 96, 64), planetMat(i, p.r));
+  // the earth's pole leans towards ecliptic longitude 90 degrees; the others lean so that the tilt shows
+  if (i == 2) tilt.rotation.x = -p.tilt * RAD; else if (i == 5) tilt.rotation.set(-.12, 0, -p.tilt * RAD); else tilt.rotation.z = -p.tilt * RAD;
+  if (i == 5) tilt.rotation.x = .30;
+  tilt.add(body); g.add(tilt); scene.add(g);
+  const a = ATM[i]; if (a.x + a.y + a.z > .9) { const k = 1.5;                         // thin air, bright only towards the sun
+    const h = glow(p.r * k, `uniform vec3 uAtm;uniform vec2 uSun;void main(){float d=length(q)*${k.toFixed(2)};if(d<.97)discard;float s=.5+.5*dot(normalize(q),uSun);
+ gl_FragColor=vec4(glowOut(uAtm*exp(-max(d-1.,0.)*13.)*.62*(.12+.88*s*s)*smoothstep(${k.toFixed(2)},1.1,d)),1.);}`, { uAtm: { value: a }, uSun: { value: new THREE.Vector2() } }); g.add(h); p.halo = h; }
+  return { g, tilt, body }; });
+function rings(i, inner, outer, frag) { const r = PL[i].r, m = new THREE.Mesh(new THREE.RingGeometry(r * inner, r * outer, 256, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false,
+    uniforms: { ...U, uC: { value: new THREE.Vector3() }, uR: { value: r }, uPole: { value: new THREE.Vector3() } },
+    vertexShader: `varying vec3 lp,wp;void main(){lp=position;vec4 w=modelMatrix*vec4(position,1.);wp=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
+    fragmentShader: NOISE + RINGF + `uniform float uR,uDim;uniform vec3 uC,uPole;varying vec3 lp,wp;void main(){float r=length(lp)/uR;vec3 S=normalize(-wp),o=wp-uC;
+ float b=dot(o,S),d=sqrt(max(dot(o,o)-b*b,0.))/uR,sh=b<0.?smoothstep(.97,1.03,d):1.;
+ float same=dot(S,uPole)*dot(cameraPosition-wp,uPole)>0.?1.:.55;                         // lit side or shine-through
+ ${frag}}` })); m.renderOrder = 2; planets[i].tilt.add(m); return m; }
+const satRing = rings(5, 1.24, 2.27, `float a=ringA(r);vec3 c=mix(vec3(.74,.60,.47),vec3(.98,.90,.78),smoothstep(1.4,2.1,r)*.6+.4*vn(vec3(r*60.,1.,1.)));gl_FragColor=vec4(c*(.05+.95*sh*same)*uDim,min(a,1.));`);
+const uraRing = rings(6, 1.62, 2.02, `float a=.30*smoothstep(.012,.0,abs(r-1.70))+.22*smoothstep(.010,.0,abs(r-1.80))+.65*smoothstep(.016,.004,abs(r-1.98));gl_FragColor=vec4(vec3(.62,.82,.85)*(.08+.92*sh)*uDim,a);`);
+const MOONR = 6.4, MOOND = 42, moon = new THREE.Mesh(new THREE.SphereGeometry(MOONR, 48, 32), planetMat(8, MOONR)); scene.add(moon);
+const moonPath = ring(MOOND, C.text, 1, { lead: 1, base: .12, trail: .4, fall: 5 }, 160); scene.add(moonPath);
+
+// ---------- asteroid belt: real rocks, lit by the sun ----------
+const beltU = { uRot: { value: 0 } };
+{ const n = 2200, geo = new THREE.IcosahedronGeometry(1, 1), g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', geo.getAttribute('position')); g.instanceCount = n;
+  const A = [], B = []; seed = 77;
+  for (let i = 0; i < n; i++) { const r = 506 + (rnd() + rnd() + rnd() - 1.5) * 52; A.push(r, rnd() * TAU, (rnd() + rnd() - 1) * 13, .55 + 2.5 * rnd() ** 6); B.push(rnd() * 40, rnd() * TAU, (rnd() - .5) * .5, .55 + rnd() * .45); }
+  g.setAttribute('iA', new THREE.InstancedBufferAttribute(new Float32Array(A), 4)); g.setAttribute('iB', new THREE.InstancedBufferAttribute(new Float32Array(B), 4));
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { ...U, ...beltU },
+    vertexShader: NOISE + `attribute vec4 iA,iB;uniform float uRot,uTw;varying vec3 wp;varying float vb;
+void main(){vec3 p=position*(.62+.7*vn(position*1.7+iB.x));float a=iB.y+uTw*ceil(iB.z*40.),c=cos(a),s=sin(a);p.xy=mat2(c,s,-s,c)*p.xy;p.yz=mat2(.8,.6,-.6,.8)*p.yz;
+ float l=iA.y+uRot;vec4 w=modelMatrix*vec4(p*iA.w+vec3(cos(l)*iA.x,iA.z,-sin(l)*iA.x),1.);wp=w.xyz;vb=iB.w;gl_Position=projectionMatrix*viewMatrix*w;}`,
+    fragmentShader: `uniform float uDim;varying vec3 wp;varying float vb;void main(){vec3 N=normalize(cross(dFdx(wp),dFdy(wp)));if(dot(N,cameraPosition-wp)<0.)N=-N;float l=max(dot(N,normalize(-wp)),0.);gl_FragColor=vec4(vec3(.80,.70,.68)*vb*(.10+.85*l)*uDim,1.);}` }));
+  m.frustumCulled = false; scene.add(m); }
+
+// ---------- the comets: clock hands ----------
+function comet(len, w, c, headR) { const g = new THREE.Group(), s = [], k0 = SUNR + 14;
+  for (let k = -3; k <= 3; k++) { const a = at(k0, k * 3.1), n = 24, e = [len, 0, 0], q = Math.abs(k);
+    for (let i = 0; i < n; i++) { const f = u => (q ? .22 - .045 * q : .72) * u ** (q ? 1.6 : 1.25), p = u => a.map((v, j) => v + (e[j] - v) * u);
+      s.push({ a: p(i / n), b: p((i + 1) / n), ca: col(c, f(i / n)), cb: col(c, f((i + 1) / n)), w: q ? w * .55 : w }); } }
+  g.add(lines(s));
+  // dust that the sun blows out along the tail
+  const N = 420, P = new Float32Array(N * 3), A = []; for (let i = 0; i < N; i++) A.push(rnd(), (rnd() + rnd() + rnd() - 1.5) / 1.5, (rnd() + rnd() + rnd() - 1.5) / 1.5, 3 + Math.floor(rnd() * 9));
+  const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(P, 3)); pg.setAttribute('aA', new THREE.Float32BufferAttribute(A, 4));
+  const pts = new THREE.Points(pg, new THREE.ShaderMaterial({ ...ADD, uniforms: { ...U, uLen: { value: len }, uCol: { value: v3(C.rosewater).lerp(typeof c == 'string' ? v3(c) : c, .6) } },
+    vertexShader: `attribute vec4 aA;uniform float uTw,uLen,uPx;varying float k;void main(){float u=fract(aA.x+uTw/6.2831853*aA.w);float sp=mix(15.,2.5,u);
+ gl_Position=projectionMatrix*modelViewMatrix*vec4(mix(${k0.toFixed(1)},uLen,u),aA.y*sp*.7,aA.z*sp,1.);gl_PointSize=(1.+1.4*fract(aA.x*7.))*uPx+1.;k=.55*u*u*smoothstep(1.,.97,u)*(.35+.65*fract(aA.x*13.));}`,
+    fragmentShader: OUT + `uniform vec3 uCol;varying float k;void main(){gl_FragColor=vec4(glowOut(uCol*k*smoothstep(.5,.25,length(gl_PointCoord-.5))),1.);}` }));
+  pts.frustumCulled = false; g.add(pts);
+  const cc = typeof c == 'string' ? v3(c) : c, h = glow(headR * 7, `uniform vec3 uCol;void main(){float d=length(q)*7.;if(d>7.)discard;float f=.92+.08*sin(uT*2.3);
+ vec3 c=mix(vec3(.97,.93,.88),uCol,smoothstep(.4,1.5,d))*smoothstep(1.25,.75,d)*.95+uCol*(exp(-d*1.15)*.75+exp(-d*.5)*.20)*f*smoothstep(7.,3.,d)*smoothstep(.6,1.2,d);gl_FragColor=vec4(glowOut(c),1.);}`, { uCol: { value: cc } });
+  h.position.set(len, 0, 0); h.renderOrder = 3; g.add(h); scene.add(g); return g; }
+const hourHand = comet(545, 6.5, C.peach, 8.5), minHand = comet(1020, 4.2, C.lavender, 6.5);
+const secHead = glow(26, `void main(){float d=length(q)*6.;if(d>6.)discard;gl_FragColor=vec4(glowOut(vec3(.97,.92,.82)*smoothstep(1.1,.6,d)*.95+vec3(.98,.80,.55)*exp(-d*1.1)*.6*smoothstep(6.,3.,d)),1.);}`); scene.add(secHead);
+
+// ---------- text: drawn at the exact pixel size and placed on whole pixels, so it is as sharp as 4K allows ----------
+let W = 1, H = 1, PX = 1;
+function label(paint) { const cv = document.createElement('canvas'), g = cv.getContext('2d'), tex = new THREE.CanvasTexture(cv); tex.generateMipmaps = false; tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.premultiplyAlpha = true;
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    uniforms: { map: { value: tex }, k: { value: 1 } }, vertexShader: `varying vec2 q;void main(){q=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `uniform sampler2D map;uniform float k;varying vec2 q;void main(){gl_FragColor=texture2D(map,q)*k;}` });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat); m.frustumCulled = false; hud.add(m);
+  const L = { m, w: 1, h: 1, paint() { const [w, h, fn] = paint(g); L.w = cv.width = Math.ceil(w / 2) * 2 + 4; L.h = cv.height = Math.ceil(h / 2) * 2 + 4; g.textAlign = 'center'; g.textBaseline = 'middle'; fn(L.w / 2, L.h / 2); tex.dispose(); tex.needsUpdate = true; m.scale.set(L.w, L.h, 1); },
+    put(x, y, k = 1) { m.position.set(Math.round(x), H - Math.round(y), 0); mat.uniforms.k.value = k * DIM; m.visible = k > .01; } }; return L; }
+const simple = (s, font, c) => g => { g.font = font(); return [g.measureText(s()).width, parseFloat(font().match(/([\d.]+)px/)[1]) * 1.5, (x, y) => { g.font = font(); g.fillStyle = c; g.fillText(s(), x, y); }]; };
+const nums = Array.from({ length: 12 }, (_, i) => label(simple(() => String(i + 1), () => `400 ${(38 * PX).toFixed(1)}px ${FG}`, C.lavender)));
+const names = PL.map((p, i) => label(simple(() => UP(NM[i]), () => `600 ${(18.5 * PX).toFixed(1)}px ${FS}`, css(p.c.clone().lerp(v3(C.text), .35)))));
+let capMs = 0;
+const cap = label(g => { const d = new Date(capMs), t = fmtT.format(d), s = UP(fmtWD.format(d)) + '  ·  ' + UP(fmtD.format(d)), f1 = `400 ${(108 * PX).toFixed(1)}px ${FG}`, f2 = `600 ${(22 * PX).toFixed(1)}px ${FS}`;
+  g.font = f1; const w1 = g.measureText(t).width; g.font = f2; const w2 = g.measureText(s).width;
+  return [Math.max(w1, w2), 196 * PX, (x, y) => { g.font = f1; g.fillStyle = css(v3(C.text), .86); g.fillText(t, x, y - 34 * PX); g.font = f2; g.fillStyle = css(v3(C.sub0), .66); g.fillText(s, x, y + 62 * PX); }]; });
+
+// ---------- layout ----------
+const EL0 = 21, ELA = 3, TANF = Math.tan(13 * RAD); let dist = 5000, midY = 0;
+function extents(D, el) { const s = Math.sin(el * RAD), c = Math.cos(el * RAD), f = H / 2 / TANF; let x = 0, t = 0, b = 0;
+  for (let a = 0; a < 360; a += 5) { const X = Math.cos(a * RAD) * 1215, Z = Math.sin(a * RAD) * 1215, d = D - Z * c; if (d < 50) return [1e9, 1e9, 1e9]; x = Math.max(x, X / d * f); const y = Z * s / d * f; t = Math.max(t, -y); b = Math.max(b, y); } return [x, t, b]; }
+function layout() {
+  const dpr = devicePixelRatio || 1, pr = qs.get('res') == 'native' ? dpr : Math.max(dpr, Math.min(3, 2160 / innerHeight));
+  renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); W = renderer.domElement.width; H = renderer.domElement.height; PX = Math.min(H / 1440, W / 1700);
+  U.uRes.value.set(W, H); U.uPx.value = PX;
+  let lo = 1300, hi = 40000; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2, [x, t, b] = extents(m, EL0 + ELA); if (x > .45 * W || t + b > .655 * H) lo = m; else hi = m; } dist = hi;
+  const [, t, b] = extents(dist, EL0 + ELA); midY = Math.max(.05 * H + t, .40 * H + (t - b) / 2);
+  hudCam.right = W; hudCam.top = H; hudCam.updateProjectionMatrix(); for (const l of [...nums, ...names]) l.paint(); capKey = null;
+}
+let capKey = null;
+
+// ---------- frame ----------
+const tmp = new THREE.Vector3(), pole = new THREE.Vector3(), q = new THREE.Quaternion();
+const wave = (ms, minutes, ph = 0) => Math.sin(mod(ms / 6e4 / minutes, 1) * TAU + ph);
+const screen = v => { tmp.copy(v).project(cam); return [(tmp.x + 1) / 2 * W, (1 - tmp.y) / 2 * H]; };
+function draw(ms) {
+  const d = jd(ms), dt = new Date(ms), t = (performance.now() - R0) / 1000;
+  U.uT.value = mod(t, 20000); U.uTw.value = mod(ms / 6e5, 1) * TAU;                      // uTw: one turn in ten minutes, everything on it loops
+  const s = dt.getSeconds() + dt.getMilliseconds() / 1000, m = dt.getMinutes() + s / 60, h = dt.getHours() % 12 + m / 60;
+
+  // planets
+  const pos = EL.map((_, i) => helioLon(i, d));
+  planets.forEach((p, i) => { p.g.position.set(...at(RX[i], pos[i])); orbits[i].material.uniforms.uLead.value = pos[i] / 360;
+    // the earth turns by sidereal time, so its day side is the real one
+    p.body.rotation.y = i == 2 ? mod(280.46062 + 360.98564737 * d, 360) * RAD : mod(d / PL[i].day, 1) * TAU;
+    p.g.updateMatrixWorld(true); p.tilt.getWorldQuaternion(q); pole.set(0, 1, 0).applyQuaternion(q);
+    for (const mt of [p.body.material, i == 5 ? satRing.material : i == 6 ? uraRing.material : null]) if (mt) { mt.uniforms.uC.value.copy(p.g.position); mt.uniforms.uPole.value.copy(pole); } });
+  const ml = moonLon(d), e = planets[2].g.position; moon.position.set(...at(MOOND, ml)).add(e); moon.rotation.y = ml * RAD + Math.PI; moonPath.position.copy(e); moonPath.material.uniforms.uLead.value = ml / 360;
+  beltU.uRot.value = mod(ms / 432e5, 1) * TAU;
+
+  // hands
+  hourHand.rotation.y = clockLon(h / 12) * RAD; minHand.rotation.y = clockLon(m / 60) * RAD;
+  secHead.position.set(...at(RING, clockLon(s / 60))); spark.material.uniforms.uLead.value = mod(clockLon(s / 60) / 360, 1);
+
+  // the slow wandering that protects the panel
+  const az = 11 * wave(ms, 12), el = EL0 + ELA * wave(ms, 19, 1);
+  if (FOCUS >= 0) { const o = FOCUS == 9 ? sun : FOCUS == 8 ? moon : planets[FOCUS].g, r = FOCUS == 9 ? SUNR : FOCUS == 8 ? MOONR : PL[FOCUS].r, a = num('az', 0) * RAD, k = r * (FOCUS == 5 ? 13 : 7);
+    cam.position.copy(o.position).add(tmp.set(Math.sin(a) * k * .94, k * .34, Math.cos(a) * k * .94)); cam.lookAt(o.position); cam.clearViewOffset(); cam.aspect = W / H; }
+  else { cam.position.set(Math.sin(az * RAD) * Math.cos(el * RAD) * dist, Math.sin(el * RAD) * dist, Math.cos(az * RAD) * Math.cos(el * RAD) * dist); cam.lookAt(0, 0, 0);
+    cam.aspect = W / H; cam.setViewOffset(W, H, -.042 * W * wave(ms, 23), H / 2 - midY - .024 * H * wave(ms, 37, 2), W, H); }
+  cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  for (const p of PL) if (p.halo) { p.halo.getWorldPosition(tmp); tmp.negate().transformDirection(cam.matrixWorldInverse); p.halo.material.uniforms.uSun.value.set(tmp.x, tmp.y); }
+
+  // text
+  const mk = Math.floor(ms / 6e4); if (mk !== capKey) { capKey = mk; capMs = ms; cap.paint(); }
+  hud.visible = FOCUS < 0;
+  if (FOCUS < 0) {
+    nums.forEach((l, i) => { const lon = clockLon((i + 1) / 12); l.put(...screen(pole.set(...at(RING + 72 + 66 * Math.max(0, Math.sin(lon * RAD)), lon))), .68 - .16 * Math.sin(lon * RAD)); });
+    const f = H / 2 / TANF, boxes = [], [sx, sy] = screen(pole.set(0, 0, 0)), sr = SUNR / dist * f; boxes.push([sx - sr * 1.3, sy - sr * 1.3, sx + sr * 1.3, sy + sr * 1.3]);
+    planets.forEach((p, i) => { const [x, y] = screen(p.g.position), r = PL[i].r * (i == 5 ? 1.45 : i == 6 ? 1.8 : i == 2 ? 1.25 : 1) / cam.position.distanceTo(p.g.position) * f, l = names[i], g = r + 20 * PX;
+      const box = Y => [x - l.w / 2, Y - 13 * PX, x + l.w / 2, Y + 13 * PX], free = b => !boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+      const Y = free(box(y + g)) ? y + g : free(box(y - g)) ? y - g : y + g; boxes.push(box(Y), [x - r, y - r, x + r, y + r]); l.put(x, Y, .74); });
+    cap.put(W / 2 + .2 * W * wave(ms, 47), .868 * H + .010 * H * wave(ms, 31, 1));
+  }
+  renderer.clear(); renderer.render(scene, cam); if (FOCUS < 0) renderer.render(hud, hudCam);
+}
+layout();
+addEventListener('resize', layout);
+// The host suspends the WebView while a fullscreen app runs; Chromium may then drop canvas pixels, so paint the text again.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) layout(); });
+renderer.domElement.addEventListener('webglcontextrestored', layout);
+if (GRAB) window.__frame = ms => { draw(ms ?? nowMs()); return [W, H]; };
+let last = 0;
+function frame(ts) { requestAnimationFrame(frame); if (ts - last < 1000 / FPS - 3) return; last = ts; draw(nowMs()); }
+requestAnimationFrame(frame);
+</script></body></html>

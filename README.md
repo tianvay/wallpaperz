@@ -101,6 +101,9 @@ Folders whose name starts with `_` (like `wallpapers\_todos`) are work folders a
   embeds the world land mask; `sh tools/dials/shot.sh <name> out.png "?t=2026-06-21T20:00"` takes a 2560x1440 headless
   Edge screenshot. These pages take home from `?loc=lat,lon` (set in the tray under *Location…*), else the main city of the
   Windows time zone.
+  Mocha Planétarium also has a hand-written three.js sister for 4K OLED screens, `wallpapers\3d\mocha-planetarium-oled`:
+  pure black without post-processing, never fewer than 2160 lines, and a picture that wanders slowly against burn-in.
+  `?dim=0.7` darkens it, `?focus=0..9` looks at one body up close; `tools\dials\land_png.py` writes its `land.png`.
 - `desk\` builds the desktop clock wallpapers (Abfahrt, Kreidetafel, Terminal, Zeithimmel, Diorama, Bücherregal) from the drafts in
   `wallpapers\_entwuerfe\desktop` (`core.js` plus one section of `keep.js` each), so edit the drafts and run
   `python -I tools\desk\build.py [name]`. Each page gets the iCal parser of Calendrier (appointments from *Calendars…*,
