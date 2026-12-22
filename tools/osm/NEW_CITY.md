@@ -89,3 +89,13 @@ the brief said "shingled glass", research found flush panels).
 - **Building (from the next city on):** one builder agent per sight or group of sights, in parallel, each on its own
   `sights/<id>.js` and its own browser tab with `?only=<id>` (see 0b).
 - **Image generation:** only one script at a time across all builders.
+
+## Real trains (London: King's Cross and St Pancras)
+
+- `fetch_rails.py` (tracks, platforms), `timetable_build.py` (GTFS -> raw calls), `trains.py` (-> `data/trains.json`); the usage is
+  at the top of each. `trains.js` runs the day from it, `city.js` moves the cars, the station boards and the HUD print it.
+- **The timetable ends on 17 March 2027**: rebuild `trains.json` before that date (the HUD then says it has expired).
+- A flight through a hall: `cam.path` (seconds, position, look-at), `cam.near` and `shadow` in `sections.js`. Begin and end it outdoors.
+- **Sources:** KGX and STP come from Rail Delivery Group data, whose licence restricts passing it on; Eurostar is Licence Ouverte 2.0.
+  The user decided on 2026-12-22 to ship `trains.json` in the repo and the app anyway. Keep the credit in its `note`. An open
+  replacement would be Network Rail's SCHEDULE feed (needs an account).

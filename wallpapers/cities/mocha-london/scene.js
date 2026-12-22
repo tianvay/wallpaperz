@@ -3,7 +3,7 @@
 // hour are struck when they really are (hammers, ripples in the air), the Ayrton Light burns when Parliament sits
 // (its calendar, live), the London Eye turns once in 30 minutes, and the sky is London's sky now.
 // URL options: ?t=ISO ?speed=n ?focus=n ?wx=… ?cam=x,y,z,lx,ly,lz ?fx=0 ?hd=1 ?grab ?ayrton=1|0
-import { THREE, A, Q, num, now, rad, P, mix, smooth, scene, camera, composer, renderer, cur, sunDir, updateSky, WX } from './base.js';
+import { THREE, A, Q, num, now, rad, P, mix, smooth, scene, camera, composer, renderer, cur, sunDir, updateSky, WX, shadowAt } from './base.js';
 import { buildTower, M, DIAL_Y, BELL_Y, FACES, onFace } from './tower.js';
 import { WEST, updateCity, RIVER, TB } from './city.js';
 import { SECTIONS } from './sections.js';
@@ -121,8 +121,18 @@ const TOUR = START[START.length - 1] + DUR[DUR.length - 1], SEC_START = START[F0
 const EXI = SECTIONS.map((x, k) => (x.explode ? k : -1)).filter((k) => k >= 0);
 const EXP = EXI.length ? [START[EXI[0]], START[EXI[EXI.length - 1]] + DUR[EXI[EXI.length - 1]]] : [-1e9, -1e9];
 const SPIN = Math.PI * 2 / 300, autoH = (r, ly) => Math.max(8, ly - 10 + r * 0.1 + 12 * smooth(120, 40, r));   // close-ups look slightly down
+// a section may fly along a course of its own instead (cam.path: [seconds, position, look-at], Westminster frame): through
+// King's Cross. Position and gaze run on smooth curves through the points, at the times given
+const spline = (P, u, j) => {   // Hermite through the points with time as the parameter: no jerk where the spacing changes
+  let i = 0; while (i < P.length - 2 && u > P[i + 1][0]) i++;
+  const a = P[i], b = P[i + 1], h = b[0] - a[0], s = Math.min(1, Math.max(0, (u - a[0]) / h)), out = new THREE.Vector3();
+  const slope = (q, c) => (q === 0 || q === P.length - 1 ? 0 : (P[q + 1][j][c] - P[q - 1][j][c]) / (P[q + 1][0] - P[q - 1][0]));
+  for (let c = 0; c < 3; c++) out.setComponent(c, (2 * s ** 3 - 3 * s * s + 1) * a[j][c] + (s ** 3 - 2 * s * s + s) * h * slope(i, c) + (3 * s * s - 2 * s ** 3) * b[j][c] + (s ** 3 - s * s) * h * slope(i + 1, c));
+  return out;
+};
 function hold(k, u) {
   const sec = SECTIONS[k], cs = sec.cam || { r: 175, y: 50 }, c = cs.c || [0, 0];
+  if (cs.path) { const T = cs.path[0][0] + u * (cs.path[cs.path.length - 1][0] - cs.path[0][0]); return { p: spline(cs.path, T, 1), l: spline(cs.path, T, 2) }; }
   const a = cs.a !== undefined ? cs.a + (cs.arc || 0) * (u * 2 - 1) : 0.6 + (START[k] + u * DUR[k]) * SPIN;
   return { p: new THREE.Vector3(c[0] + Math.cos(a) * cs.r, cs.h !== undefined ? cs.h : autoH(cs.r, cs.y), c[1] + Math.sin(a) * cs.r), l: new THREE.Vector3(c[0], cs.y, c[1]) };
 }
@@ -173,8 +183,9 @@ let last = 0, prevT = null;
 function frame(tp, manual) {
   if (!manual) requestAnimationFrame(frame);
   if (tp - last < 1000 / FPS - 2) return; last = tp;
-  const t = tp / 1000, dt = prevT === null ? 0 : Math.min(0.1, t - prevT); prevT = t;
+  const t = tp / 1000, dt = prevT === null ? 0 : Math.max(0, Math.min(0.1, t - prevT)); prevT = t;
   const ms = now();
+  { const c = (CAM && CAM.shadow) || state.section.shadow; if (c) shadowAt.set(c[0], 0, c[1]).applyMatrix4(WEST.matrixWorld); else shadowAt.set(0, 0, 0); }
   const sky = updateSky(t, dt, ms, state), e = sunDir.y;
   const lights = smooth(0.12, -0.03, e) * (1 - 0.0) + 0.35 * smooth(0.25, 0.05, e) * Math.pow(sky.W.cover, 2);
   state.sun = sky.S; state.moon = sky.M; state.ms = ms; state.t = t;
@@ -232,7 +243,7 @@ function frame(tp, manual) {
   // lights of the city and the floodlit stone
   for (const m of [M.stone, M.ashlar, M.plain]) m.userData.U.glow.value = 0.42 * lights;
   M.roof.userData.U.glow.value = 0.15 * lights; M.window.emissiveIntensity = 0.8 * lights;
-  const cityInfo = updateCity(t, ms, lights, scene.fog); state.eye = cityInfo.eye; state.tide = cityInfo.tide;
+  const cityInfo = updateCity(t, ms, lights, scene.fog, off); state.eye = cityInfo.eye; state.tide = cityInfo.tide;
   const lift = liftsNow(ms, off); state.lifts = lift;
   TB.lift = lift.k; if (TB.leaves) for (const h of TB.leaves) h.rotation.z = lift.k * 80 * rad;
 
@@ -285,10 +296,11 @@ function frame(tp, manual) {
     WEST.localToWorld(wantLook); WEST.localToWorld(wantPos);
     camera.position.copy(wantPos); camera.lookAt(wantLook);
   }
-  { const nr = Math.max(2, Math.min(120, (camera.position.y - 150) * 0.07)); if (Math.abs(camera.near - nr) > 0.5) { camera.near = nr; camera.updateProjectionMatrix(); } }   // high up (the river's plan view) a near plane of 2 m leaves the depth too coarse: bridge decks and roads flicker
+  const inHall = CAM ? CAM[6] : sec.cam && sec.cam.near;   // indoors things come close: a near plane of its own
+  { const nr = inHall || Math.max(2, Math.min(120, (camera.position.y - 150) * 0.07)); if (Math.abs(camera.near - nr) > (inHall || camera.near < 1 ? 0.05 : 0.5)) { camera.near = nr; camera.updateProjectionMatrix(); } }   // high up (the river's plan view) a near plane of 2 m leaves the depth too coarse: bridge decks and roads flicker
   composer.render();
   hud(t, dt);
 }
 const hud = startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, WX, P, chimeEvents, CH, BELL_Y, DIAL_Y });
-if (Q.has('grab')) { window.__frame = (tp) => { last = -1e9; frame(tp, true); }; window.__state = state; window.__dbg = { M, composer, scene, camera }; }
+if (Q.has('grab')) { window.__frame = (tp) => { last = -1e9; frame(tp, true); }; window.__state = state; window.__cam = CAM; window.__dbg = { M, composer, scene, camera, WEST }; }
 requestAnimationFrame(frame);

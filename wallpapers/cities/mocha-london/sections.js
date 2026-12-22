@@ -3,7 +3,7 @@
 // 'ins' mean the dial or inscription facing the camera); cam: distance and height of the camera's circle.
 // Facts: parliament.uk (Big Ben facts and figures, Great Clock, Great Bell, conservation 2017–2022), Wikipedia.
 import { DIAL_Y, BELL_Y } from './tower.js';
-import { PLACES, STATS, ZONE, ZONE_HA, BISHOPSGATE, ABBEY, TB, LEADENHALL, SIGHTS } from './city.js';
+import { PLACES, STATS, ZONE, ZONE_HA, BISHOPSGATE, ABBEY, TB, LEADENHALL, SIGHTS, KXS, SPS } from './city.js';
 
 const ALL = [
   { id: 'turm', name: 'ELIZABETH TOWER', short: 'TURM', anchor: [6, 38, 6], cam: { r: 175, y: 50 }, dur: 16,   // longer: the flight home from Tower Bridge comes first
@@ -98,7 +98,7 @@ const ALL = [
 ];
 // the tour: the tower closed, then once exploded (clockwork and bells), closed again; then out over Westminster and the City
 const ORDER = ['turm', 'ziffer', 'inschrift', 'uhrwerk', 'pendel', 'treppe', 'glocke', 'viertel', 'ayrton', 'dach', 'westminster', 'abbey', 'victoria', 'parlament',
-  'mi6', 'bruecke', 'themse', 'eye', 'trafalgar', 'natgallery', 'stmartin', 'fallow', 'kawan', 'stpauls', 'tate', 'globe', 'shard', 'ramsay', 'h22', 'bsk', 'academy', 'luckycat', 'rgrhigh', 'terrace',
+  'mi6', 'bruecke', 'themse', 'eye', 'trafalgar', 'natgallery', 'stmartin', 'fallow', 'kawan', 'kingsx', 'nine', 'barlow', 'stpancras', 'stpauls', 'tate', 'globe', 'shard', 'ramsay', 'h22', 'bsk', 'academy', 'luckycat', 'rgrhigh', 'terrace',
   'leadenhall', 'gherkin', 'walkie', 'tower', 'towerbridge'];
 export const SECTIONS = ORDER.map((id) => ALL.find((x) => x.id === id)).filter(Boolean);
 
@@ -243,6 +243,33 @@ function sights() {
     facts: { title: 'KAWAN', sub: 'MALAYSISCH // UNCLE ROGER', where: 'CHINATOWN · SOHO', strip: 'day',
       rows: [['VON', 'Nigel Ng · „Uncle Roger“'], ['KÜCHE', 'malaysisch'], ['ERÖFFNET', '2026'], ['ADRESSE', '12 Macclesfield Street'], ['VON BIG BEN', '≈ 1,3 km']] },
     text: '„Kawan“ heißt auf Malaiisch Freund. Das Restaurant des Comedians Nigel Ng, bekannt als Uncle Roger, liegt mitten in Chinatown, ein paar Schritte von der Shaftesbury Avenue.',
+    data: [] });
+  // King's Cross and St Pancras (sources, read 21 Dec 2026: Wikipedia, Network Rail, Arup Journal 2/2012, the Historic England
+  // list texts; timetable: see tools/osm/timetable_build.py)
+  const kx = (t, a, b) => [t, KXS.at(...a), KXS.at(...b)], sp = (t, a, b) => [t, SPS.at(...a), SPS.at(...b)];
+  one('kingsx', { name: "KING'S CROSS", short: "KING'S CROSS", anchor: KXS.at(-9, 6, 36), live: 'kingsx', dur: 17, shadow: [-340, -3400], cam: { c: KXS.at(-14, 10).filter((_, i) => i !== 1), a: Math.PI / 2 + 0.2, arc: 0.25, r: 112, h: 34, y: 14 },
+    facts: { title: "KING'S CROSS", sub: 'BAHNHOF // LEWIS CUBITT', where: 'CAMDEN · EUSTON ROAD', strip: 'day',
+      rows: [['ERÖFFNET', '14. Oktober 1852'], ['HALLEN', 'zwei Tonnen · je 32 m weit'], ['WESTHALLE', '2012 · John McAslan + Partners'], ['UHR', 'im Turm zwischen den Bögen'], ['ZIELE', 'York · Newcastle · Edinburgh']] },
+    text: 'Lewis Cubitts Front zeigt, was dahinter liegt: zwei große Bögen für zwei Hallen, einst eine für die Ankunft und eine für die Abfahrt, dazwischen der Uhrturm. Die Züge fahren hier nach dem echten Fahrplan ein und aus.',
+    data: [] });
+  if (S.kingsx) out.push({ id: 'nine', name: 'GLEIS 9¾', short: 'GLEIS 9¾', anchor: [PLACES.nine.x, 3.35, PLACES.nine.z], dur: 62, live: 'nine', shadow: [-340, -3440],
+    // from the square through the south door, past the board and the funnel to the sign; over the footbridge into the shed, out to the north
+    cam: { near: 0.3, path: [kx(0, [-65, -16, 5.5], [-65, 30, 5]), kx(4, [-65.5, 6, 3.2], [-68, 50, 5]), kx(8, [-74, 32, 3.6], [-66, 95, 8]), kx(13, [-80, 62, 4.6], [-62, 112, 7]), kx(17.5, [-77, 104, 3.2], [-57, 141, 2.6]), kx(21, [-70.4, 128, 2.5], [-55, 144, 2]), kx(24, [-62.6, 137.6, 2], [-55, 145, 1.8]), kx(28, [-59.7, 144.2, 1.75], [-55, 145.2, 1.6]), kx(32, [-59.2, 141.6, 2.8], [-50, 140, 4]),
+      kx(35, [-57.2, 138.6, 5.7], [-40, 138.5, 7.6]), kx(39.5, [-46, 138.5, 8.2], [-15, 138, 7.8]), kx(43, [-30, 138.5, 9.1], [-22, 80, 3]), kx(47.5, [-23.5, 144, 8.9], [-23, 60, 3.5]), kx(52, [-23, 195, 8], [-23, 90, 4]), kx(56, [-23, 250, 7.6], [-22, 130, 6]), kx(60, [-24, 330, 24], [-22, 200, 9]), kx(63, [-24, 385, 44], [-24, 230, 12])] },
+    facts: { title: 'GLEIS 9¾', sub: "PLATFORM 9¾ // KING'S CROSS", at: S.kingsx.at, where: "KING'S CROSS · WESTHALLE", strip: 'day',
+      rows: [['WO', 'in der Westhalle, neben dem Laden'], ['IM ROMAN', 'zwischen Gleis 9 und 10'], ['WIRKLICHKEIT', '9 und 10 liegen im Anbau'], ['ZUG', 'Hogwarts-Express · 1. September, 11 Uhr'], ['IM FILM', 'Gleis 4 und 5 als Kulisse']] },
+    text: 'Der halbe Gepäckwagen steckt in der Wand, darüber das Schild. J. K. Rowling hatte beim Schreiben Euston vor Augen: In King’s Cross liegen die Gleise 9 und 10 nicht nebeneinander in der großen Halle, sondern im Anbau daneben.',
+    data: [] });
+  if (S.stpancras) out.push({ id: 'barlow', name: 'BARLOW-HALLE', short: 'BARLOW-HALLE', anchor: [PLACES.barlow.x, PLACES.barlow.y, PLACES.barlow.z], dur: 42, live: 'barlow', shadow: [-560, -3380],
+    cam: { near: 0.4, path: [sp(0, [-38, 520, 24], [-40, 380, 11]), sp(6, [-38, 445, 13], [-40, 300, 11.5]), sp(14, [-38, 330, 11.8], [-40, 190, 13]), sp(21, [-38.5, 228, 11.8], [-40.5, 90, 17]), sp(28, [-40, 135, 12.5], [-40.5, 10, 21]), sp(34, [-44, 72, 10.5], [-40.5, 8.6, 19]), sp(39, [-49, 50, 10], [-40.5, 8.6, 20])] },
+    facts: { title: 'BARLOW-HALLE', sub: 'ST PANCRAS // WILLIAM HENRY BARLOW', at: S.stpancras.at, where: 'ST PANCRAS INTERNATIONAL', strip: 'day',
+      rows: [['ERÖFFNET', '1. Oktober 1868'], ['SPANNWEITE', '≈ 74 m · ohne eine Stütze'], ['LÄNGE', '≈ 210 m · 24 Gitterbögen'], ['REKORD', 'damals weiteste Halle der Welt'], ['EUROSTAR', 'seit 14. November 2007']] },
+    text: 'Ein einziger Bogen überspannt alle Gleise; seine Füße sind unter den Bahnsteigen verspannt. Unter der großen Uhr umarmt sich Paul Days Bronzepaar „The Meeting Place“, davor leuchtet Tracey Emins „I want my time with you“.',
+    data: [] });
+  one('stpancras', { name: 'ST PANCRAS', short: 'ST PANCRAS', ay: 60, live: 'stpancras', dur: 18, shadow: [-440, -3240], cam: { c: SPS.at(-52, -8).filter((_, i) => i !== 1), a: 0.8, arc: 0.24, r: 190, h: 74, y: 26 },
+    facts: { title: 'ST PANCRAS', sub: 'MIDLAND GRAND HOTEL // GEORGE GILBERT SCOTT', where: 'CAMDEN · EUSTON ROAD', strip: 'day',
+      rows: [['HOTEL', '1868–1876 · heute wieder Hotel'], ['UHRTURM', '≈ 76 m bis zur Wetterfahne'], ['STIL', 'viktorianische Neugotik'], ['GERETTET', '1967 · John Betjeman'], ['ZIELE', 'Paris · Brüssel · Amsterdam']] },
+    text: 'George Gilbert Scotts Hotel vor der Halle: roter Backstein, heller Haustein, Spitzbögen und ein Wald aus Kaminen. In den 1960ern sollte es abgerissen werden; der Dichter John Betjeman kämpfte mit Erfolg dagegen.',
     data: [] });
   return out;
 }

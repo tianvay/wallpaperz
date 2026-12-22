@@ -42,10 +42,12 @@ time.sleep(5)
 S4, W4, N4, E4 = 51.5010, -0.0840, 51.5082, -0.0690
 if not ONLY or '--tower' in ONLY: run(detail.replace(f'[bbox:{S},{W},{N},{E}]', f'[bbox:{S4},{W4},{N4},{E4}]'), 'detail_tower.json')
 # more areas for the landmarks: Soho round Piccadilly Circus (Fallow, Kawan), the South Bank and the western City
-# (St Paul's, Tate Modern, the Globe, the Shard), and Vauxhall (the MI6 building)
+# (St Paul's, Tate Modern, the Globe, the Shard), Vauxhall (the MI6 building), and
+# King's Cross with St Pancras
 for flag, (s5, w5, n5, e5), out in [('--soho', (51.5090, -0.1420, 51.5140, -0.1250), 'detail_soho.json'),
                                     ('--bank', (51.5000, -0.1090, 51.5160, -0.0835), 'detail_bank.json'),
-                                    ('--vaux', (51.4840, -0.1300, 51.4920, -0.1170), 'detail_vaux.json')]:
+                                    ('--vaux', (51.4840, -0.1300, 51.4920, -0.1170), 'detail_vaux.json'),
+                                    ('--kingsx', (51.5275, -0.1310, 51.5360, -0.1185), 'detail_kingsx.json')]:
     if not ONLY or flag in ONLY:
         time.sleep(5); run(detail.replace(f'[bbox:{S},{W},{N},{E}]', f'[bbox:{s5},{w5},{n5},{e5}]'), out)
 if not ONLY: run(river, 'river.json')

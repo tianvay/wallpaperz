@@ -17,6 +17,7 @@ import shapely
 from shapely.geometry import Polygon, MultiPolygon, LineString, MultiLineString, Point, box, mapping
 from shapely.ops import polygonize, unary_union, split, linemerge, nearest_points
 from shapely import affinity
+import kxfix
 from shapely.geometry.polygon import orient
 
 CACHE, OUT = sys.argv[1], sys.argv[2]
@@ -170,16 +171,17 @@ def walls(mesh, poly, y0, ytop, col, kind):
 
 # ---------------------------------------------------------------------------------------------- read everything
 print('reading...')
-MORE = ['detail_soho.json', 'detail_bank.json', 'detail_vaux.json']
+MORE = ['detail_soho.json', 'detail_bank.json', 'detail_vaux.json', 'detail_kingsx.json']
 DET = load('detail.json') + load('detail_city.json') + load('detail_tower.json') + sum((load(f) for f in MORE), [])
 _seen = set(); DET = [e for e in DET if not ((e['type'], e['id']) in _seen or _seen.add((e['type'], e['id'])))]   # the areas overlap
 RIV = load('river.json'); TALL = load('tall.json'); WIDE = load('wide.json'); BRG = load('bridges.json')
-EXT = box(-3800, -2200, 3800, 3300)                                    # the modelled ground
+EXT = box(-3800, -4400, 3800, 3300)                                    # the modelled ground
 def bbox_poly(S, W, N, E): return Polygon([loc(W, S), loc(E, S), loc(E, N), loc(W, N)]).buffer(-5)
 DETAIL_W = bbox_poly(51.4915, -0.1400, 51.5095, -0.1085)                # round the tower (fetch.py)
 DETAIL_C = bbox_poly(51.5080, -0.0950, 51.5195, -0.0730)                # the City round 22 Bishopsgate
 DETAIL_T = bbox_poly(51.5010, -0.0840, 51.5082, -0.0690)                # Tower Bridge and the Tower of London
-BOXES = {'detail_soho.json': (51.5090, -0.1420, 51.5140, -0.1250), 'detail_bank.json': (51.5000, -0.1090, 51.5160, -0.0835), 'detail_vaux.json': (51.4840, -0.1300, 51.4920, -0.1170)}
+BOXES = {'detail_soho.json': (51.5090, -0.1420, 51.5140, -0.1250), 'detail_bank.json': (51.5000, -0.1090, 51.5160, -0.0835), 'detail_vaux.json': (51.4840, -0.1300, 51.4920, -0.1170),
+         'detail_kingsx.json': (51.5275, -0.1310, 51.5360, -0.1185)}   # King's Cross and St Pancras
 DETAIL = unary_union([DETAIL_W] + ([DETAIL_C] if load('detail_city.json') else []) + ([DETAIL_T] if load('detail_tower.json') else [])
                      + [bbox_poly(*BOXES[f]) for f in MORE if load(f)])
 
@@ -187,6 +189,49 @@ river = unary_union([g for e in RIV if (g := to_geom(e)) is not None]).intersect
 river = unary_union([p for p in polys(river) if p.area > 400])
 print('river area', round(river.area))
 land = EXT.difference(river)
+
+# ---------------------------------------------------------------------------------------------- King's Cross and St Pancras
+# The open tracks into both stations (rails_kingsx.json, fetch_rails.py). At King's Cross the ground is left out under the
+# station: city.js lays its floor at street level and the tracks 1.1 m below, sloping down into the tunnel under Goods Way.
+# St Pancras' tracks lie on a deck above the street, built whole in city.js. STATIONS holds floors, beds and the deck.
+RAILS, STATIONS, KX_HOLE, deck = [], None, Polygon(), Polygon()
+_rw = load('rails_kingsx.json')
+if _rw:
+    KX_BOX = bbox_poly(*BOXES['detail_kingsx.json'])
+    rl, pf = {0: [], 1: []}, {0: [], 1: []}
+    def straight(g):         # King's Cross as measured, not as drawn (kxfix.py)
+        return shapely.transform(shapely.segmentize(g, 8), lambda c: np.array([kxfix.fix(x, z) for x, z in c]))
+    for e in _rw:
+        t = e.get('tags', {}); lay = num(t.get('layer'), 0) or 0
+        if e['type'] != 'way': continue
+        if t.get('railway') == 'platform' and lay >= 0 and t.get('ref'):
+            g = to_geom(e)
+            if g is not None:
+                k = 0 if g.centroid.x > -400 or g.centroid.x > -425 and g.centroid.y > -3660 else 1
+                pf[k].append(g if k else straight(g).buffer(0))
+        if t.get('railway') != 'rail' or lay < -1 or 'Thameslink' in t.get('name', ''): continue
+        ln = LineString(way_coords(e)).intersection(KX_BOX)
+        for q in getattr(ln, 'geoms', [ln]):
+            if q.geom_type != 'LineString' or q.length < 1: continue
+            st = 0 if 'East Coast' in t.get('name', '') else 1
+            if not st: q = straight(q)
+            RAILS.append({'st': st, 'tun': t.get('tunnel') == 'yes' or lay < 0, 'c': [[round(x, 2), round(z, 2)] for x, z in q.coords]})
+            if not RAILS[-1]['tun']: rl[st].append(q)
+    def outline(i): return next(g for e in DET if e['type'] == 'way' and e['id'] == i and (g := to_geom(e)) is not None)
+    def bed_of(lines, plat):
+        near = unary_union([l.buffer(1.68, cap_style='flat') for l in lines] + [Point(p).buffer(1.68) for l in lines for p in l.coords[1:-1]]).buffer(0.6, join_style='mitre').buffer(-0.6, join_style='mitre')   # no kerb between two tracks
+        wide = unary_union([l.buffer(4.6, cap_style='flat', join_style='round') for l in lines]).buffer(1.5).buffer(-1.5)
+        return unary_union([near, wide.difference(plat)])
+    jp = lambda g: [[[[round(x, 2), round(z, 2)] for x, z in r_.coords][:-1] for r_ in [p.exterior, *p.interiors]] for p in polys(g) if p.area > 1]
+    KXO, SPO = outline(260720558), outline(4256246)
+    p0, p1 = unary_union(pf[0]), unary_union(pf[1])
+    inside = lambda o, plat: unary_union([plat, o])          # within the building everything that is not a track is floor
+    b0, b1 = bed_of(rl[0], inside(KXO, p0)), bed_of(rl[1], inside(SPO, p1))
+    KX_HOLE = unary_union([KXO, p0, b0]).buffer(0.05).buffer(-0.05)
+    deck = unary_union([SPO, p1, b1]).buffer(3).buffer(-3)
+    STATIONS = {'kx': {'floor': jp(KX_HOLE.difference(b0).simplify(0.05)), 'bed': jp(b0.simplify(0.05)), 'outline': jp(KXO)},
+                'sp': {'floor': jp(deck.difference(b1).simplify(0.05)), 'bed': jp(b1.simplify(0.05)), 'deck': jp(deck.simplify(0.05)), 'outline': jp(SPO)}}
+    print('stations: tracks', len(rl[0]), len(rl[1]), 'platforms', len(pf[0]), len(pf[1]), 'hole m2', round(KX_HOLE.area), 'deck m2', round(deck.area), 'bed', round(b0.area), round(b1.area))
 
 # ---------------------------------------------------------------------------------------------- the ground partition
 HW = {'motorway': 16, 'trunk': 14, 'primary': 13, 'secondary': 11, 'tertiary': 9, 'unclassified': 7, 'residential': 7, 'living_street': 6,
@@ -255,7 +300,7 @@ GROUND = land.difference(ROAD).difference(PAVE).difference(GRASS).difference(lak
 ground = Mesh()
 for poly, kind, col in ((GROUND, 0, mx('s1', 'o0', 0.35)), (ROAD, 1, mx('crust', 's0', 0.5)), (PAVE, 2, mx('o1', 'text', 0.25)),
                         (GRASS, 3, mx('green', 's1', 0.6)), (lakes, 4, mx('base', 'blue', 0.2))):
-    flat(ground, poly, 0.0, col, kind)
+    flat(ground, poly.difference(KX_HOLE), 0.0, col, kind)
 # the outer ring out to the horizon (the river ends at the model's edge; fog hides it)
 flat(ground, box(-20000, -20000, 20000, 20000).difference(EXT), 0.0, mx('s1', 'o0', 0.35), 0)
 print('ground tris', ground.count() // 3)
@@ -409,6 +454,12 @@ HAND = {364313092: 'Westminster Abbey', 363961396: 'Chapter House', 309413981: '
         369135775: 'White Tower stair', 369136189: 'Wardrobe Tower',
         # 22 Bishopsgate (its six mapped parts go to city.js), Fallow's house (2 St James's Market), Kawan's (12 Macclesfield
         # Street) and its neighbour No. 13
+        # King's Cross, and St Pancras with the Midland Grand Hotel: built in city.js with their halls inside
+        260720558: "King's Cross", 4256246: 'St Pancras', 15694166: 'Midland Grand Hotel',
+        **{1423007800 + i: 'St Pancras roof %d' % i for i in range(7)},       # its roof over the platforms' north ends
+        429266904: "King's Cross south-west canopy", 971709486: "King's Cross east lodge",
+        46821177: 'Great Northern Hotel', 234296717: "King's Cross Square shops", 107005662: "King's Cross Square kiosk", 303377742: "King's Cross tube entrance",
+        416442547: "King's Cross Square stair", 96299681: "King's Cross rotunda", 971709482: "King's Cross rotunda roof",
         717332347: '22 Bishopsgate Tower', 273759180: '2 St James\'s Market', 993439406: '12 Macclesfield Street', 993439410: '13 Macclesfield Street'}
 # and the landmarks of the City and the South Bank, found by a point inside each (lat, lon)
 HAND_LL = {"St Paul's Cathedral": (51.51385, -0.09835), 'The Shard': (51.50450, -0.08650), '30 St Mary Axe': (51.51448, -0.08033),
@@ -617,7 +668,7 @@ for it in items:
     for zg in HAND_FP:
         if not it['g'].is_empty and it['g'].intersection(zg).area > 0.5: it['g'] = unary_union([p for p in polys(it['g'].difference(zg.buffer(0.3))) if p.area > 0.5])
 # the check: no building from the map may still stand inside what city.js builds by hand
-AUDIT = [('palace', PAL_OUT)] + [(HAND[b['id']], b['g']) for b in B if b['id'] in HAND and not b['part']] + [('tower', tower_fp), ('eye', eye)]
+AUDIT = [('palace', PAL_OUT), ('station tracks', KX_HOLE), ('station deck', deck)] + [(HAND[b['id']], b['g']) for b in B if b['id'] in HAND and not b['part']] + [('tower', tower_fp), ('eye', eye)]
 for name, zg in AUDIT:
     if zg is None: continue
     for it in items:
@@ -701,7 +752,7 @@ TREES = []
 bld_union = unary_union([b['g'] for b in B if DETAIL.contains(b['rp'])])
 tt = shapely.STRtree([Point(p) for p in trees_xy]) if trees_xy else None
 for x, z in trees_xy:
-    if land.contains(Point(x, z)): TREES.append([round(x, 1), round(z, 1), round(0.8 + rnd.random() * 0.6, 2)])
+    if land.contains(Point(x, z)) and not KX_HOLE.contains(Point(x, z)): TREES.append([round(x, 1), round(z, 1), round(0.8 + rnd.random() * 0.6, 2)])
 # parks without mapped trees get scattered ones
 for p in polys(GRASS):
     if p.area < 600: continue
@@ -712,7 +763,7 @@ for p in polys(GRASS):
         if n <= 0: break
         x, z = rnd.uniform(minx, maxx), rnd.uniform(minz, maxz)
         q = Point(x, z)
-        if not p.contains(q): continue
+        if not p.contains(q) or KX_HOLE.contains(q): continue
         if math.hypot(x, z) > 3400: continue
         if tt is not None and any(Point(trees_xy[i]).distance(q) < 7 for i in tt.query(q.buffer(7))): n -= 1; continue
         TREES.append([round(x, 1), round(z, 1), round(0.7 + rnd.random() * 0.7, 2)]); n -= 1
@@ -723,7 +774,7 @@ FILL = []
 blocked = unary_union([river.buffer(25), GRASS, lakes, DETAIL.buffer(10)] + [b['g'].buffer(12) for b in B if not DETAIL.contains(b['rp'])])
 prep = shapely.prepared.prep(blocked)
 for i in range(60000):
-    if len(FILL) >= 7000: break
+    if len(FILL) >= 8600: break
     r = 900 + (rnd.random() ** 0.75) * 2900; a = rnd.random() * 2 * math.pi
     x, z = math.cos(a) * r, math.sin(a) * r
     if not EXT.buffer(-30).contains(Point(x, z)): continue
@@ -838,7 +889,7 @@ meta = {
     'bridges': [rb(b) for b in bridge_out], 'westminsterBridge': rb(wb) if wb else None,
     'eye': {'x': round(ecen[0], 2), 'z': round(ecen[1], 2), 'ang': round(math.atan2(-eax[1], eax[0]), 5), 'len': round(2 * ehl, 1)},
     'castle': CASTLE_TOPS, 'victoriaTower': VT_INFO, 'centralTower': CT_INFO, 'landmarks': LANDMARKS, 'whs': WHS, 'detail': [[[round(x, 1), round(z, 1)] for x, z in p.exterior.coords][:-1] for p in polys(DETAIL)],
-    'lamps': lamps, 'trees': TREES, 'filler': FILL, 'routes': routes,
+    'rails': RAILS, 'stations': STATIONS, 'lamps': lamps, 'trees': TREES, 'filler': FILL, 'routes': routes,
 }
 json.dump(meta, open(os.path.join(OUT, 'data', 'westminster.json'), 'w'), separators=(',', ':'))
 print('bin MB', round(len(blob) / 1e6, 2), 'json MB', round(os.path.getsize(os.path.join(OUT, 'data', 'westminster.json')) / 1e6, 2))

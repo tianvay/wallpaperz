@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { LAT, LON, riseSet } from './astro.js';
 import { WEB } from './live.js';
+import { RAIL } from './city.js';
 
 const PAL = { rosewater: '#f5e0dc', pink: '#f5c2e7', mauve: '#cba6f7', red: '#f38ba8', peach: '#fab387', yellow: '#f9e2af', green: '#a6e3a1',
   teal: '#94e2d5', sky: '#89dceb', sapphire: '#74c7ec', blue: '#89b4fa', lavender: '#b4befe', text: '#cdd6f4', subtext1: '#bac2de', subtext0: '#a6adc8',
@@ -152,6 +153,17 @@ export function startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, 
       const st = wd === 0 && h === 9 ? 'läuten gerade' : wd === 0 && h < 9 ? 'heute 9–10 Uhr' : `Sonntag 9–10 Uhr`;
       return { ...sec, data: [['GELÄUT', st], ['TENOR', '1.486 kg · in D'], ['UHR', 'vier Zifferblätter · Londoner Zeit']] };
     }
+    if (['kingsx', 'nine', 'barlow', 'stpancras'].includes(sec.live)) {
+      // the next trains: the timetable of the day, with the running information where it can be fetched (trains.js)
+      const T = RAIL.tt, lms = state.ms + state.offset; if (!T) return { ...sec, data: [['ZÜGE', 'Fahrplan wird geladen …']] };
+      if (lms > T.lastDay + 864e5) return { ...sec, data: [['ZÜGE', 'Fahrplan abgelaufen · Zeiten geschätzt']] };
+      const sts = sec.live === 'barlow' ? [2] : sec.live === 'stpancras' ? [1, 2] : [0];
+      const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+      const row = (e) => `${pad(Math.floor(e.m / 60) % 24)}:${pad(Math.floor(e.m) % 60)}${e.late > 0 ? ` +${Math.round(e.late)}` : ''} · ${cut(e.place, 21)}${e.plat ? ` · Gl. ${e.plat}${e.guess ? '*' : ''}` : ''}`;
+      const D = T.board(lms, sts, sec.live === 'kingsx' ? 3 : 2), A = T.board(lms, sts, 1, true), N = T.count(lms, sts), any = [...D, ...A];
+      const src = any.some((e) => e.live) ? 'Fahrplan und Echtzeit' : T.isEstimate(lms) ? 'Fahrplan eines ähnlichen Tages' : 'Fahrplan';
+      return { ...sec, data: [...D.map((e, i) => [i ? '' : 'NÄCHSTE ABFAHRTEN', row(e)]), ...A.map((e) => ['NÄCHSTE ANKUNFT', row(e)]), ['HEUTE', `${N.dep} Abfahrten · ${src}`], ...(any.some((e) => e.guess) ? [['* GLEIS', 'geschätzt']] : [])] };
+    }
     if (sec.live === 'eye') {
       const E = state.eye; if (!E) return sec;
       const st = E.closed ? 'heute geschlossen (Weihnachten)' : E.isOpen ? `dreht sich · bis ${hm(E.close)}` : E.hm < E.open ? `steht · öffnet ${hm(E.open)}` : 'steht · Feierabend';
@@ -174,6 +186,7 @@ export function startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, 
       if (sec.id === 'inschrift' && sec !== cur) continue;
       if (sec.group && sec !== cur && sec.group !== cur.group && cur.id !== 'ramsay') continue;   // the venues' labels only while the camera is up there
       if ((cur.group || cur.id === 'ramsay') && sec !== cur && sec.group !== 'bishopsgate' && sec.id !== 'ramsay') continue;   // up there: only the building's own
+      if (cur.cam && cur.cam.near && sec !== cur) continue;   // inside a hall: no labels shining through its walls
       const wp = anchorOf(sec), dist = wp.distanceTo(camera.position);
       if (sec !== cur && dist > reach) continue;
       const p = project(wp); if (!p.ok || p.x < -50 || p.x > W + 50 || p.y < -50 || p.y > 1490) continue;
@@ -529,7 +542,7 @@ export function startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, 
     if (a < 1) drawTide(1 - a);
     if (a > 0) drawQuarters(a);
   }
-  const hm = (ms) => { const d = new Date(ms + state.offset); return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
+  const hmAt = (ms) => { const d = new Date(ms + state.offset); return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`; };
   const metres = (v) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2).replace('.', ',')} m`;
   function drawTide(a) {
     const w = 560, h = 380, x = W - 70 - w, y = 1440 - 52 - h, ms = state.ms, T = state.tide;
@@ -541,7 +554,7 @@ export function startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, 
     if (T.next) {
       const m = Math.max(0, Math.round((T.next.t - ms) / 6e4));
       txt(T.next.high ? 'HOCHWASSER' : 'NIEDRIGWASSER', x + w - 22, y + 78, 'overlay1', 12, 600, 'right', a);
-      txt(`${hm(T.next.t)} · ${metres(T.next.v)}`, x + w - 22, y + 104, 'text', 20, 700, 'right', a);
+      txt(`${hmAt(T.next.t)} · ${metres(T.next.v)}`, x + w - 22, y + 104, 'text', 20, 700, 'right', a);
       txt(`in ${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`, x + w - 22, y + 130, 'subtext0', 14, 400, 'right', a);
     }
     // the curve: the last 12 hours as measured (dots), the fitted tide from 12 h back to 12 h ahead (line), now marked
@@ -551,7 +564,7 @@ export function startHud({ state, LAYERS, parts, camera, WEST, SECTIONS, FOCUS, 
       ctx.fillStyle = rgba('overlay0', (v === 0 ? 0.45 : 0.2) * a); ctx.fillRect(cx, Y(v), cw, 1);
       txt(`${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}`, cx - 8, Y(v) + 4, 'overlay0', 11, 600, 'right', a);
     }
-    for (let k = -12; k <= 12; k += 6) { const tt = ms + k * 36e5; ctx.fillStyle = rgba('overlay0', 0.25 * a); ctx.fillRect(X(tt), cy, 1, ch); txt(k ? hm(tt) : 'JETZT', X(tt), cy + ch + 18, k ? 'overlay0' : 'teal', 11, 600, 'center', a); }
+    for (let k = -12; k <= 12; k += 6) { const tt = ms + k * 36e5; ctx.fillStyle = rgba('overlay0', 0.25 * a); ctx.fillRect(X(tt), cy, 1, ch); txt(k ? hmAt(tt) : 'JETZT', X(tt), cy + ch + 18, k ? 'overlay0' : 'teal', 11, 600, 'center', a); }
     ctx.beginPath(); for (let i = 0; i <= 96; i++) { const tt = t0 + span * i / 96, px = X(tt), py = Y(T.curve(tt)); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
     ctx.strokeStyle = rgba('blue', 0.85 * a); ctx.lineWidth = 2; ctx.setLineDash([]); ctx.stroke();
     ctx.lineTo(X(t0 + span), cy + ch); ctx.lineTo(X(t0), cy + ch); ctx.closePath(); ctx.fillStyle = rgba('blue', 0.12 * a); ctx.fill();

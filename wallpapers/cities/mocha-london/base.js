@@ -377,6 +377,7 @@ composer.addPass(finalPass);
 
 // ---------------------------------------------------------------------------------------------- the sky, every frame
 let flash = 0, nextFlash = 0;
+export const shadowAt = new THREE.Vector3();   // where the shadows are drawn (300 m round it): the tower, or a sight that asks for them
 export function updateSky(t, dt, ms, state) {
   const S = A.sun(ms), M = A.moon(ms);
   sunDir.set(...S.dir).normalize(); moonDir.set(...M.dir).normalize();
@@ -392,10 +393,11 @@ export function updateSky(t, dt, ms, state) {
   scene.fog.color.copy(cur.hor);
   scene.fog.density = cur.fogD * (W.kind === 'fog' ? 9 : 1) * (1 + 2 * Math.max(0, 1 - W.vis / 10)) * (W.kind === 'rain' || W.kind === 'snow' ? 1.8 : 1);
   scene.fog.density *= 1 - 0.85 * Math.min(1, Math.max(0, (camera.position.y - 250) / 750));   // high above the city (the river's plan view) the haze thins
-  sunL.position.copy(sunDir).multiplyScalar(400); sunL.color.copy(cur.light); sunL.intensity = cur.lightI * smooth(-0.01, 0.06, e) * dim;
+  for (const Lt of [sunL, moonL]) Lt.target.position.copy(shadowAt);
+  sunL.position.copy(sunDir).multiplyScalar(400).add(shadowAt); sunL.color.copy(cur.light); sunL.intensity = cur.lightI * smooth(-0.01, 0.06, e) * dim;
   sunL.shadow.radius = 2 + 10 * overcast;
   const moonUp = smooth(-0.02, 0.1, moonDir.y), night = smooth(0.02, -0.15, e);
-  moonL.position.copy(moonDir).multiplyScalar(400); moonL.intensity = 0.55 * M.lit * moonUp * night * (1 - 0.8 * overcast);
+  moonL.position.copy(moonDir).multiplyScalar(400).add(shadowAt); moonL.intensity = 0.55 * M.lit * moonUp * night * (1 - 0.8 * overcast);
   sunL.castShadow = sunL.intensity > 0.02; moonL.castShadow = !sunL.castShadow && moonL.intensity > 0.02;
   hemi.color.copy(cur.hemi); hemi.intensity = cur.hemiI * 0.6 * (0.8 + 0.25 * overcast * smooth(0, 0.3, e)) + 0.12 * M.lit * moonUp * night;
   envUpdate(t); scene.environmentIntensity = cur.hemiI * 0.25;
